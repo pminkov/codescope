@@ -19,7 +19,7 @@ import { renderArchitectureView, renderNodeDetails } from '../public/views/archi
 import { renderAllAnalysesView } from '../public/views/all-analyses.js';
 import { renderJobProgress } from '../public/views/job-progress.js';
 
-const reference = { path: 'src/<entry>.js', line: 2, endLine: 4, symbol: 'main' };
+const REFERENCE = { path: 'src/<entry>.js', line: 2, endLine: 4, symbol: 'main' };
 
 // Provide isolated rendering inputs without browser globals, fetching, or real analysis.
 function createViewProject() {
@@ -134,9 +134,9 @@ test('directory views retain root labels, nested kinds, filtering, and expansion
 
 // Shared controls must retain source evidence and action availability after extraction.
 test('shared controls escape citations, show unavailable references, and gate actions', () => {
-  assert.match(renderSourceButton(reference), /data-source="src\/&lt;entry&gt;\.js"/);
-  assert.match(renderSourceButton({ ...reference, line: null }), /unresolved/);
-  const disclosure = renderSourceDisclosure([reference, reference]);
+  assert.match(renderSourceButton(REFERENCE), /data-source="src\/&lt;entry&gt;\.js"/);
+  assert.match(renderSourceButton({ ...REFERENCE, line: null }), /unresolved/);
+  const disclosure = renderSourceDisclosure([REFERENCE, REFERENCE]);
   assert.equal((disclosure.match(/class="line-reference/g) || []).length, 1);
   assert.match(disclosure, /L2–4/);
   const directoryMenu = renderAnalysisMenu('directories', 'directories', {
@@ -157,7 +157,7 @@ test('flow templates keep numbered phases, collapsed steps, and encoded related 
     name: 'main()',
     title: 'Begin',
     description: 'Read **source**.',
-    source: reference,
+    source: REFERENCE,
     calls: [],
     tables: ['jobs'],
   };
@@ -197,7 +197,7 @@ test('noun and sequence dialogs render escaped model text and source-linked deta
     name: 'Job',
     description: 'Tracks **work** <script>',
     responsibilities: ['Save `status` & state.'],
-    sources: [reference],
+    sources: [REFERENCE],
   };
   const nounHtml = renderNounDetails(noun);
   assert.match(nounHtml, /<strong>work<\/strong> &lt;script&gt;/);
@@ -213,7 +213,7 @@ test('noun and sequence dialogs render escaped model text and source-linked deta
     to: 'b',
     condition: 'Has <work>',
     description: 'Writes `status`.',
-    sources: [reference],
+    sources: [REFERENCE],
   };
   const html = renderSequenceDetails(analysis, message);
   assert.match(html, /Caller &lt;&amp;&gt; → Storage/);

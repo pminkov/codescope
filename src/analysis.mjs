@@ -6,7 +6,7 @@ import ignore from 'ignore';
 import { stackLabels } from './schemas.mjs';
 import { buildCodeScan, isCodeFile, scanCodeFile } from './code-scan.mjs';
 
-const omitted = new Set([
+const OMITTED = new Set([
   'node_modules',
   'dist',
   'build',
@@ -15,12 +15,12 @@ const omitted = new Set([
   '__pycache__',
   'target',
 ]);
-const textExtensions = new Set(
+const TEXT_EXTENSIONS = new Set(
   '.ts .mts .cts .tsx .js .jsx .mjs .cjs .json .md .mdx .html .css .scss .sql .dot .txt .py .rb .go .rs .java .kt .kts .swift .m .mm .h .hpp .hh .hxx .c .cpp .cc .cxx .cs .fs .vue .svelte .php .ex .exs .erl .sh .bash .zsh .yaml .yml .toml .xml .graphql .gql .proto .tf .dockerfile .r .R .lua .dart .clj .cljs .scala .pl .ps1 .ipynb'.split(
     ' ',
   ),
 );
-const namedTextFiles = new Set([
+const NAMED_TEXT_FILES = new Set([
   'Dockerfile',
   'Makefile',
   'Gemfile',
@@ -29,7 +29,7 @@ const namedTextFiles = new Set([
   'Justfile',
   'LICENSE',
 ]);
-export const exclusions =
+export const EXCLUSIONS =
   'Respects .gitignore and .codescopeignore. Hidden files, secrets, dependencies, build outputs, and symlinks are excluded. Text previews are limited to 1 MB.';
 
 // Create an error with the HTTP status expected by API handlers.
@@ -121,7 +121,7 @@ export async function scanDirectory(root, options = {}) {
       options.signal?.throwIfAborted();
       if (
         entry.name.startsWith('.') ||
-        omitted.has(entry.name) ||
+        OMITTED.has(entry.name) ||
         entry.isSymbolicLink() ||
         sensitiveFile(entry.name)
       )
@@ -151,7 +151,7 @@ export async function scanDirectory(root, options = {}) {
           path: childPath,
           name: entry.name,
           type: 'file',
-          readable: textExtensions.has(extname(entry.name)) || namedTextFiles.has(entry.name),
+          readable: TEXT_EXTENSIONS.has(extname(entry.name)) || NAMED_TEXT_FILES.has(entry.name),
           description: 'Not analyzed yet.',
         });
       }
@@ -455,7 +455,7 @@ export async function projectView(project, index, understanding, job) {
       newFiles,
     },
     indexedAt: index.indexedAt,
-    excluded: exclusions,
+    excluded: EXCLUSIONS,
     warnings: index.warnings || [],
   };
 }

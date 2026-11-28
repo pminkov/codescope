@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 
-export const registrySchemaVersion = 1;
-export const understandingSchemaVersion = 1;
+export const REGISTRY_SCHEMA_VERSION = 1;
+export const UNDERSTANDING_SCHEMA_VERSION = 1;
 
 // Load saved JSON or clone a fallback when the file does not exist.
 export async function readJson(path, fallback) {
@@ -27,7 +27,7 @@ function checkDocumentVersion(document, path, expected) {
 export async function readRegistry(path, fallback) {
   const document = await readJson(path, fallback);
   if (Array.isArray(document)) return document;
-  checkDocumentVersion(document, path, registrySchemaVersion);
+  checkDocumentVersion(document, path, REGISTRY_SCHEMA_VERSION);
   if (!Array.isArray(document.projects)) throw new Error(`Invalid project list in ${path}`);
 
   return document.projects;
@@ -39,7 +39,7 @@ export async function readUnderstanding(path, fallback) {
   if (document && typeof document === 'object' && !Array.isArray(document) &&
       !Object.hasOwn(document, 'schemaVersion'))
     document.schemaVersion = 1;
-  checkDocumentVersion(document, path, understandingSchemaVersion);
+  checkDocumentVersion(document, path, UNDERSTANDING_SCHEMA_VERSION);
 
   return document;
 }

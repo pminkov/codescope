@@ -245,7 +245,7 @@ test('compact overview links stay short instead of looping through mandatory out
     card('indexer', 428, 736, 220, 144),
     card('runner', 696, 736, 220, 144),
   ];
-  const pairs = [
+  const PAIRS = [
     ['browser', 'server'],
     ['server', 'store'],
     ['server', 'indexer'],
@@ -264,7 +264,7 @@ test('compact overview links stay short instead of looping through mandatory out
     ['codex', 'model_service'],
     ['store', 'optional_data'],
   ];
-  const edges = pairs.map(
+  const edges = PAIRS.map(
     // Create connections for the overview fixture's endpoint pairs.
     ([from, to]) => link(from, to),
   );
@@ -277,7 +277,7 @@ test('compact overview links stay short instead of looping through mandatory out
   ]) {
     const route =
       routes[
-        pairs.findIndex(
+        PAIRS.findIndex(
           // Find the route corresponding to the asserted endpoint pair.
           ([from, to]) => from === pair[0] && to === pair[1],
         )

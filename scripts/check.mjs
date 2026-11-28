@@ -3,9 +3,9 @@ import { readdirSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
-const extensions = new Set(['.js', '.mjs']);
-const sourceDirectories = ['src', 'public'];
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const EXTENSIONS = new Set(['.js', '.mjs']);
+const SOURCE_DIRECTORIES = ['src', 'public'];
 
 // Find JavaScript files recursively without following symbolic links.
 function* findSourceFiles(directory) {
@@ -14,7 +14,7 @@ function* findSourceFiles(directory) {
 
     if (entry.isDirectory()) {
       yield* findSourceFiles(path);
-    } else if (entry.isFile() && extensions.has(extname(path))) {
+    } else if (entry.isFile() && EXTENSIONS.has(extname(path))) {
       yield path;
     }
   }
@@ -22,12 +22,12 @@ function* findSourceFiles(directory) {
 
 let checked = 0;
 
-for (const directory of sourceDirectories) {
-  for (const path of findSourceFiles(join(root, directory))) {
+for (const directory of SOURCE_DIRECTORIES) {
+  for (const path of findSourceFiles(join(ROOT, directory))) {
     // Parse each file without executing its code; stop on the first failure.
-    const args = ['--check', relative(root, path)];
+    const args = ['--check', relative(ROOT, path)];
     const result = spawnSync(process.execPath, args, {
-      cwd: root,
+      cwd: ROOT,
       stdio: 'inherit',
     });
 

@@ -1,6 +1,6 @@
 // Recognize inline source markers returned despite the structured evidence schema.
-const citationPattern = /\[([^\]\r\n]+?):L?(\d+)(?:-L?(\d+))?\]/g;
-const labels = new Set([
+const CITATION_PATTERN = /\[([^\]\r\n]+?):L?(\d+)(?:-L?(\d+))?\]/g;
+const LABELS = new Set([
   'title',
   'kind',
   'name',
@@ -10,7 +10,7 @@ const labels = new Set([
   'route',
   'transition',
 ]);
-const protectedFields = new Set([
+const PROTECTED_FIELDS = new Set([
   'path',
   'entry',
   'id',
@@ -35,7 +35,7 @@ export function extractCitations(value, { knownPaths = new Set(), hashes = {} } 
   const sources = [];
   const text = String(value)
     .replace(
-      citationPattern,
+      CITATION_PATTERN,
       // Collect valid source markers while leaving ordinary array slices intact.
       (marker, rawPath, start, end) => {
         const path = rawPath.trim().replace(/^`|`$/g, '');
@@ -94,12 +94,12 @@ export function normalizeAnalysis(value, options = {}) {
     const content = extractCitations(text, options);
     sources.push(...content.sources);
 
-    return labels.has(key) ? content.text.replace(/`([^`]+)`/g, '$1') : content.text;
+    return LABELS.has(key) ? content.text.replace(/`([^`]+)`/g, '$1') : content.text;
   };
 
   for (const [key, entry] of Object.entries(value)) {
     if (key === 'sources') continue;
-    if (protectedFields.has(key) || key === 'source' || key === 'calls')
+    if (PROTECTED_FIELDS.has(key) || key === 'source' || key === 'calls')
       result[key] = structuredClone(entry);
     else if (typeof entry === 'string') result[key] = cleanTextField(entry, key);
     else if (

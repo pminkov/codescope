@@ -17,10 +17,10 @@ export function renderAskAnswer(answer, references = []) {
     // Match each inline source marker to its server-validated destination.
     (reference) => [reference.id, reference],
   ));
-  const tokens = /\[([^\]\r\n]+)\]\(source:([a-zA-Z0-9_-]+)\)|`([^`\r\n]+)`|\*\*([^*\r\n]+)\*\*/g;
+  const TOKENS = /\[([^\]\r\n]+)\]\(source:([a-zA-Z0-9_-]+)\)|`([^`\r\n]+)`|\*\*([^*\r\n]+)\*\*/g;
   let html = '';
   let position = 0;
-  for (const match of answer.matchAll(tokens)) {
+  for (const match of answer.matchAll(TOKENS)) {
     html += escapeHtml(answer.slice(position, match.index));
     if (match[1] !== undefined) {
       const reference = destinations.get(match[2]);

@@ -4,7 +4,7 @@ import { extractCitations, normalizeAnalysis } from '../src/citations.mjs';
 import { fingerprint, resolveReference } from '../src/analysis.mjs';
 import { formatText } from '../public/content.js';
 
-const options = {
+const OPTIONS = {
   knownPaths: new Set(['src/main.ts', 'README']),
   hashes: { 'src/main.ts': 'reviewed-hash' },
 };
@@ -35,7 +35,7 @@ test('inline citation markers become deduplicated evidence without changing sour
     sources: [{ path: 'src/main.ts', line: 1, symbol: 'main', hash: 'reviewed-hash' }],
     source: { path: 'src/main.ts', line: 1, symbol: 'main' },
   };
-  const result = normalizeAnalysis(original, options);
+  const result = normalizeAnalysis(original, OPTIONS);
   assert.equal(result.title, 'Source');
   assert.equal(result.description, 'Runs `main()`.');
   assert.equal(result.detail, 'See the guide.');
@@ -67,7 +67,7 @@ test('normalization keeps evidence at the relevant record across diagrams and fl
       ],
       requestedFeature: 'Explain [src/main.ts:1]',
     },
-    options,
+    OPTIONS,
   );
   assert.equal(value.sources[0].line, 1);
   assert.equal(value.nodes[0].sources[0].line, 2);
@@ -78,7 +78,7 @@ test('normalization keeps evidence at the relevant record across diagrams and fl
 
 // Verify citation ranges survive while ordinary array slices remain prose.
 test('file ranges are preserved while code array slices remain ordinary text', () => {
-  const result = extractCitations('See [src/main.ts:L2-L8]. Keep `[start:10]`.', options);
+  const result = extractCitations('See [src/main.ts:L2-L8]. Keep `[start:10]`.', OPTIONS);
   assert.equal(result.text, 'See. Keep `[start:10]`.');
   assert.deepEqual(result.sources[0], {
     path: 'src/main.ts',

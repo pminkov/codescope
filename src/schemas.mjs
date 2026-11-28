@@ -1,6 +1,6 @@
 // Strict output contracts shared by the Codex CLI and server-side validation.
-const string = { type: 'string', maxLength: 12000 };
-const text = { ...string, minLength: 1 };
+const STRING = { type: 'string', maxLength: 12000 };
+const TEXT = { ...STRING, minLength: 1 };
 
 // Build an array schema with an explicit item limit.
 const arraySchema = (items, maxItems = 1000) => ({ type: 'array', items, maxItems });
@@ -16,16 +16,16 @@ const objectSchema = (properties) => ({
 // Allow an existing schema to accept null.
 const nullableSchema = (schema) => ({ ...schema, type: [schema.type, 'null'] });
 
-const source = objectSchema({ path: text, line: { type: 'integer', minimum: 1 }, symbol: string });
-const node = objectSchema({
+const SOURCE = objectSchema({ path: TEXT, line: { type: 'integer', minimum: 1 }, symbol: STRING });
+const NODE = objectSchema({
   id: { type: 'string', pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 },
-  title: text,
-  kind: text,
-  description: text,
-  tags: arraySchema(string, 12),
-  sources: arraySchema(source, 12),
+  title: TEXT,
+  kind: TEXT,
+  description: TEXT,
+  tags: arraySchema(STRING, 12),
+  sources: arraySchema(SOURCE, 12),
 });
-const stackLabel = {
+const STACK_LABEL = {
   type: 'string',
   minLength: 1,
   maxLength: 32,
@@ -33,18 +33,18 @@ const stackLabel = {
   description:
     'A technology name only, such as Node.js or TypeScript. No explanation, Markdown, or citations.',
 };
-const nextPrompt = {
+const NEXT_PROMPT = {
   type: 'string',
   minLength: 1,
   maxLength: 600,
   pattern: '\\S',
   description: 'A concise, code-specific next analysis request in plain text.',
 };
-const nextPrompts = objectSchema({
-  architecture: nextPrompt,
-  nouns: nextPrompt,
-  flows: nextPrompt,
-  sequences: nextPrompt,
+const NEXT_PROMPTS = objectSchema({
+  architecture: NEXT_PROMPT,
+  nouns: NEXT_PROMPT,
+  flows: NEXT_PROMPT,
+  sequences: NEXT_PROMPT,
 });
 
 // Older saved analyses may contain prose here; omit it instead of truncating claims.
@@ -58,7 +58,7 @@ export function stackLabels(value) {
     const label = item.trim();
 
     try {
-      validateSchema(label, stackLabel);
+      validateSchema(label, STACK_LABEL);
     } catch {
       continue;
     }
@@ -75,207 +75,207 @@ export function stackLabels(value) {
   return labels.slice(0, 6);
 }
 
-export const schemas = {
+export const SCHEMAS = {
   areas: objectSchema({
-    nextPrompts,
-    title: { ...text, maxLength: 120 },
-    description: { ...text, maxLength: 1200 },
-    scope: { ...text, maxLength: 600 },
-    sources: arraySchema(source, 16),
+    nextPrompts: NEXT_PROMPTS,
+    title: { ...TEXT, maxLength: 120 },
+    description: { ...TEXT, maxLength: 1200 },
+    scope: { ...TEXT, maxLength: 600 },
+    sources: arraySchema(SOURCE, 16),
     areas: arraySchema(objectSchema({
-      id: { ...text, pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 },
-      parentId: nullableSchema({ ...text, maxLength: 80 }),
-      name: { ...text, maxLength: 80 },
-      description: { ...text, maxLength: 800 },
-      sources: { ...arraySchema(source, 12), minItems: 1 },
+      id: { ...TEXT, pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 },
+      parentId: nullableSchema({ ...TEXT, maxLength: 80 }),
+      name: { ...TEXT, maxLength: 80 },
+      description: { ...TEXT, maxLength: 800 },
+      sources: { ...arraySchema(SOURCE, 12), minItems: 1 },
     }), 100),
-    notes: arraySchema({ ...text, maxLength: 600 }, 8),
+    notes: arraySchema({ ...TEXT, maxLength: 600 }, 8),
   }),
   presentation: objectSchema({
-    nextPrompts,
+    nextPrompts: NEXT_PROMPTS,
     formatVersion: { type: 'integer', enum: [1] },
-    title: { ...text, maxLength: 100 },
-    description: { ...text, maxLength: 500 },
+    title: { ...TEXT, maxLength: 100 },
+    description: { ...TEXT, maxLength: 500 },
     slides: { ...arraySchema(objectSchema({
-      id: { ...text, pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 },
+      id: { ...TEXT, pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 },
       layout: { type: 'string', enum: ['title', 'content', 'diagram'] },
-      title: { ...text, maxLength: 80 },
-      subtitle: { ...string, maxLength: 200 },
-      bullets: arraySchema({ ...text, maxLength: 160 }, 4),
-      notes: { ...string, maxLength: 1600 },
-      sources: { ...arraySchema(source, 8), minItems: 1 },
+      title: { ...TEXT, maxLength: 80 },
+      subtitle: { ...STRING, maxLength: 200 },
+      bullets: arraySchema({ ...TEXT, maxLength: 160 }, 4),
+      notes: { ...STRING, maxLength: 1600 },
+      sources: { ...arraySchema(SOURCE, 8), minItems: 1 },
       diagram: nullableSchema(objectSchema({
         type: { type: 'string', enum: ['system-map', 'request-journey', 'module-detail'] },
-        title: { ...text, maxLength: 80 },
+        title: { ...TEXT, maxLength: 80 },
         nodes: { ...arraySchema(objectSchema({
-          id: { ...text, pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 },
-          title: { ...text, maxLength: 36 },
-          description: { ...string, maxLength: 90 },
-          group: { ...string, maxLength: 24 },
+          id: { ...TEXT, pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 },
+          title: { ...TEXT, maxLength: 36 },
+          description: { ...STRING, maxLength: 90 },
+          group: { ...STRING, maxLength: 24 },
           layer: { type: 'integer', minimum: 0, maximum: 2 },
         }), 6), minItems: 1 },
         edges: arraySchema(objectSchema({
-          from: text,
-          to: text,
-          label: { ...string, maxLength: 32 },
+          from: TEXT,
+          to: TEXT,
+          label: { ...STRING, maxLength: 32 },
           inferred: { type: 'boolean' },
         }), 8),
       })),
     }), 14), minItems: 3 },
   }),
   endpoints: objectSchema({
-    nextPrompts,
-    title: { ...text, maxLength: 120 },
-    description: { ...text, maxLength: 1200 },
-    scope: { ...text, maxLength: 600 },
-    sources: arraySchema(source, 16),
+    nextPrompts: NEXT_PROMPTS,
+    title: { ...TEXT, maxLength: 120 },
+    description: { ...TEXT, maxLength: 1200 },
+    scope: { ...TEXT, maxLength: 600 },
+    sources: arraySchema(SOURCE, 16),
     servers: arraySchema(objectSchema({
       id: { type: 'string', pattern: '^[a-zA-Z0-9_-]+$', minLength: 1, maxLength: 80 },
-      name: { ...text, maxLength: 120 },
-      description: { ...text, maxLength: 800 },
-      address: nullableSchema({ ...text, maxLength: 300 }),
-      sources: { ...arraySchema(source, 12), minItems: 1 },
+      name: { ...TEXT, maxLength: 120 },
+      description: { ...TEXT, maxLength: 800 },
+      address: nullableSchema({ ...TEXT, maxLength: 300 }),
+      sources: { ...arraySchema(SOURCE, 12), minItems: 1 },
       endpoints: arraySchema(objectSchema({
         id: { type: 'string', pattern: '^[a-zA-Z0-9_-]+$', minLength: 1, maxLength: 80 },
         method: { type: 'string', enum: [
           'GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'CONNECT', 'TRACE', 'ANY',
         ] },
-        path: { ...text, maxLength: 600, pattern: '^/' },
-        description: { ...text, maxLength: 800 },
-        handler: { ...string, maxLength: 200 },
-        request: { ...text, maxLength: 1000 },
-        response: { ...text, maxLength: 1000 },
-        sources: { ...arraySchema(source, 12), minItems: 1 },
+        path: { ...TEXT, maxLength: 600, pattern: '^/' },
+        description: { ...TEXT, maxLength: 800 },
+        handler: { ...STRING, maxLength: 200 },
+        request: { ...TEXT, maxLength: 1000 },
+        response: { ...TEXT, maxLength: 1000 },
+        sources: { ...arraySchema(SOURCE, 12), minItems: 1 },
       }), 2000),
     }), 100),
-    notes: arraySchema({ ...text, maxLength: 600 }, 12),
+    notes: arraySchema({ ...TEXT, maxLength: 600 }, 12),
   }),
   sequence: objectSchema({
-    nextPrompts,
-    title: { ...text, maxLength: 120 },
-    description: { ...text, maxLength: 1200 },
-    precondition: { ...text, maxLength: 600 },
-    outcome: { ...text, maxLength: 600 },
-    sources: arraySchema(source, 16),
+    nextPrompts: NEXT_PROMPTS,
+    title: { ...TEXT, maxLength: 120 },
+    description: { ...TEXT, maxLength: 1200 },
+    precondition: { ...TEXT, maxLength: 600 },
+    outcome: { ...TEXT, maxLength: 600 },
+    sources: arraySchema(SOURCE, 16),
     participants: arraySchema(objectSchema({
       id: { type: 'string', pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 },
-      name: { ...text, maxLength: 60 },
-      description: { ...text, maxLength: 600 },
-      sources: arraySchema(source, 8),
+      name: { ...TEXT, maxLength: 60 },
+      description: { ...TEXT, maxLength: 600 },
+      sources: arraySchema(SOURCE, 8),
     }), 10),
     messages: arraySchema(objectSchema({
-      from: text,
-      to: text,
-      label: { ...text, maxLength: 120 },
-      description: { ...text, maxLength: 800 },
+      from: TEXT,
+      to: TEXT,
+      label: { ...TEXT, maxLength: 120 },
+      description: { ...TEXT, maxLength: 800 },
       kind: { type: 'string', enum: ['call', 'return', 'event'] },
-      condition: nullableSchema({ ...text, maxLength: 160 }),
+      condition: nullableSchema({ ...TEXT, maxLength: 160 }),
       inferred: { type: 'boolean' },
-      sources: arraySchema(source, 8),
+      sources: arraySchema(SOURCE, 8),
     }), 60),
-    notes: arraySchema({ ...text, maxLength: 600 }, 8),
+    notes: arraySchema({ ...TEXT, maxLength: 600 }, 8),
   }),
   nouns: objectSchema({
-    nextPrompts,
-    title: { ...text, maxLength: 120 },
-    description: { ...text, maxLength: 1200 },
-    scope: { ...text, maxLength: 600 },
-    sources: arraySchema(source, 16),
+    nextPrompts: NEXT_PROMPTS,
+    title: { ...TEXT, maxLength: 120 },
+    description: { ...TEXT, maxLength: 1200 },
+    scope: { ...TEXT, maxLength: 600 },
+    sources: arraySchema(SOURCE, 16),
     nouns: arraySchema(
       objectSchema({
         id: { type: 'string', pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 },
-        name: { ...text, maxLength: 80 },
-        description: { ...text, maxLength: 800 },
-        responsibilities: arraySchema({ ...text, maxLength: 300 }, 6),
-        sources: { ...arraySchema(source, 12), minItems: 1 },
+        name: { ...TEXT, maxLength: 80 },
+        description: { ...TEXT, maxLength: 800 },
+        responsibilities: arraySchema({ ...TEXT, maxLength: 300 }, 6),
+        sources: { ...arraySchema(SOURCE, 12), minItems: 1 },
       }),
       40,
     ),
     relationships: arraySchema(
       objectSchema({
-        from: text,
-        to: text,
-        description: { ...text, maxLength: 400 },
-        sources: { ...arraySchema(source, 8), minItems: 1 },
+        from: TEXT,
+        to: TEXT,
+        description: { ...TEXT, maxLength: 400 },
+        sources: { ...arraySchema(SOURCE, 8), minItems: 1 },
       }),
       80,
     ),
-    notes: arraySchema({ ...text, maxLength: 600 }, 8),
+    notes: arraySchema({ ...TEXT, maxLength: 600 }, 8),
   }),
   directories: objectSchema({
-    nextPrompts,
-    summary: { ...text, maxLength: 1200 },
-    sources: arraySchema(source, 16),
-    stack: arraySchema(stackLabel, 6),
+    nextPrompts: NEXT_PROMPTS,
+    summary: { ...TEXT, maxLength: 1200 },
+    sources: arraySchema(SOURCE, 16),
+    stack: arraySchema(STACK_LABEL, 6),
     directories: arraySchema(
       objectSchema({
-        path: string,
-        title: { ...text, maxLength: 96 },
-        kind: { ...text, maxLength: 64 },
-        description: { ...text, maxLength: 500 },
-        detail: { ...text, maxLength: 900 },
-        entry: nullableSchema(string),
-        highlights: arraySchema({ ...text, maxLength: 240 }, 6),
-        sources: arraySchema(source, 24),
+        path: STRING,
+        title: { ...TEXT, maxLength: 96 },
+        kind: { ...TEXT, maxLength: 64 },
+        description: { ...TEXT, maxLength: 500 },
+        detail: { ...TEXT, maxLength: 900 },
+        entry: nullableSchema(STRING),
+        highlights: arraySchema({ ...TEXT, maxLength: 240 }, 6),
+        sources: arraySchema(SOURCE, 24),
       }),
       5000,
     ),
     files: arraySchema(
       objectSchema({
-        path: text,
-        description: { ...text, maxLength: 600 },
-        sources: arraySchema(source, 12),
+        path: TEXT,
+        description: { ...TEXT, maxLength: 600 },
+        sources: arraySchema(SOURCE, 12),
       }),
       20000,
     ),
   }),
   architecture: objectSchema({
-    nextPrompts,
-    title: text,
-    description: text,
-    scope: text,
-    nodes: { ...arraySchema(node, 24), minItems: 1 },
+    nextPrompts: NEXT_PROMPTS,
+    title: TEXT,
+    description: TEXT,
+    scope: TEXT,
+    nodes: { ...arraySchema(NODE, 24), minItems: 1 },
     edges: arraySchema(
       objectSchema({
-        from: text,
-        to: text,
-        label: text,
-        description: text,
+        from: TEXT,
+        to: TEXT,
+        label: TEXT,
+        description: TEXT,
         kind: { type: 'string', enum: ['request', 'data', 'event', 'redirect', 'uses'] },
         inferred: { type: 'boolean' },
-        sources: arraySchema(source, 8),
+        sources: arraySchema(SOURCE, 8),
       }),
       60,
     ),
-    notes: arraySchema(objectSchema({ title: text, description: text }), 8),
+    notes: arraySchema(objectSchema({ title: TEXT, description: TEXT }), 8),
   }),
   flow: objectSchema({
-    nextPrompts,
-    title: text,
-    subtitle: text,
-    description: text,
-    precondition: text,
-    outcome: text,
-    insight: text,
-    branches: arraySchema(objectSchema({ title: text, text }), 12),
+    nextPrompts: NEXT_PROMPTS,
+    title: TEXT,
+    subtitle: TEXT,
+    description: TEXT,
+    precondition: TEXT,
+    outcome: TEXT,
+    insight: TEXT,
+    branches: arraySchema(objectSchema({ title: TEXT, text: TEXT }), 12),
     phases: {
       ...arraySchema(
         objectSchema({
-          title: text,
-          route: text,
-          transition: nullableSchema(string),
+          title: TEXT,
+          route: TEXT,
+          transition: nullableSchema(STRING),
           steps: {
             ...arraySchema(
               objectSchema({
                 id: { type: 'string', pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 },
-                name: text,
-                title: text,
-                description: text,
-                source: nullableSchema(source),
-                calls: arraySchema(source, 16),
+                name: TEXT,
+                title: TEXT,
+                description: TEXT,
+                source: nullableSchema(SOURCE),
+                calls: arraySchema(SOURCE, 16),
                 depth: { type: 'integer', minimum: 0, maximum: 3 },
-                effect: nullableSchema(string),
-                tables: arraySchema(string, 12),
+                effect: nullableSchema(STRING),
+                tables: arraySchema(STRING, 12),
               }),
               60,
             ),

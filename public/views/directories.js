@@ -73,13 +73,13 @@ export function renderDirectoryTree(node, selected, options, depth = 0) {
 
 // Render a subdirectory card with its description and file count.
 function renderDirectoryCard(child, directoryUrl) {
-  const slash = '<span class="slash">/</span>';
+  const SLASH = '<span class="slash">/</span>';
 
   return /* HTML */ `
     <a class="folder-card" href="${directoryUrl(child.path)}">
       <div class="folder-card-top">
         ${renderIcon('folder')}
-        <strong>${escape(child.name)}${slash}</strong>
+        <strong>${escape(child.name)}${SLASH}</strong>
         <span class="kind">${escape(child.kind)}</span>
         ${renderIcon('arrow')}
       </div>

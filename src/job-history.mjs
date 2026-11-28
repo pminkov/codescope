@@ -1,8 +1,8 @@
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const retainedJobCount = 3;
-const historyReadme = `# Recent jobs for debugging
+const RETAINED_JOB_COUNT = 3;
+const HISTORY_README = `# Recent jobs for debugging
 
 This directory is for debugging purposes only. It contains the last three
 jobs started for this project, including the current job while it runs.
@@ -24,7 +24,7 @@ Jobs are ordered by the startedAt timestamp recorded in job.json.
 export async function prepareJobHistory(projectDirectory) {
   const directory = resolve(projectDirectory, 'last_jobs');
   await mkdir(directory, { recursive: true });
-  await writeFile(resolve(directory, 'README.md'), historyReadme, { mode: 0o600 });
+  await writeFile(resolve(directory, 'README.md'), HISTORY_README, { mode: 0o600 });
 
   return directory;
 }
@@ -51,6 +51,6 @@ export async function pruneJobHistory(directory, currentJobId) {
       a.id.localeCompare(b.id),
   );
 
-  for (const job of jobs.slice(retainedJobCount))
+  for (const job of jobs.slice(RETAINED_JOB_COUNT))
     await rm(job.path, { recursive: true, force: true });
 }

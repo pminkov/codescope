@@ -1,5 +1,8 @@
 # Source formatting
 
+- Use `UPPER_SNAKE_CASE` for named constants, including fixed configuration, limits,
+  patterns, and lookup tables (for example, `REGISTRY_SCHEMA_VERSION`). Use `camelCase`
+  for functions, mutable state, and ordinary local variables declared with `const`.
 - Separate function definitions with one blank line, including named arrow functions and class or object methods.
 - Preserve this spacing when adding, editing, or formatting source code.
 - Use concise, descriptive function names that explain their purpose when read in isolation. Include the relevant action and context; avoid vague names such as `callback` or `cleanup`.

@@ -7,9 +7,9 @@ import { readSource, fail } from './analysis.mjs';
 import { createDirectoryPicker } from './native-dialog.mjs';
 import { AskService } from './ask.mjs';
 import { renderPresentationDocument } from '../public/views/presentations.js';
-import { assets } from './browser-assets.mjs';
+import { ASSETS } from './browser-assets.mjs';
 
-const pageRoute = new RegExp(
+const PAGE_ROUTE = new RegExp(
   '^/(?:projects/[a-zA-Z0-9_-]+/)?' +
   '(?:flows|directories|architecture|areas|nouns|sequences|endpoints|' +
   'presentations|code-scan|all)(?:/|$)',
@@ -133,7 +133,7 @@ export function createApp({
   const server = createServer(
     // Dispatch local API requests and serve the browser assets.
     async (request, response) => {
-      const headers = {
+      const HEADERS = {
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer',
@@ -143,7 +143,7 @@ export function createApp({
 
       // Write a response while suppressing its body for HEAD requests.
       const send = (status, body, type = 'application/json') => {
-        response.writeHead(status, { ...headers, 'Content-Type': `${type}; charset=utf-8` });
+        response.writeHead(status, { ...HEADERS, 'Content-Type': `${type}; charset=utf-8` });
         response.end(request.method === 'HEAD' ? undefined : body);
       };
 
@@ -177,7 +177,7 @@ export function createApp({
         if (ask) {
           if (request.method !== 'POST') throw fail('Use POST to ask a question.', 405);
 
-          return await questions.stream(ask[1], await readJsonBody(request), response, headers);
+          return await questions.stream(ask[1], await readJsonBody(request), response, HEADERS);
         }
 
         const jobPrompts = url.pathname.match(
@@ -252,7 +252,7 @@ export function createApp({
         }
 
         if (request.method === 'POST') throw fail('Not found.', 404);
-        const asset = pageRoute.test(url.pathname) ? assets['/'] : assets[url.pathname];
+        const asset = PAGE_ROUTE.test(url.pathname) ? ASSETS['/'] : ASSETS[url.pathname];
         if (!asset) throw fail('Not found.', 404);
         send(200, await readFile(new URL(`../public/${asset[0]}`, import.meta.url)), asset[1]);
       } catch (error) {
@@ -279,7 +279,7 @@ export function createApp({
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const port = Number(process.env.PORT || 4310);
+  const PORT = Number(process.env.PORT || 4310);
   const server = createApp();
   // Report startup failures without leaving a successful exit status.
   server.on('error', (error) => {
@@ -287,7 +287,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     process.exitCode = 1;
   });
   // Print the local URL once the server starts listening.
-  server.listen(port, '127.0.0.1', () =>
+  server.listen(PORT, '127.0.0.1', () =>
     console.log(`CodeScope: http://127.0.0.1:${server.address().port}`),
   );
 

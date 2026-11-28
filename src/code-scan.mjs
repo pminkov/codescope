@@ -16,7 +16,7 @@ import bash from '@ast-grep/lang-bash';
 
 registerDynamicLanguage({ python, swift, go, rust, java, c, cpp, csharp, ruby, kotlin, php, bash });
 
-const languages = new Map([
+const LANGUAGES = new Map([
   ['JavaScript', Lang.JavaScript, 'js jsx mjs cjs'],
   ['TypeScript', Lang.TypeScript, 'ts mts cts'],
   ['TSX', Lang.Tsx, 'tsx'],
@@ -34,28 +34,31 @@ const languages = new Map([
     (extension) => [`.${extension}`, { name, parser }],
   ),
 ));
-const otherSource = new Set('.m .mm .fs .ex .exs .erl .lua .dart .clj .cljs .scala .pl .ps1 .r .sql .graphql .gql .proto .tf'.split(' '));
-const classKinds = new Set([
+const OTHER_SOURCE = new Set([
+  '.m', '.mm', '.fs', '.ex', '.exs', '.erl', '.lua', '.dart', '.clj', '.cljs',
+  '.scala', '.pl', '.ps1', '.r', '.sql', '.graphql', '.gql', '.proto', '.tf',
+]);
+const CLASS_KINDS = new Set([
   'class_declaration', 'class_definition', 'class', 'class_specifier',
   'struct_specifier', 'struct_item', 'enum_item', 'trait_item',
   'interface_declaration', 'struct_declaration', 'record_declaration',
   'enum_declaration', 'object_declaration', 'trait_declaration',
 ]);
-const functionKinds = new Set([
+const FUNCTION_KINDS = new Set([
   'function_declaration', 'function_signature', 'generator_function_declaration', 'function_definition',
   'function_item', 'method_definition', 'method_declaration', 'method_signature',
   'constructor_declaration', 'constructor_signature', 'abstract_method_signature',
   'init_declaration', 'deinit_declaration', 'method', 'singleton_method',
   'local_function_statement', 'secondary_constructor',
 ]);
-const functionValues = new Set(['arrow_function', 'function_expression', 'generator_function']);
+const FUNCTION_VALUES = new Set(['arrow_function', 'function_expression', 'generator_function']);
 const cachedScans = new Map();
 
 // Identify executable and declarative source files, excluding HTML and configuration.
 export function isCodeFile(path) {
   const extension = extname(path).toLowerCase();
 
-  return languages.has(extension) || otherSource.has(extension);
+  return LANGUAGES.has(extension) || OTHER_SOURCE.has(extension);
 }
 
 // Find declaration names without mistaking parameters or body identifiers for names.
@@ -88,11 +91,12 @@ function collectSymbols(root) {
   while (stack.length) {
     const { node, target } = stack.pop();
     const kind = node.kind();
-    let symbolKind = classKinds.has(kind) ? 'class' : functionKinds.has(kind) ? 'function' : null;
-    if (functionValues.has(kind) && node.parent()?.kind() === 'export_statement') symbolKind = 'function';
+    let symbolKind = CLASS_KINDS.has(kind) ? 'class' : FUNCTION_KINDS.has(kind) ? 'function' : null;
+    if (FUNCTION_VALUES.has(kind) && node.parent()?.kind() === 'export_statement')
+      symbolKind = 'function';
     let name = symbolKind ? declarationName(node) : null;
     if (['variable_declarator', 'public_field_definition', 'field_definition', 'pair'].includes(kind) &&
-        functionValues.has(node.field('value')?.kind())) {
+        FUNCTION_VALUES.has(node.field('value')?.kind())) {
       symbolKind = 'function';
       name = node.field('name')?.text() || node.field('key')?.text();
     }
@@ -157,7 +161,7 @@ function componentScript(content) {
 // Parse a source file locally and count physical lines without a trailing phantom line.
 export function scanCodeFile(path, content) {
   const extension = extname(path).toLowerCase();
-  const language = languages.get(extension);
+  const language = LANGUAGES.get(extension);
   const key = `${extension}:${createHash('sha256').update(content).digest('hex')}`;
   if (cachedScans.has(key)) return cachedScans.get(key);
   const lines = content ? content.replace(/\r?\n$/, '').split(/\r?\n/) : [];

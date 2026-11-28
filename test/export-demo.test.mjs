@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { ProjectStore } from '../src/storage.mjs';
 
 const runNode = promisify(execFile);
-const exporter = fileURLToPath(new URL('../scripts/export-demo.mjs', import.meta.url));
+const EXPORTER = fileURLToPath(new URL('../scripts/export-demo.mjs', import.meta.url));
 
 // Isolate a saved project and exercise the public CLI with its output inside the scanned root.
 async function createExportFixture(t) {
@@ -26,7 +26,7 @@ async function createExportFixture(t) {
 
   // Run the same CLI used to publish the real demo.
   const runExport = (...args) => runNode(process.execPath, [
-    exporter, '--project', 'example', '--out', site, ...args,
+    EXPORTER, '--project', 'example', '--out', site, ...args,
   ], { env: { ...process.env, CODESCOPE_DATA_DIR: storage } });
 
   return { root, saved, site, storage, registryPath: join(storage, 'projects.json'), runExport };
@@ -65,8 +65,8 @@ test('static export selects one project, preserves the registry, and replaces op
     assert.doesNotMatch(first, /PRIVATE|UNPUBLISHED|UNSELECTED|\.ignored|"(?:job|baseline)":/);
     const indexPath = join(site, 'index.html');
     const html = await readFile(indexPath, 'utf8');
-    const moduleUrl = /src="(\.\/app\.js\?v=[a-f0-9]{16})"/;
-    assert.match(html, moduleUrl);
+    const MODULE_URL = /src="(\.\/app\.js\?v=[a-f0-9]{16})"/;
+    assert.match(html, MODULE_URL);
     assert.match(html, /data-demo>/);
     assert.doesNotMatch(html, /(?:src|href)="\//);
     assert.match(html, /href="#\/architecture"/);
@@ -81,8 +81,8 @@ test('static export selects one project, preserves the registry, and replaces op
     assert.deepEqual(JSON.parse(second).sourceFiles, {});
     assert.doesNotMatch(second, /public one|demo\/index\.html/);
     const refreshedHtml = await readFile(indexPath, 'utf8');
-    assert.match(refreshedHtml, moduleUrl);
-    assert.notEqual(refreshedHtml.match(moduleUrl)[1], html.match(moduleUrl)[1]);
+    assert.match(refreshedHtml, MODULE_URL);
+    assert.notEqual(refreshedHtml.match(MODULE_URL)[1], html.match(MODULE_URL)[1]);
 
     await writeFile(join(site, 'keep.txt'), 'keep');
     await assert.rejects(runExport(), /Output contains unrelated files/);

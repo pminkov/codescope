@@ -1,5 +1,5 @@
 // List the browser files shared by the local server and static demo exporter.
-export const assets = {
+export const ASSETS = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
   '/content.js': ['content.js', 'text/javascript'],

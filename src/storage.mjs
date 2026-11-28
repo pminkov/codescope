@@ -8,7 +8,7 @@ import {
 import { prepareJobHistory, pruneJobHistory } from './job-history.mjs';
 
 import {
-  readJson, readRegistry, readUnderstanding, registrySchemaVersion, understandingSchemaVersion,
+  readJson, readRegistry, readUnderstanding, REGISTRY_SCHEMA_VERSION, UNDERSTANDING_SCHEMA_VERSION,
 } from './storage-format.mjs';
 
 export { readJson } from './storage-format.mjs';
@@ -23,7 +23,7 @@ export async function writeJson(path, value) {
 
 // Create the initial empty analysis state for a project.
 const createEmptyUnderstanding = () => ({
-  schemaVersion: understandingSchemaVersion,
+  schemaVersion: UNDERSTANDING_SCHEMA_VERSION,
   directoryAnalysis: null,
   architectures: [],
   flows: [],
@@ -37,7 +37,7 @@ const createEmptyUnderstanding = () => ({
 // Recognize jobs that are queued or currently running.
 const isJobActive = (job) => job && ['queued', 'running'].includes(job.status);
 
-const analysisTypes = {
+const ANALYSIS_TYPES = {
   directories: { collection: null, stage: 'directories', request: null },
   architecture: { collection: 'architectures', stage: 'architecture', request: 'requestedQuestion' },
   flows: { collection: 'flows', stage: 'flow', request: 'requestedFeature' },
@@ -53,7 +53,7 @@ function locateSavedAnalysis(understanding, kind, id) {
   if (kind === 'directories')
     return id === 'directories' && understanding.directoryAnalysis
       ? { analysis: understanding.directoryAnalysis } : null;
-  const entries = understanding[analysisTypes[kind].collection] || [];
+  const entries = understanding[ANALYSIS_TYPES[kind].collection] || [];
   const index = entries.findIndex(
     // Stable result IDs identify both authored and generated analyses.
     (entry) => entry.id === id,
@@ -69,7 +69,7 @@ function savedAnalysisRequest(kind, analysis) {
     return null;
   if (kind === 'architecture' && (analysis.id === 'overview' || analysis.requestedQuestion === null))
     return null;
-  const request = analysis[analysisTypes[kind].request] || analysis.title;
+  const request = analysis[ANALYSIS_TYPES[kind].request] || analysis.title;
   if (typeof request !== 'string' || !request.trim() || request.length > 4000)
     throw fail('This saved analysis does not have a valid request to rerun.');
 
@@ -79,9 +79,9 @@ function savedAnalysisRequest(kind, analysis) {
 // Build revision context without exposing the saved source inventory to the model.
 function savedAnalysisRevision(understanding, stage, job) {
   if (!job.analysisId || ['directories', 'endpoints'].includes(stage)) return undefined;
-  const kind = Object.keys(analysisTypes).find(
+  const kind = Object.keys(ANALYSIS_TYPES).find(
     // Resolve the selected result collection from its worker stage.
-    (entry) => analysisTypes[entry].stage === stage,
+    (entry) => ANALYSIS_TYPES[entry].stage === stage,
   );
   const target = locateSavedAnalysis(understanding, kind, job.analysisId);
   if (!target) throw fail('The selected analysis no longer exists.', 404);
@@ -159,9 +159,9 @@ function mergeStageResult(understanding, result, stage, job, index, snapshot) {
       ...analysis, id: key, createdAt: previous?.createdAt || timestamp,
     }];
   } else if (job.analysisId && stage !== 'directories') {
-    const kind = Object.keys(analysisTypes).find(
+    const kind = Object.keys(ANALYSIS_TYPES).find(
       // Map the single rerun stage back to its saved result collection.
-      (entry) => analysisTypes[entry].stage === stage,
+      (entry) => ANALYSIS_TYPES[entry].stage === stage,
     );
     const target = locateSavedAnalysis(understanding, kind, job.analysisId);
     if (!target) throw fail('The analysis being rerun no longer exists.', 404);
@@ -339,7 +339,7 @@ export class ProjectStore {
       .then(
         // Write the latest project registry after preceding writes finish.
         () => writeJson(resolve(this.directory, 'projects.json'), {
-          schemaVersion: registrySchemaVersion, projects: this.projects,
+          schemaVersion: REGISTRY_SCHEMA_VERSION, projects: this.projects,
         }),
       );
     return this.writes;
@@ -472,11 +472,11 @@ export class ProjectStore {
 
     try {
       const files = await readdir(directory);
-      const stages = [
+      const STAGES = [
         'directories', 'architecture', 'flow', 'nouns', 'areas', 'sequence', 'endpoints',
         'presentation',
       ];
-      for (const stage of stages) {
+      for (const stage of STAGES) {
         const filename = `${stage}.prompt.txt`;
         if (!files.includes(filename)) continue;
         const path = resolve(directory, filename);
@@ -602,7 +602,8 @@ export class ProjectStore {
   // Rerun, modify, copy, or delete a saved result under the project's edit lock.
   async changeAnalysis(id, kind, analysisId, action, prompt) {
     const project = await this.get(id);
-    if (!Object.hasOwn(analysisTypes, kind) || !['rerun', 'modify', 'duplicate', 'delete'].includes(action))
+    if (!Object.hasOwn(ANALYSIS_TYPES, kind) ||
+        !['rerun', 'modify', 'duplicate', 'delete'].includes(action))
       throw fail('Unknown analysis action.');
     if (kind === 'endpoints' && ['modify', 'duplicate'].includes(action))
       throw fail('Endpoints discovery can only be rerun or deleted.');
@@ -624,7 +625,7 @@ export class ProjectStore {
         const target = locateSavedAnalysis(understanding, kind, analysisId);
         if (!target) throw fail('Analysis not found.', 404);
         if (['rerun', 'modify'].includes(action))
-          return this.queueAnalysisJob(project, analysisTypes[kind].stage,
+          return this.queueAnalysisJob(project, ANALYSIS_TYPES[kind].stage,
             savedAnalysisRequest(kind, target.analysis), analysisId,
             action === 'modify' ? prompt.trim() : undefined);
 

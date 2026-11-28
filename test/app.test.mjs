@@ -10,7 +10,7 @@ import { createApp } from '../src/server.mjs';
 import { ProjectStore, writeJson } from '../src/storage.mjs';
 import { scanDirectory, flattenTree, readSource, indexProject, fingerprint, projectView } from '../src/analysis.mjs';
 import { runCodex, createSnapshot, validateAnalysis, analysisPrompt } from '../src/runner.mjs';
-import { schemas, validateSchema, stackLabels } from '../src/schemas.mjs';
+import { SCHEMAS, validateSchema, stackLabels } from '../src/schemas.mjs';
 import { createEndpointsResult } from './endpoint-fixtures.mjs';
 
 // Create an isolated project directory and storage location for a test.
@@ -39,7 +39,7 @@ async function waitFor(check) {
 // Create a citation to the fixture's main function.
 const createSourceCitation = () => ({ path: 'src/main.ts', line: 1, symbol: 'main' });
 
-const outputs = {
+const OUTPUTS = {
   endpoints: createEndpointsResult,
   // Return a source-backed interaction with a reply, event, and self call.
   sequence: () => ({
@@ -204,18 +204,18 @@ const outputs = {
 
 // Simulate the requested analysis stage without invoking Codex.
 function runFakeAnalysis(options) {
-  const stage = Object.keys(outputs).find(
+  const stage = Object.keys(OUTPUTS).find(
     // Select the fixture output matching the requested schema file.
     (name) => options.schemaPath.endsWith(`${name}.schema.json`),
   );
   options.onProgress('Reading fixture source…');
 
-  return Promise.resolve(outputs[stage]());
+  return Promise.resolve(OUTPUTS[stage]());
 }
 
 // Create a graph containing fan-in, fan-out, return, and self connections.
 function createConnectedArchitecture() {
-  const graph = outputs.architecture();
+  const graph = OUTPUTS.architecture();
 
   for (const id of ['cache', 'storage']) graph.nodes.push({ ...graph.nodes[0], id, title: id });
 
@@ -243,9 +243,9 @@ function createConnectedArchitecture() {
 
 // Verify that stack metadata accepts technology labels and rejects prose.
 test('stack metadata is short labels, not analysis prose or raw citations', () => {
-  const value = outputs.directories();
+  const value = OUTPUTS.directories();
   value.stack = ['Node.js', 'TypeScript', 'HTML/CSS', 'esbuild', 'Pino', 'Vercel'];
-  validateSchema(value, schemas.directories);
+  validateSchema(value, SCHEMAS.directories);
 
   for (const stack of [
     ['Node.js HTTP server with native node:http and node:fs, plus startup logging.'],
@@ -255,7 +255,7 @@ test('stack metadata is short labels, not analysis prose or raw citations', () =
     ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
   ])
     // Verify that an invalid stack label fails schema validation.
-    assert.throws(() => validateSchema({ ...value, stack }, schemas.directories));
+    assert.throws(() => validateSchema({ ...value, stack }, SCHEMAS.directories));
 
   assert.deepEqual(
     stackLabels([
@@ -353,14 +353,14 @@ test('analysis actions preserve result identity, requests, baselines, and unrela
     await store.enqueue(project.id, stage, request);
     await finish();
   }
-  const types = [
+  const TYPES = [
     ['architecture', 'architectures', 'architecture', 'requestedQuestion'],
     ['flows', 'flows', 'flow', 'requestedFeature'],
     ['nouns', 'nounAnalyses', 'nouns', 'requestedScope'],
     ['sequences', 'sequences', 'sequence', 'requestedQuestion'],
   ];
 
-  for (const [kind, collection, stage, requestField] of types) {
+  for (const [kind, collection, stage, requestField] of TYPES) {
     const before = await saved();
     const original = before[collection].at(-1);
     const duplicate = await store.changeAnalysis(project.id, kind, original.id, 'duplicate');
@@ -393,7 +393,7 @@ test('analysis actions preserve result identity, requests, baselines, and unrela
     store.run = async (options) => {
       calls.push(options.schemaPath.split('/').at(-1));
       assert.ok(options.prompt.includes(JSON.stringify(original[requestField])));
-      return { ...outputs[stage](), title: `Updated ${kind}` };
+      return { ...OUTPUTS[stage](), title: `Updated ${kind}` };
     };
     const job = await store.changeAnalysis(project.id, kind, copy.id, 'rerun');
     assert.equal(job.analysisId, copy.id);
@@ -444,13 +444,14 @@ test('analysis actions preserve result identity, requests, baselines, and unrela
   assert.equal(withoutDirectories.directoryAnalysis, null);
   assert.equal((await store.view(project.id)).hasDirectoryAnalysis, false);
   assert.ok((await store.view(project.id)).stats.files > 0);
-  for (const [, collection] of types) assert.deepEqual(withoutDirectories[collection], beforeDirectories[collection]);
+  for (const [, collection] of TYPES)
+    assert.deepEqual(withoutDirectories[collection], beforeDirectories[collection]);
   assert.match(await readFile(join(setup.root, 'src/main.ts'), 'utf8'), /function main/);
   await store.enqueue(project.id, 'directories');
   await finish();
   assert.equal((await store.view(project.id)).hasDirectoryAnalysis, true);
 
-  for (const [kind, collection] of types) {
+  for (const [kind, collection] of TYPES) {
     for (const analysis of (await saved())[collection])
       await store.changeAnalysis(project.id, kind, analysis.id, 'delete');
     assert.deepEqual((await store.view(project.id))[collection], []);
@@ -500,7 +501,7 @@ test('modification prompts revise selected results and survive later reruns', as
         assert.deepEqual(supplied, content);
         assert.ok(options.prompt.includes(JSON.stringify(current.modificationPrompts || [])));
 
-        return { ...outputs[stage](), title: `${original.title} revised ${prompt.length}` };
+        return { ...OUTPUTS[stage](), title: `${original.title} revised ${prompt.length}` };
       };
       const job = await store.changeAnalysis(project.id, kind, original.id, 'modify', ` ${prompt} `);
       assert.equal(job.modificationPrompt, prompt);
@@ -522,7 +523,7 @@ test('modification prompts revise selected results and survive later reruns', as
       assert.ok(options.prompt.includes(`Earlier modification requests, oldest first: ${JSON.stringify(prompts)}`));
       assert.match(options.prompt, /Latest modification request: null/);
 
-      return { ...outputs[stage](), title: current.title };
+      return { ...OUTPUTS[stage](), title: current.title };
     };
     await store.changeAnalysis(project.id, kind, original.id, 'rerun');
     await finish();
@@ -567,8 +568,8 @@ test('modifications preserve results on invalid output, cancellation, and restar
   const original = await readFile(path, 'utf8');
   const prompt = 'Show the returned greeting clearly.';
   // Invalid references must fail normal validation rather than replace a good diagram.
-  store.run = async () => ({ ...outputs.sequence(), messages: [
-    { ...outputs.sequence().messages[0], to: 'unknown-participant' },
+  store.run = async () => ({ ...OUTPUTS.sequence(), messages: [
+    { ...OUTPUTS.sequence().messages[0], to: 'unknown-participant' },
   ] });
   await store.changeAnalysis(project.id, 'sequences', id, 'modify', prompt);
   await waitFor(
@@ -783,7 +784,7 @@ test('directory-only reruns re-index source and preserve other analyses through 
     stages.push(options.schemaPath.split('/').at(-1));
     assert.match(await readFile(join(options.root, 'src/main.ts'), 'utf8'), /updated/);
     assert.match(await readFile(join(options.root, 'new/added.ts'), 'utf8'), /added/);
-    return { ...outputs.directories(), summary: 'Updated directory explanations.' };
+    return { ...OUTPUTS.directories(), summary: 'Updated directory explanations.' };
   };
   const job = await store.enqueue(project.id, 'directories');
   assert.equal(job.kind, 'directories');
@@ -958,7 +959,7 @@ test('next prompts are saved once, refreshed with analysis history, and retained
   const beforeFailure = await readFile(file, 'utf8');
   store.run =
     // Reject an invalid suggestion without changing previously saved results or prompts.
-    async () => ({ ...outputs.architecture(), nextPrompts: {
+    async () => ({ ...OUTPUTS.architecture(), nextPrompts: {
       architecture: ' ', nouns: 'Greeting concepts', flows: 'Trace main()',
     } });
   await store.enqueue(project.id, 'architecture', 'Explain the CLI dependencies');
@@ -998,8 +999,8 @@ test('projects without next prompts remain unchanged when opened or restarted', 
 // Require useful, bounded suggestions for all four analysis kinds in model output.
 test('next prompt schemas reject missing, blank, oversized, and unexpected values', () => {
   for (const stage of ['directories', 'architecture', 'nouns', 'flow']) {
-    const value = outputs[stage]();
-    validateSchema(value, schemas[stage]);
+    const value = OUTPUTS[stage]();
+    validateSchema(value, SCHEMAS[stage]);
     for (const nextPrompts of [
       {},
       { ...value.nextPrompts, architecture: '' },
@@ -1008,7 +1009,7 @@ test('next prompt schemas reject missing, blank, oversized, and unexpected value
       { ...value.nextPrompts, directories: 'Explain the root' },
     ])
       // Reject incomplete or unusable suggestions before persisting an analysis.
-      assert.throws(() => validateSchema({ ...value, nextPrompts }, schemas[stage]), /nextPrompts/);
+      assert.throws(() => validateSchema({ ...value, nextPrompts }, SCHEMAS[stage]), /nextPrompts/);
   }
 });
 
@@ -1104,7 +1105,7 @@ test('freshness reports an unreadable file separately from a modified file', asy
   const setup = await createProjectFixture(context);
   const index = await indexProject(setup.root, 'Demo');
   const analysis = {
-    ...outputs.nouns(),
+    ...OUTPUTS.nouns(),
     id: 'nouns',
     baseline: { files: { ...index.files }, analyzedAt: index.indexedAt },
   };
@@ -1195,7 +1196,7 @@ test('analyses with unavailable historical hashes show an incomplete comparison'
   await writeJson(join(setup.dataDirectory, 'projects.json'), [project]);
   await writeJson(join(projectDirectory, 'understanding.json'), {
     directoryAnalysis: {
-      ...outputs.directories(),
+      ...OUTPUTS.directories(),
       baseline: {
         files: { 'src/main.ts': index.files['src/main.ts'], 'README.md': null },
         analyzedAt: '2020-01-01T00:00:00.000Z',
@@ -1425,7 +1426,7 @@ test('architecture questions save separate diagrams, preserve old results, and r
           (question) => options.prompt.includes(JSON.stringify(question)),
         ),
       );
-      return { ...outputs.architecture(), title: `Focused view ${++focused}` };
+      return { ...OUTPUTS.architecture(), title: `Focused view ${++focused}` };
     }
 
     return runFakeAnalysis(options);
@@ -1715,19 +1716,19 @@ test('sequence validation enforces participants, messages, evidence, and safe ou
   const setup = await createProjectFixture(context);
   const index = await indexProject(setup.root, 'Demo');
   const snapshot = await createSnapshot({ root: setup.root }, index, join(setup.directory, 'snapshot'));
-  const valid = validateAnalysis('sequence', outputs.sequence(), index, snapshot);
+  const valid = validateAnalysis('sequence', OUTPUTS.sequence(), index, snapshot);
   assert.ok(valid.messages[0].sources[0].hash);
-  const duplicate = outputs.sequence();
+  const duplicate = OUTPUTS.sequence();
   duplicate.participants.push(duplicate.participants[0]);
-  const unknown = outputs.sequence();
+  const unknown = OUTPUTS.sequence();
   unknown.messages[0].to = 'missing';
-  const missingSources = outputs.sequence();
+  const missingSources = OUTPUTS.sequence();
   missingSources.messages[0].sources = [];
-  const invalidCitation = outputs.sequence();
+  const invalidCitation = OUTPUTS.sequence();
   invalidCitation.messages[0].sources[0].line = 999;
-  const invalidKind = outputs.sequence();
+  const invalidKind = OUTPUTS.sequence();
   invalidKind.messages[0].kind = 'javascript';
-  const noMessages = { ...outputs.sequence(), messages: [] };
+  const noMessages = { ...OUTPUTS.sequence(), messages: [] };
 
   for (const [value, message] of [
     [duplicate, /unique/], [unknown, /unknown participant/],
@@ -1737,7 +1738,7 @@ test('sequence validation enforces participants, messages, evidence, and safe ou
     // Require validation errors for each independently malformed result.
     assert.throws(() => validateAnalysis('sequence', value, index, snapshot), message);
   assert.deepEqual(validateAnalysis('sequence', {
-    ...outputs.sequence(), participants: [], messages: [],
+    ...OUTPUTS.sequence(), participants: [], messages: [],
   }, index, snapshot).messages, []);
   const prompt = analysisPrompt('sequence', { name: 'Demo' }, index, snapshot, 'Run main', {
     sequences: [{ title: 'Previous sequence', requestedQuestion: 'An earlier interaction' }],
@@ -1904,23 +1905,25 @@ test('nouns validation rejects unsupported concepts and invalid source evidence'
   const index = await indexProject(setup.root, 'Demo');
   const directory = join(setup.directory, 'snapshot');
   const snapshot = await createSnapshot({ root: setup.root }, index, directory);
-  const valid = validateAnalysis('nouns', outputs.nouns(), index, snapshot);
+  const valid = validateAnalysis('nouns', OUTPUTS.nouns(), index, snapshot);
   assert.ok(valid.nouns[0].sources[0].hash);
   const cases = [
-    [{ ...outputs.nouns(), nouns: [outputs.nouns().nouns[0], outputs.nouns().nouns[0]] }, /unique/],
-    [{ ...outputs.nouns(), nouns: [outputs.nouns().nouns[0]] }, /unknown noun/],
+    [{ ...OUTPUTS.nouns(), nouns: [OUTPUTS.nouns().nouns[0], OUTPUTS.nouns().nouns[0]] }, /unique/],
+    [{ ...OUTPUTS.nouns(), nouns: [OUTPUTS.nouns().nouns[0]] }, /unknown noun/],
   ];
-  const missingEvidence = outputs.nouns();
+  const missingEvidence = OUTPUTS.nouns();
   missingEvidence.nouns[0].sources = [];
   cases.push([missingEvidence, /array length/]);
-  const invalidCitation = outputs.nouns();
+  const invalidCitation = OUTPUTS.nouns();
   invalidCitation.relationships[0].sources[0].path = 'outside.ts';
   cases.push([invalidCitation, /citation does not exist/]);
   for (const [value, message] of cases) {
     // Refuse malformed generated content before any result is persisted.
     assert.throws(() => validateAnalysis('nouns', value, index, snapshot), message);
   }
-  const empty = { ...outputs.nouns(), nouns: [], relationships: [], notes: ['No matching implementation.'] };
+  const empty = {
+    ...OUTPUTS.nouns(), nouns: [], relationships: [], notes: ['No matching implementation.'],
+  };
   assert.deepEqual(validateAnalysis('nouns', empty, index, snapshot).nouns, []);
   const prompt = analysisPrompt('nouns', { name: 'Demo' }, index, snapshot, 'a missing subsystem');
   assert.ok(prompt.includes('a missing subsystem'));
@@ -2345,7 +2348,26 @@ test('runner launches codex with argument arrays, reads JSONL, and validates sou
   const executable = join(setup.directory, 'fake codex');
   await writeFile(
     executable,
-    `#!/usr/bin/env node\nconst args=process.argv.slice(2);\nif(!args.includes('--sandbox')||args[args.indexOf('--sandbox')+1]!=='read-only'||!args.includes('--ignore-user-config')||!args.includes('--skip-git-repo-check'))process.exit(3);\nprocess.stdin.resume();process.stdin.on('end',()=>{console.log(JSON.stringify({type:'turn.started'}));console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:JSON.stringify(${JSON.stringify(outputs.architecture())})}}));console.log(JSON.stringify({type:'turn.completed'}));});\n`,
+    `#!/usr/bin/env node
+const args = process.argv.slice(2);
+if (!args.includes('--sandbox') || args[args.indexOf('--sandbox') + 1] !== 'read-only' ||
+    !args.includes('--ignore-user-config') || !args.includes('--skip-git-repo-check'))
+  process.exit(3);
+
+process.stdin.resume();
+// Emit the simulated CLI events after receiving the entire prompt.
+process.stdin.on('end', () => {
+  console.log(JSON.stringify({ type: 'turn.started' }));
+  console.log(JSON.stringify({
+    type: 'item.completed',
+    item: {
+      type: 'agent_message',
+      text: JSON.stringify(${JSON.stringify(OUTPUTS.architecture())}),
+    },
+  }));
+  console.log(JSON.stringify({ type: 'turn.completed' }));
+});
+`,
     { mode: 0o700 },
   );
   const index = await indexProject(setup.root, 'Demo');
@@ -2359,19 +2381,19 @@ test('runner launches codex with argument arrays, reads JSONL, and validates sou
   assert.equal(value.title, 'CLI design');
   const validated = validateAnalysis('architecture', value, index, snapshot);
   assert.ok(validated.nodes[0].sources[0].hash);
-  const directoryAnalysis = outputs.directories();
+  const directoryAnalysis = OUTPUTS.directories();
   directoryAnalysis.directories[1].description = 'Calls `main()`. [src/main.ts:1]';
   const cleanDirectories = validateAnalysis('directories', directoryAnalysis, index, snapshot);
   assert.equal(cleanDirectories.directories[1].description, 'Calls `main()`.');
   assert.equal(cleanDirectories.directories[1].sources.length, 1);
-  const invalid = outputs.architecture();
+  const invalid = OUTPUTS.architecture();
   invalid.nodes[0].sources[0].line = 999;
   // Reject a citation whose line does not exist in the snapshot.
   assert.throws(
     () => validateAnalysis('architecture', invalid, index, snapshot),
     /citation does not exist/,
   );
-  const badEdge = outputs.architecture();
+  const badEdge = OUTPUTS.architecture();
   badEdge.edges = [
     {
       from: 'cli',
@@ -2510,7 +2532,7 @@ test('HTTP prompt viewer exposes saved inputs during and after analysis', async 
     path: join(first.directory, 'directories.prompt.txt'), content: inputs[0].prompt,
     schema: { path: inputs[0].schemaPath, content: await readFile(inputs[0].schemaPath, 'utf8') },
   }]);
-  assert.deepEqual(JSON.parse(first.prompts[0].schema.content), schemas.directories);
+  assert.deepEqual(JSON.parse(first.prompts[0].schema.content), SCHEMAS.directories);
   assert.equal((await fetch(url, { method: 'POST' })).status, 405);
   assert.equal((await fetch(url, { method: 'HEAD' })).status, 200);
   assert.equal((await fetch(url, { headers: { Origin: 'https://untrusted.example' } })).status, 403);
@@ -2536,7 +2558,7 @@ test('HTTP prompt viewer exposes saved inputs during and after analysis', async 
     path: join(first.directory, 'architecture.prompt.txt'), content: inputs[1].prompt,
     schema: { path: inputs[1].schemaPath, content: await readFile(inputs[1].schemaPath, 'utf8') },
   }]);
-  assert.deepEqual(JSON.parse(second.prompts[1].schema.content), schemas.architecture);
+  assert.deepEqual(JSON.parse(second.prompts[1].schema.content), SCHEMAS.architecture);
   await writeFile(join(first.directory, 'private-debug.txt'), 'Unrelated debug data');
   finishStage();
   // Wait for final job metadata as well as the result.

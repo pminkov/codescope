@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import { fail, validateRoot } from './analysis.mjs';
 
 const execute = promisify(execFile);
-const chooseFolderScript = `
+const CHOOSE_FOLDER_SCRIPT = `
 activate
 try
   set projectFolder to choose folder with prompt "Choose a project folder for CodeScope"
@@ -33,7 +33,7 @@ export function createDirectoryPicker({ platform = process.platform, run = execu
     choosing = true;
 
     try {
-      const { stdout } = await run('/usr/bin/osascript', ['-e', chooseFolderScript], {
+      const { stdout } = await run('/usr/bin/osascript', ['-e', CHOOSE_FOLDER_SCRIPT], {
         signal,
         maxBuffer: 65536,
       });

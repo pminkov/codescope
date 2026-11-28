@@ -47,7 +47,7 @@ test('Code Scan retains classes, methods, arrow functions, and nested declaratio
 
 // Check language-specific class containers and nonlexical method ownership.
 test('Code Scan extracts declarations across supported source languages', () => {
-  const examples = [
+  const EXAMPLES = [
     ['main.py', 'class Store:\n def save(self):\n  pass\ndef main(): pass', 'Store', 'save'],
     ['main.swift', 'struct Store { init() {}\n func save() {}\n}\nfunc main() {}', 'Store', 'save'],
     ['main.go', 'package main\ntype Store struct {}\nfunc (s *Store) save() {}\nfunc main() {}', 'Store', 'save'],
@@ -59,7 +59,7 @@ test('Code Scan extracts declarations across supported source languages', () => 
     ['main.kt', 'class Store { fun save() {} }', 'Store', 'save'],
     ['main.php', '<?php class Store { function save() {} }', 'Store', 'save'],
   ];
-  for (const [path, source, owner, method] of examples) {
+  for (const [path, source, owner, method] of EXAMPLES) {
     const scan = scanCodeFile(path, source);
     assert.equal(scan.status, 'complete', path);
     const type = scan.symbols.find(

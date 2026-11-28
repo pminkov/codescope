@@ -44,9 +44,9 @@ document.querySelectorAll('[data-icon]').forEach((element) => {
   element.innerHTML = renderIcon(element.dataset.icon);
 });
 
-const isDemo = document.documentElement.hasAttribute('data-demo');
+const IS_DEMO = document.documentElement.hasAttribute('data-demo');
 // Request the snapshot paired with this exported copy of the app.
-const demoSnapshotUrl = `./project.json${new URL(import.meta.url).search}`;
+const DEMO_SNAPSHOT_URL = `./project.json${new URL(import.meta.url).search}`;
 let demoExcerpts;
 let demoSourceFiles;
 let data;
@@ -77,7 +77,7 @@ const newAnalysisDialog = selectElement('#new-analysis-dialog');
 const newAnalysisForm = selectElement('#new-analysis-form');
 const presentationSlides = new Map();
 const modificationDrafts = new Map();
-const projectTabs = [
+const PROJECT_TABS = [
   'directories',
   'code-scan',
   'architecture',
@@ -89,7 +89,7 @@ const projectTabs = [
   'presentations',
   'all',
 ];
-const jobTypeLabels = {
+const JOB_TYPE_LABELS = {
   initial: 'Directories + architecture',
   directories: 'Directories',
   architecture: 'Architecture',
@@ -100,7 +100,7 @@ const jobTypeLabels = {
   endpoints: 'Endpoints',
   presentation: 'Presentation',
 };
-const jobTabs = { flow: 'flows', sequence: 'sequences', presentation: 'presentations' };
+const JOB_TABS = { flow: 'flows', sequence: 'sequences', presentation: 'presentations' };
 const dialogStack = setupDialogStack();
 
 // Describe the actual selected result, including the UI's default selections.
@@ -132,7 +132,7 @@ function currentAskContext() {
         // Code Scan defaults to its first directory containing source files.
         (directory) => directory.path === selection,
       ) || data.codeScan?.directories[0];
-  const labels = {
+  const LABELS = {
     directories: 'Directories',
     'code-scan': 'Code Scan',
     architecture: 'Architecture',
@@ -150,10 +150,10 @@ function currentAskContext() {
     // Keep Ask focused on the same responsibility as the visible drill-down level.
     (entry) => entry.id === selection.split('/')[1],
   ) : null;
-  const title = selected?.title || selected?.path || labels[tab];
+  const title = selected?.title || selected?.path || LABELS[tab];
 
-  const contextLabel = `${data.name} · ${labels[tab]}`;
-  const selectionLabel = title !== labels[tab] ? ` · ${title}` : '';
+  const contextLabel = `${data.name} · ${LABELS[tab]}`;
+  const selectionLabel = title !== LABELS[tab] ? ` · ${title}` : '';
   const detailLabel = detail || area ? ` · ${detail || area.name}` : '';
 
   return {
@@ -175,7 +175,7 @@ function flattenTree(node) {
 function projectUrl(tab, selection = '', id = data?.id) {
   const path = selection.split('/').map(encodeURIComponent).join('/');
 
-  const prefix = isDemo ? '#' : `/projects/${id}`;
+  const prefix = IS_DEMO ? '#' : `/projects/${id}`;
   return `${prefix}/${tab}${selection ? `/${path}` : ''}`;
 }
 
@@ -186,13 +186,13 @@ function directoryUrl(path) {
 
 // Compare routes by fragment on a static host and by pathname on the local server.
 function currentRouteLocation() {
-  return isDemo ? location.hash : location.pathname;
+  return IS_DEMO ? location.hash : location.pathname;
 }
 
 // Read the selected project, view, and item from the current URL.
 function currentRoute() {
-  const parts = currentRouteLocation().slice(isDemo ? 2 : 1).split('/');
-  const id = isDemo ? data?.id : parts[0] === 'projects' ? parts.splice(0, 2)[1] : null;
+  const parts = currentRouteLocation().slice(IS_DEMO ? 2 : 1).split('/');
+  const id = IS_DEMO ? data?.id : parts[0] === 'projects' ? parts.splice(0, 2)[1] : null;
   const [tab, ...selection] = parts;
   let path = '';
 
@@ -204,7 +204,7 @@ function currentRoute() {
 
   return {
     id,
-    tab: projectTabs.includes(tab) ? tab : 'directories',
+    tab: PROJECT_TABS.includes(tab) ? tab : 'directories',
     selection: path,
   };
 }
@@ -364,7 +364,7 @@ function changePresentationSlide(index) {
     deck.slides[position], position, deck.slides.length, data.name,
   );
   selectElement('.presentation-notes').innerHTML = renderPresentationNotes(deck.slides[position]);
-  if (isDemo) updateDemoSourceControls(selectElement('.presentation-notes'));
+  if (IS_DEMO) updateDemoSourceControls(selectElement('.presentation-notes'));
   selectElement('[data-slide-position]').textContent =
     `Slide ${position + 1} of ${deck.slides.length}`;
   selectElement('[data-presentation-action="previous"]').disabled = position === 0;
@@ -507,7 +507,7 @@ function openNounDetails(id) {
   dialog.querySelectorAll('.source-disclosure').forEach((disclosure) => {
     disclosure.open = true;
   });
-  if (isDemo) updateDemoSourceControls(dialog);
+  if (IS_DEMO) updateDemoSourceControls(dialog);
   selectElement('#noun-details-body').scrollTop = 0;
   if (!dialog.open) dialog.showModal();
 }
@@ -579,7 +579,7 @@ function openSequenceDetails({ messageNumber, participantId }) {
     participant,
   );
 
-  if (isDemo) updateDemoSourceControls(dialog);
+  if (IS_DEMO) updateDemoSourceControls(dialog);
   selectElement('#sequence-details-body').scrollTop = 0;
   if (!dialog.open) dialog.showModal();
 }
@@ -730,7 +730,7 @@ function openNodeDetails(id) {
   selectElement('#node-kind').textContent = node.kind;
   selectElement('#node-title').textContent = node.title;
   selectElement('#node-body').innerHTML = renderNodeDetails(graph, node);
-  if (isDemo) updateDemoSourceControls(dialog);
+  if (IS_DEMO) updateDemoSourceControls(dialog);
   selectElement('#node-body').scrollTop = 0;
   dialog.showModal();
 }
@@ -854,7 +854,7 @@ function render() {
     nodeDialog.close();
   }
 
-  for (const name of projectTabs) {
+  for (const name of PROJECT_TABS) {
     selectElement(`#tab-${name}`).classList.toggle('active', tab === name);
     if (tab === name) selectElement(`#tab-${name}`).setAttribute('aria-current', 'page');
     else selectElement(`#tab-${name}`).removeAttribute('aria-current');
@@ -877,25 +877,25 @@ function render() {
     );
   } else if (tab === 'all') renderAllAnalyses();
   else renderDirectories();
-  if (isDemo) updateDemoSourceControls(selectElement('#view'));
+  if (IS_DEMO) updateDemoSourceControls(selectElement('#view'));
   ask.refresh();
 }
 
 // Stop a local operation at its point of execution while keeping the visitor's form open.
 function blockDemoAction() {
-  if (!isDemo) return false;
+  if (!IS_DEMO) return false;
   selectElement('#demo-notice-dialog').showModal();
   return true;
 }
 
 // Fetch JSON and surface API errors as readable exceptions.
 async function fetchJson(url, options) {
-  if (isDemo) {
-    const asset = url === demoSnapshotUrl || /^\.\/sources\/[a-f0-9]{64}\.json$/.test(url);
+  if (IS_DEMO) {
+    const asset = url === DEMO_SNAPSHOT_URL || /^\.\/sources\/[a-f0-9]{64}\.json$/.test(url);
     if (!asset || options) throw new Error('Available in the local app.');
   }
   const response = await fetch(url, options);
-  if (isDemo && !response.ok) throw new Error('Could not load the exported file.');
+  if (IS_DEMO && !response.ok) throw new Error('Could not load the exported file.');
   const body = await response.json();
   if (!response.ok) throw new Error(body.error || 'Could not load the project.');
 
@@ -996,7 +996,7 @@ async function loadJobPrompts() {
         // Name each generated stage using the progress panel's labels.
         (prompt) => /* HTML */ `
           <option value="${escape(prompt.stage)}">
-            ${escape(jobTypeLabels[prompt.stage] || prompt.stage)}
+            ${escape(JOB_TYPE_LABELS[prompt.stage] || prompt.stage)}
           </option>
         `,
       )
@@ -1089,7 +1089,7 @@ function renderJob() {
       completed,
       messages,
       newMessage,
-      jobTypeLabels,
+      jobTypeLabels: JOB_TYPE_LABELS,
       resultLinks,
       actionsOpen: panel.dataset.jobId === job.id &&
         Boolean(panel.querySelector('.job-actions[open]')),
@@ -1140,7 +1140,7 @@ function updateHeader() {
     ? 'Wait for the current analysis to finish before editing this diagram.'
     : 'Delete this node and its connections from the saved diagram';
 
-  for (const tab of projectTabs) selectElement(`#tab-${tab}`).href = projectUrl(tab);
+  for (const tab of PROJECT_TABS) selectElement(`#tab-${tab}`).href = projectUrl(tab);
 
   selectElement('.brand').href = projectUrl('directories');
   const messages = [];
@@ -1173,7 +1173,7 @@ function renderProjectPicker() {
     : /* HTML */ `
         <option value="">No projects yet</option>
       `;
-  selectElement('#project-picker').disabled = isDemo || !projects.length;
+  selectElement('#project-picker').disabled = IS_DEMO || !projects.length;
   if (data) selectElement('#project-picker').value = data.id;
 }
 
@@ -1182,7 +1182,7 @@ async function loadCurrentProject({ quiet = false } = {}) {
   if (deletingProject) return;
   if (newAnalysisDialog.open && newAnalysisDialog.dataset.route !== currentRouteLocation())
     newAnalysisDialog.close();
-  if (isDemo) return render();
+  if (IS_DEMO) return render();
   clearTimeout(pollTimer);
   const sequence = ++loadSequence;
   const id = currentRoute().id;
@@ -1239,12 +1239,12 @@ async function loadCurrentProject({ quiet = false } = {}) {
       ['architecture', 'areas', 'nouns', 'sequence', 'presentation'].includes(next.job.kind) &&
       next.job.resultId &&
       !next.job.analysisId &&
-      currentRoute().tab === (jobTabs[next.job.kind] || next.job.kind)
+      currentRoute().tab === (JOB_TABS[next.job.kind] || next.job.kind)
     )
       history.replaceState(
         null,
         '',
-        projectUrl(jobTabs[next.job.kind] || next.job.kind, next.job.resultId),
+        projectUrl(JOB_TABS[next.job.kind] || next.job.kind, next.job.resultId),
       );
     if (!quiet || changed) render();
     if (['queued', 'running'].includes(data.job?.status))
@@ -1512,7 +1512,7 @@ async function runAction(action) {
         job.analysisId
           ? analysisActionUrl(
               projectId,
-              jobTabs[job.kind] || job.kind,
+              JOB_TABS[job.kind] || job.kind,
               job.analysisId,
               job.modificationPrompt ? 'modify' : 'rerun',
             )
@@ -1582,7 +1582,7 @@ async function deleteCurrentProject(id) {
     deletingProject = false;
     selectElement('#delete-project-label').textContent = 'Delete';
     selectElement('#delete-project').disabled = !data;
-    selectElement('#project-picker').disabled = isDemo || !projects.length;
+    selectElement('#project-picker').disabled = IS_DEMO || !projects.length;
     if (projects.length) await loadCurrentProject();
     else renderEmptyWorkspace();
   }
@@ -1612,7 +1612,7 @@ function renderEmptyWorkspace() {
   selectElement('#notice').innerHTML = '';
   selectElement('#job-panel').innerHTML = '';
   selectElement('.brand').href = '/';
-  for (const tab of projectTabs) {
+  for (const tab of PROJECT_TABS) {
     selectElement(`#tab-${tab}`).href = `/${tab}`;
     selectElement(`#tab-${tab}`).classList.remove('active');
     selectElement(`#tab-${tab}`).removeAttribute('aria-current');
@@ -1828,7 +1828,7 @@ async function browseProjectDirectory() {
 // Load projects and restore a saved project or legacy route on startup.
 async function initializeApp() {
   try {
-    if (isDemo) {
+    if (IS_DEMO) {
       await initializeDemo();
       return;
     }
@@ -1854,7 +1854,7 @@ async function initializeApp() {
           (project) => project.id === saved,
         )?.id || projects[0].id;
       const oldHash = location.hash.match(
-        new RegExp(`^#(${projectTabs.join('|')})(?:/(.*))?$`),
+        new RegExp(`^#(${PROJECT_TABS.join('|')})(?:/(.*))?$`),
       );
       const current = currentRoute();
       history.replaceState(
@@ -1883,7 +1883,7 @@ async function initializeApp() {
 
 // Load the exported display data once, including on a direct link to a saved result.
 async function initializeDemo() {
-  const snapshot = await fetchJson(demoSnapshotUrl);
+  const snapshot = await fetchJson(DEMO_SNAPSHOT_URL);
   data = snapshot.project;
   demoExcerpts = snapshot.excerpts || {};
   demoSourceFiles = new Map(Object.entries(snapshot.sourceFiles || {}));
@@ -1941,7 +1941,7 @@ async function openSource(path, line, symbol = '', endLine = line, stale = false
   const finalLine = Math.max(targetLine, Number(endLine) || targetLine);
   const sourceLabel = symbol.endsWith('()') || symbol.includes(' ') ? symbol : `${symbol}()`;
   const sourceHash = demoSourceFiles?.get(path);
-  if (isDemo && !sourceHash) {
+  if (IS_DEMO && !sourceHash) {
     const excerpts = findDemoExcerpts(path, line);
     if (!excerpts.length) return;
     const context = ['Exported source excerpt'];
@@ -1956,10 +1956,10 @@ async function openSource(path, line, symbol = '', endLine = line, stale = false
     selectElement(`#source-line-${targetLine}`)?.scrollIntoView({ block: 'center' });
     return;
   }
-  const origin = isDemo ? 'Exported source file' : 'Current local source';
+  const origin = IS_DEMO ? 'Exported source file' : 'Current local source';
   const context = symbol ? `${sourceLabel} · line ${targetLine} · ${origin}`
     : `${origin} · Read-only preview`;
-  selectElement('#source-context').textContent = isDemo && stale
+  selectElement('#source-context').textContent = IS_DEMO && stale
     ? `${context} · File changed since analysis` : context;
   selectElement('#source-body').innerHTML = /* HTML */ `
     <div class="loading">Loading source…</div>
@@ -1967,7 +1967,7 @@ async function openSource(path, line, symbol = '', endLine = line, stale = false
   if (!dialog.open) dialog.showModal();
 
   try {
-    const url = isDemo ? `./sources/${sourceHash}.json`
+    const url = IS_DEMO ? `./sources/${sourceHash}.json`
       : `${projectApiUrl('source')}?path=${encodeURIComponent(path)}`;
     const result = await fetchJson(url);
     if (requestId !== sourceRequest || !dialog.open) return;
@@ -1988,7 +1988,7 @@ async function openSource(path, line, symbol = '', endLine = line, stale = false
 function isProjectViewUrl(pathname) {
   const match = pathname.match(/^\/projects\/[a-zA-Z0-9_-]+\/([^/]+)(?:\/|$)/);
 
-  return Boolean(match && projectTabs.includes(match[1]));
+  return Boolean(match && PROJECT_TABS.includes(match[1]));
 }
 
 // Handle internal navigation, project actions, source links, and tree expansion.
@@ -2062,12 +2062,12 @@ document.addEventListener('click', (event) => {
   ) {
     link.closest('.job-actions')?.removeAttribute('open');
     const url = new URL(link.href, location.href);
-    const internal = isDemo
+    const internal = IS_DEMO
       ? url.pathname === location.pathname && url.hash.startsWith('#/')
       : isProjectViewUrl(url.pathname);
     if (url.origin === location.origin && internal) {
       event.preventDefault();
-      navigate(isDemo ? url.hash : url.pathname);
+      navigate(IS_DEMO ? url.hash : url.pathname);
 
       return;
     }

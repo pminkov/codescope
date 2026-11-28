@@ -5,11 +5,11 @@ import { assistantName, createSnapshot } from './runner.mjs';
 import { fail, flattenTree } from './analysis.mjs';
 import { validateSchema } from './schemas.mjs';
 
-const views = [
+const VIEWS = [
   'directories', 'code-scan', 'architecture', 'flows', 'nouns', 'sequences', 'endpoints',
   'presentations', 'areas', 'all',
 ];
-export const answerSchema = {
+export const ANSWER_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['answer', 'references'],
   properties: {
     answer: { type: 'string', minLength: 1, maxLength: 24000 },
@@ -32,7 +32,7 @@ export const answerSchema = {
 
 // Accept only source references backed by the snapshot Codex actually inspected.
 export function validateAnswer(result, snapshot) {
-  validateSchema(result, answerSchema);
+  validateSchema(result, ANSWER_SCHEMA);
   const ids = new Set();
   for (const reference of result.references) {
     if (ids.has(reference.id)) throw new Error('The assistant returned a duplicate source reference.');
@@ -55,7 +55,7 @@ export function validateQuestion(body) {
   if (typeof body.question !== 'string' || !body.question.trim() || body.question.length > 4000)
     throw fail('Enter a question of up to 4,000 characters.');
   const context = body.context;
-  if (!context || !views.includes(context.view) ||
+  if (!context || !VIEWS.includes(context.view) ||
       typeof context.selection !== 'string' || context.selection.length > 1000 ||
       typeof context.label !== 'string' || context.label.length > 500 ||
       typeof context.excerpt !== 'string' || context.excerpt.length > 12000)
@@ -182,7 +182,7 @@ export class AskService {
       const snapshot = await createSnapshot(project, { tree: view.tree }, directory,
         controller.signal, `${request.context.selection}\n${request.context.excerpt}`);
       const schemaPath = join(directory, 'answer.schema.json');
-      await writeFile(schemaPath, JSON.stringify(answerSchema), { mode: 0o600 });
+      await writeFile(schemaPath, JSON.stringify(ANSWER_SCHEMA), { mode: 0o600 });
       const run = await this.store.resolveAssistantRunner();
       sendEvent({ type: 'progress', message: 'Starting the assistant…', assistant: assistantName(run) });
       const result = await run({
