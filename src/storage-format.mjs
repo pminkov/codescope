@@ -44,8 +44,7 @@ export async function readUnderstanding(path, fallback) {
     document.schemaVersion = UNDERSTANDING_SCHEMA_VERSION;
   checkDocumentVersion(document, path, UNDERSTANDING_SCHEMA_VERSION);
 
-  // Set the version's position first so the next save also normalizes older field ordering.
-  return { schemaVersion: document.schemaVersion, ...document };
+  return document;
 }
 
 // Open the project-wide excerpt map, including projects awaiting their first captured citation.

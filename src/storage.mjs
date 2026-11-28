@@ -351,6 +351,15 @@ export class ProjectStore {
     return this.writes;
   }
 
+  // Save project metadata before the analysis collections.
+  saveUnderstanding(id, understanding) {
+    const { schemaVersion, updatedAt = null, nextPrompts = {}, ...analyses } = understanding;
+
+    return writeJson(this.path(id, 'understanding.json'), {
+      schemaVersion, updatedAt, nextPrompts, ...analyses,
+    });
+  }
+
   // Return a copy of the initialized project registry.
   async list() {
     await this.initializing;
@@ -436,7 +445,7 @@ export class ProjectStore {
     )
       throw fail('This directory is already in your project picker.', 409);
     this.projects.push(project);
-    await writeJson(this.path(project.id, 'understanding.json'), createEmptyUnderstanding());
+    await this.saveUnderstanding(project.id, createEmptyUnderstanding());
     await this.saveRegistry();
     if (analyze) await this.enqueue(project.id, 'initial');
 
@@ -661,7 +670,7 @@ export class ProjectStore {
         else target.entries.splice(target.index, 1);
 
         understanding.updatedAt = new Date().toISOString();
-        await writeJson(this.path(id, 'understanding.json'), understanding);
+        await this.saveUnderstanding(id, understanding);
 
         return { kind, analysisId: resultId };
       }
@@ -712,7 +721,7 @@ export class ProjectStore {
         );
         graph.edges = edges;
         understanding.updatedAt = new Date().toISOString();
-        await writeJson(this.path(id, 'understanding.json'), understanding);
+        await this.saveUnderstanding(id, understanding);
 
         return { deletedNodeId: nodeId, deletedConnections };
       }
@@ -875,7 +884,7 @@ export class ProjectStore {
       const added = captureCitations(result, snapshot, citations);
       const key = mergeStageResult(understanding, result, stage, job, index, snapshot);
       if (added) await writeJson(citationPath, citationDocument);
-      await writeJson(this.path(project.id, 'understanding.json'), understanding);
+      await this.saveUnderstanding(project.id, understanding);
       if (job.kind !== 'initial')
         await this.updateJob(job, { resultId: key });
     }

@@ -931,6 +931,8 @@ test('next prompts are saved once, refreshed with analysis history, and retained
   const file = store.path(project.id, 'understanding.json');
   let saved = JSON.parse(await readFile(file, 'utf8'));
   assert.equal(calls.length, 2);
+  assert.deepEqual(Object.keys(saved).slice(0, 3), ['schemaVersion', 'updatedAt', 'nextPrompts']);
+  assert.equal(saved.updatedAt, saved.architectures[0].baseline.analyzedAt);
   assert.equal(saved.nextPrompts.architecture, 'Explain the CLI dependency boundary after analysis 2.');
   assert.deepEqual((await store.view(project.id)).nextPrompts, saved.nextPrompts);
   assert.equal(Object.hasOwn(saved.directoryAnalysis, 'nextPrompts'), false);
@@ -986,8 +988,16 @@ test('projects without next prompts remain unchanged when opened or restarted', 
   context.after(() => store.close());
   const project = await store.add({ path: setup.root, analyze: false });
   const file = store.path(project.id, 'understanding.json');
+  const created = JSON.parse(await readFile(file, 'utf8'));
+  assert.deepEqual(Object.keys(created).slice(0, 3), ['schemaVersion', 'updatedAt', 'nextPrompts']);
+  assert.equal(created.updatedAt, null);
+  assert.deepEqual(created.nextPrompts, {});
+
+  // Simulate a file created before the metadata fields were required on save.
+  delete created.updatedAt;
+  delete created.nextPrompts;
+  await writeJson(file, created);
   const original = await readFile(file, 'utf8');
-  assert.equal(Object.hasOwn(JSON.parse(original), 'nextPrompts'), false);
   assert.deepEqual((await store.view(project.id)).nextPrompts, {});
   assert.equal(await readFile(file, 'utf8'), original);
   await store.close();

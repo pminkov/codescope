@@ -200,8 +200,10 @@ test('unversioned projects open and export before and after independent saves', 
   assert.equal(await readFile(analysisPath, 'utf8'), analyses);
   await store.changeAnalysis(project.id, 'architecture', graph.id, 'duplicate');
   const updated = JSON.parse(await readFile(analysisPath, 'utf8'));
-  assert.equal(Object.keys(updated)[0], 'schemaVersion');
+  assert.deepEqual(Object.keys(updated).slice(0, 3), ['schemaVersion', 'updatedAt', 'nextPrompts']);
   assert.equal(updated.schemaVersion, 2);
+  assert.ok(Number.isFinite(Date.parse(updated.updatedAt)));
+  assert.deepEqual(updated.nextPrompts, {});
   assert.deepEqual(updated.architectures[0], graph);
   await runExport();
   const exported = JSON.parse(await readFile(join(site, 'project.json'), 'utf8'));
