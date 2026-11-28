@@ -420,7 +420,6 @@ kbd { color: var(--faint); border: 1px solid var(--border); border-radius: 3px; 
 .trace-note p { margin: 0; font-size: 0.875rem; line-height: 1.8; }
 .inline-flow-link { display: inline-block; font-size: 1rem; color: var(--accent); margin: 9px 0 0 9px; }
 .inline-flow-link:hover { text-decoration: underline; }
-.source-unavailable { font: 0.875rem ui-monospace, monospace; color: var(--amber); }
 dialog { position: fixed; width: min(1050px, calc(100vw - 48px)); height: min(800px, calc(100dvh - 70px)); padding: 0; border: 1px solid var(--accent-line); border-radius: 10px; background: var(--panel); color: var(--text); box-shadow: 0 20px 80px var(--shadow); }
 dialog[open] { display: flex; flex-direction: column; }
 dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
@@ -1165,13 +1164,9 @@ html[data-demo] :is(
   display: none;
 }
 
-html[data-demo] [data-source]:disabled {
+html[data-demo] :is([data-source], [data-citation-id]):disabled {
   color: var(--muted);
   cursor: default;
-}
-
-html[data-demo] .source-code + .source-code {
-  border-top: 1px dashed var(--border);
 }
 
 .demo-label {

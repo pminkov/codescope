@@ -62,20 +62,26 @@ export function referencedCitationIds(understanding) {
   const ids = new Set();
   for (const [owner, key] of citationSlots(understanding)) {
     const id = owner[key]?.citationId;
-    if (id) ids.add(id);
+    if (typeof id !== 'string' || !id)
+      throw new Error('Saved citations must reference an excerpt by citationId.');
+    ids.add(id);
   }
 
   return ids;
 }
 
 // Restore display and prompt metadata while leaving the excerpt itself in the citation store.
-export function expandCitationReferences(content, citations, hashes) {
+export function expandCitationReferences(content, citations, hashes, currentHashes) {
   const expanded = structuredClone(content);
   for (const [owner, key] of citationSlots(expanded)) {
     const reference = owner[key];
-    if (!reference?.citationId) continue;
     const { lines, excerptStartLine, ...metadata } = citations[reference.citationId];
-    owner[key] = { ...metadata, ...reference, hash: hashes?.[metadata.path] };
+    const hash = hashes?.[metadata.path];
+    owner[key] = {
+      ...metadata, citationId: reference.citationId, symbol: reference.symbol ?? metadata.symbol,
+      hash,
+      ...(currentHashes ? { stale: hash !== currentHashes[metadata.path] } : {}),
+    };
   }
 
   return expanded;

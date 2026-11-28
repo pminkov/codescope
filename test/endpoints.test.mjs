@@ -239,6 +239,7 @@ test('HTTP endpoints APIs rediscover one inventory and reject unsupported action
 // Keep route details readable, escaped, and correctly grouped without executable model markup.
 test('endpoints view renders grouped routes, safe details, and honest empty states', () => {
   const analysis = { ...createEndpointsResult(), id: 'saved' };
+  analysis.sources[0].citationId = 'main';
   analysis.servers[0].name = 'Public <API>';
   analysis.servers[0].endpoints[0].path = '/api/<projects>/:id';
   analysis.servers[0].endpoints[0].description = '<img src=x onerror=alert(1)>';
@@ -254,7 +255,7 @@ test('endpoints view renders grouped routes, safe details, and honest empty stat
   assert.match(html, /\/api\/&lt;projects&gt;\/:id/);
   assert.doesNotMatch(html, /<img|<projects>|<API>/);
   assert.equal((html.match(/class="endpoint-route"/g) || []).length, 3);
-  assert.match(html, /data-source="src\/main.ts"/);
+  assert.match(html, /data-citation-id="main"/);
   assert.match(html, /data-analysis-kind="endpoints"/);
   assert.doesNotMatch(html, /data-analysis-action="modify"|data-analysis-action="duplicate"/);
   assert.match(html, /data-analysis-action="rerun"/);

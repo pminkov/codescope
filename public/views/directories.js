@@ -1,6 +1,6 @@
 import { escapeHtml as escape, formatText } from '../content.js';
 import { renderIcon } from '../ui/icons.js';
-import { renderSourceButton, renderSourceDisclosure } from '../ui/source-links.js';
+import { renderSourceDisclosure } from '../ui/source-links.js';
 import { renderAnalysisControls, renderAnalysisFreshness } from '../ui/analysis-controls.js';
 
 // Match a directory or any descendant against the search query.
@@ -226,7 +226,11 @@ function renderDirectoryContent(project, node, { projectUrl, directoryUrl, actio
         ? /* HTML */ `
             <div class="entrypoint">
               <span>${renderIcon('arrow')} START READING</span>
-              ${renderSourceButton({ path: node.entry }, node.entry)}
+              <button class="source-link" type="button" data-source="${escape(node.entry)}">
+                ${renderIcon('code')}
+                <span>${escape(node.entry)}</span>
+                ${renderIcon('arrow')}
+              </button>
             </div>
           `
         : ''

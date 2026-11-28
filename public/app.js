@@ -47,7 +47,6 @@ document.querySelectorAll('[data-icon]').forEach((element) => {
 const IS_DEMO = document.documentElement.hasAttribute('data-demo');
 // Request the snapshot paired with this exported copy of the app.
 const DEMO_SNAPSHOT_URL = `./project.json${new URL(import.meta.url).search}`;
-let demoExcerpts;
 let demoCitations;
 let demoSourceFiles;
 let data;
@@ -1886,7 +1885,6 @@ async function initializeApp() {
 async function initializeDemo() {
   const snapshot = await fetchJson(DEMO_SNAPSHOT_URL);
   data = snapshot.project;
-  demoExcerpts = snapshot.excerpts || {};
   demoCitations = snapshot.citations || {};
   demoSourceFiles = new Map(Object.entries(snapshot.sourceFiles || {}));
   projects = [data];
@@ -1908,40 +1906,21 @@ async function initializeDemo() {
   render();
 }
 
-// Find the published range containing a citation, or all excerpts for a file-level link.
-function findDemoExcerpts(path, line) {
-  const excerpts = Object.hasOwn(demoExcerpts, path) ? demoExcerpts[path] : [];
-  if (line == null) return excerpts;
-  return excerpts.filter(
-    // A code scan symbol can be previewed if its line falls within a published range.
-    (excerpt) => line >= excerpt.start && line < excerpt.start + excerpt.lines.length,
-  );
-}
-
 // Mark unpublished sources where their controls appear, including inside detail dialogs.
 function updateDemoSourceControls(container) {
-  for (const control of container.querySelectorAll('[data-source]')) {
-    const { source, line, citationId } = control.dataset;
-    if (citationId) {
-      control.disabled = !Object.hasOwn(demoCitations, citationId);
-      if (control.disabled) control.title = 'Source omitted from this demo';
-      continue;
-    }
-    const fullFile = demoSourceFiles.has(source);
-    if (fullFile || findDemoExcerpts(source, line).length) {
-      const stale = control.classList.contains('stale-source')
-        ? 'File changed since analysis. ' : '';
-      control.title = stale + (fullFile ? 'View exported source file' : 'View exported excerpt');
-    } else {
-      control.disabled = true;
-      control.title = 'Source omitted from this demo';
-    }
+  for (const control of container.querySelectorAll('[data-source], [data-citation-id]')) {
+    const { source, citationId } = control.dataset;
+    control.disabled = citationId === undefined
+      ? !demoSourceFiles.has(source)
+      : !Object.hasOwn(demoCitations, citationId);
+    if (control.disabled) control.title = 'Source omitted from this demo';
+    else if (citationId === undefined) control.title = 'View exported source file';
   }
 }
 
 // Load saved evidence by ID or retrieve the requested full file.
 async function loadSourcePreview(path, citationId, sourceHash) {
-  if (citationId) {
+  if (citationId !== undefined) {
     const excerpt = IS_DEMO ? demoCitations[citationId]
       : await fetchJson(`${projectApiUrl('source')}?citationId=${encodeURIComponent(citationId)}`);
     if (!excerpt) throw new Error('Saved excerpt unavailable.');
@@ -1963,23 +1942,9 @@ async function openSource(path, line, symbol = '', endLine = line, stale = false
   const finalLine = Math.max(targetLine, Number(endLine) || targetLine);
   const sourceLabel = symbol.endsWith('()') || symbol.includes(' ') ? symbol : `${symbol}()`;
   const sourceHash = demoSourceFiles?.get(path);
-  selectElement('#source-body').classList.toggle('saved-excerpt', Boolean(citationId));
-  if (IS_DEMO && !sourceHash && !citationId) {
-    const excerpts = findDemoExcerpts(path, line);
-    if (!excerpts.length) return;
-    const context = ['Exported source excerpt'];
-    if (symbol) context.push(sourceLabel);
-    if (stale) context.push('File changed since analysis');
-    selectElement('#source-context').textContent = context.join(' · ');
-    selectElement('#source-body').innerHTML = excerpts.map(
-      // Preserve file line numbers and separate noncontiguous excerpts.
-      ({ start, lines }) => renderSourcePreview(lines, targetLine, finalLine, start),
-    ).join('');
-    if (!dialog.open) dialog.showModal();
-    selectElement(`#source-line-${targetLine}`)?.scrollIntoView({ block: 'center' });
-    return;
-  }
-  const origin = citationId ? 'Saved analysis excerpt'
+  const savedExcerpt = citationId !== undefined;
+  selectElement('#source-body').classList.toggle('saved-excerpt', savedExcerpt);
+  const origin = savedExcerpt ? 'Saved analysis excerpt'
     : IS_DEMO ? 'Exported source file' : 'Current local source';
   const context = symbol ? `${sourceLabel} · line ${targetLine} · ${origin}`
     : `${origin} · Read-only preview`;
@@ -2116,10 +2081,11 @@ document.addEventListener('click', (event) => {
     });
   }
 
-  const source = event.target.closest('[data-source]');
+  const source = event.target.closest('[data-source], [data-citation-id]');
   if (source && !source.disabled) {
-    openSource(source.dataset.source, source.dataset.line, source.dataset.symbol,
-      source.dataset.endLine, source.classList.contains('stale-source'), source.dataset.citationId);
+    const { path, source: file, line, symbol, endLine, citationId } = source.dataset;
+    openSource(path ?? file, line, symbol, endLine,
+      source.classList.contains('stale-source'), citationId);
   }
   if (event.target.closest('[data-analysis-changes]')) openAnalysisChanges();
   const node = event.target.closest('button[data-node]');

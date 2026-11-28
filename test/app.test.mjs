@@ -8,7 +8,7 @@ import { request as httpRequest } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createApp } from '../src/server.mjs';
 import { ProjectStore, writeJson } from '../src/storage.mjs';
-import { expandCitationReferences } from '../src/citation-store.mjs';
+import { captureCitations, expandCitationReferences } from '../src/citation-store.mjs';
 import { scanDirectory, flattenTree, readSource, indexProject, fingerprint, projectView } from '../src/analysis.mjs';
 import { runCodex, createSnapshot, validateAnalysis, analysisPrompt } from '../src/runner.mjs';
 import { SCHEMAS, validateSchema, stackLabels } from '../src/schemas.mjs';
@@ -1121,10 +1121,13 @@ test('freshness reports an unreadable file separately from a modified file', asy
     id: 'nouns',
     baseline: { files: { ...index.files }, analyzedAt: index.indexedAt },
   };
+  const citations = {};
+  const { content } = await readSource(setup.root, 'src/main.ts', index.tree);
+  captureCitations(analysis, { sources: { 'src/main.ts': content } }, citations);
   // Simulate a failed read from the scanner without depending on filesystem permissions.
   index.files['README.md'] = null;
-  const view = await projectView({ root: setup.root, name: 'Demo' }, index,
-    { nounAnalyses: [analysis] }, null);
+  const view = projectView({ root: setup.root, name: 'Demo' }, index,
+    { nounAnalyses: [analysis] }, null, citations);
   assert.deepEqual(view.nounAnalyses[0].review.changedFiles, ['README.md']);
   assert.deepEqual(view.nounAnalyses[0].review.fileChanges, { 'README.md': 'unreadable' });
   assert.equal(view.nounAnalyses[0].review.current, false);
@@ -1267,9 +1270,14 @@ test('analyses with unavailable historical hashes show an incomplete comparison'
   const project = { id: 'demo-project', name: 'Demo', root: setup.root };
   const projectDirectory = join(setup.dataDirectory, 'projects', project.id);
   await writeJson(join(setup.dataDirectory, 'projects.json'), [project]);
+  const directoryAnalysis = OUTPUTS.directories();
+  const citations = {};
+  const { content } = await readSource(setup.root, 'src/main.ts', index.tree);
+  captureCitations(directoryAnalysis, { sources: { 'src/main.ts': content } }, citations);
+  await writeJson(join(projectDirectory, 'citations.json'), { schemaVersion: 1, citations });
   await writeJson(join(projectDirectory, 'understanding.json'), {
     directoryAnalysis: {
-      ...OUTPUTS.directories(),
+      ...directoryAnalysis,
       baseline: {
         files: { 'src/main.ts': index.files['src/main.ts'], 'README.md': null },
         analyzedAt: '2020-01-01T00:00:00.000Z',

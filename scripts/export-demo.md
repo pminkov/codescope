@@ -20,9 +20,9 @@ under `sources/`. The browser loads each file when a visitor opens it. The
 project's ignore rules and the app's 1 MB per-file preview limit apply.
 
 For a smaller export, omit `--full-source`. You can repeat `--source` with a
-project-relative path to include just the resolved citations from that file.
-For captured citations this includes their saved context, even when the current
-file has changed. The same applies to readable files included with `--full-source`.
+project-relative path to include the saved citation excerpts from that file.
+Visitors can open those excerpts from analysis citations. A `--full-source`
+export also includes full-file and Code Scan previews.
 
 ```sh
 npm run export-demo -- --project codescope --out ./drafts/demo --source src/server.mjs

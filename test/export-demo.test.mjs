@@ -36,7 +36,7 @@ async function createExportFixture(t) {
 test('static export selects one project, preserves the registry, and replaces opted-in excerpts',
   async (t) => {
     const { root, saved, site, registryPath, runExport } = await createExportFixture(t);
-    await writeFile(join(root, 'README.md'), 'UNPUBLISHED\npublic one\npublic two\nPRIVATE\n');
+    await writeFile(join(root, 'README.md'), 'LIVE SOURCE\nPRIVATE\n');
     await writeFile(join(root, '.ignored'), 'HIDDEN FILE');
     const registry = JSON.stringify([
       { id: 'example', root, name: 'Example', job: { status: 'running', feature: 'PRIVATE JOB' } },
@@ -46,7 +46,7 @@ test('static export selects one project, preserves the registry, and replaces op
     await writeFile(join(saved, 'understanding.json'), JSON.stringify({
       nextPrompts: { flows: 'PRIVATE SUGGESTION' },
       directoryAnalysis: {
-        summary: 'Example project', sources: [{ path: 'README.md', line: 2, endLine: 3 }],
+        summary: 'Example project', sources: [{ citationId: 'readme' }],
       },
       architectures: [{
         id: 'overview', title: 'System', nodes: [], edges: [], notes: [],
@@ -54,15 +54,20 @@ test('static export selects one project, preserves the registry, and replaces op
         baseline: { files: {}, analyzedAt: '2026-01-01' },
       }],
     }));
+    const citations = JSON.stringify({ schemaVersion: 1, citations: {
+      readme: { path: 'README.md', line: 2, endLine: 3, symbol: '', excerptStartLine: 2,
+        lines: ['public one', 'public two'] },
+    } });
+    await writeFile(join(saved, 'citations.json'), citations);
 
     await runExport('--source', 'README.md');
     const snapshotPath = join(site, 'project.json');
     const first = await readFile(snapshotPath, 'utf8');
-    assert.deepEqual(JSON.parse(first).excerpts, {
-      'README.md': [{ start: 2, lines: ['public one', 'public two'] }],
+    assert.deepEqual(JSON.parse(first).citations, {
+      readme: { excerptStartLine: 2, lines: ['public one', 'public two'] },
     });
     assert.ok(!first.includes(root));
-    assert.doesNotMatch(first, /PRIVATE|UNPUBLISHED|UNSELECTED|\.ignored|"(?:job|baseline)":/);
+    assert.doesNotMatch(first, /PRIVATE|LIVE SOURCE|UNSELECTED|\.ignored|"(?:job|baseline)":/);
     const indexPath = join(site, 'index.html');
     const html = await readFile(indexPath, 'utf8');
     const MODULE_URL = /src="(\.\/app\.js\?v=[a-f0-9]{16})"/;
@@ -71,13 +76,13 @@ test('static export selects one project, preserves the registry, and replaces op
     assert.doesNotMatch(html, /(?:src|href)="\//);
     assert.match(html, /href="#\/architecture"/);
     assert.equal(await readFile(registryPath, 'utf8'), registry);
-    assert.deepEqual(await readdir(saved), ['understanding.json']);
+    assert.equal(await readFile(join(saved, 'citations.json'), 'utf8'), citations);
 
-    await assert.rejects(runExport('--source', '.ignored'), /No resolved citations/);
+    await assert.rejects(runExport('--source', '.ignored'), /No saved citations/);
     assert.equal(await readFile(snapshotPath, 'utf8'), first);
     await runExport();
     const second = await readFile(snapshotPath, 'utf8');
-    assert.deepEqual(JSON.parse(second).excerpts, {});
+    assert.deepEqual(JSON.parse(second).citations, {});
     assert.deepEqual(JSON.parse(second).sourceFiles, {});
     assert.doesNotMatch(second, /public one|demo\/index\.html/);
     const refreshedHtml = await readFile(indexPath, 'utf8');
@@ -205,7 +210,7 @@ test('opening a legacy project saves its migration once and static exports leave
   assert.equal(first.architectures[0].title, graph.title);
   assert.equal(second.architectures[0].title, graph.title);
   const migrated = await readFile(analysisPath, 'utf8');
-  assert.deepEqual(JSON.parse(migrated), { schemaVersion: 2, updatedAt, nextPrompts,
+  assert.deepEqual(JSON.parse(migrated), { schemaVersion: 3, updatedAt, nextPrompts,
     architectures: [graph] });
   assert.deepEqual(Object.keys(JSON.parse(migrated)).slice(0, 3),
     ['schemaVersion', 'updatedAt', 'nextPrompts']);
@@ -220,7 +225,7 @@ test('opening a legacy project saves its migration once and static exports leave
   const savedEdit = await readFile(analysisPath, 'utf8');
   const updated = JSON.parse(savedEdit);
   assert.deepEqual(Object.keys(updated).slice(0, 3), ['schemaVersion', 'updatedAt', 'nextPrompts']);
-  assert.equal(updated.schemaVersion, 2);
+  assert.equal(updated.schemaVersion, 3);
   assert.ok(Number.isFinite(Date.parse(updated.updatedAt)));
   assert.deepEqual(updated.nextPrompts, nextPrompts);
   assert.deepEqual(updated.architectures[0], graph);
@@ -238,11 +243,20 @@ test('opening a legacy project saves its migration once and static exports leave
   assert.equal(await readFile(analysisPath, 'utf8'), broken);
   assert.equal(saveUnderstanding.mock.callCount(), 2);
 
-  const future = JSON.stringify({ ...updated, schemaVersion: 3 });
+  const liveCitation = JSON.stringify({
+    ...updated, schemaVersion: 2,
+    architectures: [{ ...graph, sources: [{ path: 'README.md', line: 1 }] }],
+  });
+  await writeFile(analysisPath, liveCitation);
+  await assert.rejects(store.view(project.id), /must reference an excerpt by citationId/);
+  await assert.rejects(runExport(), /must reference an excerpt by citationId/);
+  assert.equal(await readFile(analysisPath, 'utf8'), liveCitation);
+
+  const future = JSON.stringify({ ...updated, schemaVersion: 4 });
   await writeFile(analysisPath, future);
-  await assert.rejects(store.view(project.id), /Unsupported schema version 3/);
+  await assert.rejects(store.view(project.id), /Unsupported schema version 4/);
   await assert.rejects(store.changeAnalysis(project.id, 'architecture', graph.id, 'delete'),
-    /Unsupported schema version 3/);
-  await assert.rejects(runExport(), /Unsupported schema version 3/);
+    /Unsupported schema version 4/);
+  await assert.rejects(runExport(), /Unsupported schema version 4/);
   assert.equal(await readFile(analysisPath, 'utf8'), future);
 });

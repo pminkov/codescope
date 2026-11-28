@@ -79,7 +79,7 @@ saved across restarts and applies to analyses and Ask in every project.
 ## Working with saved analyses
 
 Open a citation to see the code the analysis read, with up to 10 lines above
-and 20 below the cited line or range. Older analyses open the current file.
+and 20 below the cited line or range.
 Each project keeps the excerpts in `citations.json`, alongside `understanding.json`.
 Analyses share identical excerpts by ID. Each successful analysis job removes
 excerpts that no saved analysis still references.

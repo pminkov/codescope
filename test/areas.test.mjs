@@ -227,6 +227,7 @@ test('areas HTTP APIs serve drill-down routes and saved-map actions', async (con
 // Keep each level small, source-linked, and safely escaped while exposing enclosing boxes.
 test('areas view renders immediate children, breadcrumbs, leaves, and empty states', () => {
   const selected = { ...createAreasResult(), id: 'saved' };
+  for (const area of selected.areas) area.sources[0].citationId = 'main';
   const project = { name: 'App <demo>', areaAnalyses: [selected] };
   const options = {
     actionsBusy: false,
@@ -251,7 +252,7 @@ test('areas view renders immediate children, breadcrumbs, leaves, and empty stat
   const leaf = renderAreasView(project, selected, { ...options, areaId: 'queue' });
   assert.doesNotMatch(leaf, /class="area-card"/);
   assert.match(leaf, /most detailed level/);
-  assert.match(leaf, /data-source="src\/main.ts"/);
+  assert.match(leaf, /data-citation-id="main"/);
   assert.match(leaf, /data-analysis-kind="areas"/);
   assert.match(leaf, /saved\/backend/);
   assert.match(leaf, /saved\/jobs/);

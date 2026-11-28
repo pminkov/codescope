@@ -19,7 +19,9 @@ import { renderArchitectureView, renderNodeDetails } from '../public/views/archi
 import { renderAllAnalysesView } from '../public/views/all-analyses.js';
 import { renderJobProgress } from '../public/views/job-progress.js';
 
-const REFERENCE = { path: 'src/<entry>.js', line: 2, endLine: 4, symbol: 'main' };
+const REFERENCE = {
+  citationId: 'cit_123', path: 'src/<entry>.js', line: 2, endLine: 4, symbol: 'main',
+};
 
 // Provide isolated rendering inputs without browser globals, fetching, or real analysis.
 function createViewProject() {
@@ -132,19 +134,20 @@ test('directory views retain root labels, nested kinds, filtering, and expansion
   assert.match(renderDirectorySearchResults(noMatches), /No directories match/);
 });
 
-// Shared controls must retain source evidence and action availability after extraction.
-test('shared controls escape citations, show unavailable references, and gate actions', () => {
-  assert.match(renderSourceButton(REFERENCE), /data-source="src\/&lt;entry&gt;\.js"/);
-  assert.match(renderSourceButton({ ...REFERENCE, line: null }), /unresolved/);
+// Shared controls link directly to saved evidence and honor action availability.
+test('shared controls escape saved citations and gate actions', () => {
+  assert.match(renderSourceButton(REFERENCE), /data-path="src\/&lt;entry&gt;\.js"/);
   const disclosure = renderSourceDisclosure([REFERENCE, REFERENCE]);
   assert.equal((disclosure.match(/class="line-reference/g) || []).length, 1);
   assert.match(disclosure, /L2–4/);
-  const saved = { ...REFERENCE, citationId: 'cit_123', stale: true };
+  const saved = { ...REFERENCE, stale: true };
   for (const control of [renderSourceButton(saved), renderSourceDisclosure([saved])]) {
     assert.match(control, /data-citation-id="cit_123"/);
+    assert.doesNotMatch(control, /data-source=/);
     assert.match(control, /Open saved excerpt \(source changed\)/);
   }
-  assert.doesNotMatch(disclosure, /data-citation-id=/);
+  const sameLine = renderSourceDisclosure([REFERENCE, { ...REFERENCE, citationId: 'other' }]);
+  assert.equal((sameLine.match(/class="line-reference/g) || []).length, 2);
   const directoryMenu = renderAnalysisMenu('directories', 'directories', {
     busy: false,
     hasDirectoryAnalysis: false,

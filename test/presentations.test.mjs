@@ -256,6 +256,7 @@ test('presentation HTTP APIs generate decks and export original JSON and standal
 // Escape generated presentation text while preserving notes and diagram semantics.
 test('presentation views escape content and render every custom diagram type', () => {
   const deck = { ...createPresentationResult(), id: 'saved' };
+  deck.slides[0].sources[0].citationId = 'main';
   const attack = '</textarea><img src=x onerror=alert(1)> & `value`';
   deck.title = attack;
   deck.slides[1].title = attack;
@@ -271,7 +272,7 @@ test('presentation views escape content and render every custom diagram type', (
   assert.match(html, /data-presentation-action="present"/);
   assert.match(html, /data-presentation-slide="1"[\s\S]*?aria-current="step"/);
   assert.match(html, /data-analysis-kind="presentations"/);
-  assert.match(html, /data-source="src\/main.ts"/);
+  assert.match(html, /data-citation-id="main"/);
   assert.match(html, /data-new-analysis="presentations"/);
   assert.doesNotMatch(html, /<textarea/);
   const empty = renderPresentationsView(project, null, { ...options, actionsBusy: true });

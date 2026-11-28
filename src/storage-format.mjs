@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { referencedCitationIds } from './citation-store.mjs';
 
 export const REGISTRY_SCHEMA_VERSION = 1;
-export const UNDERSTANDING_SCHEMA_VERSION = 2;
+export const UNDERSTANDING_SCHEMA_VERSION = 3;
 export const CITATIONS_SCHEMA_VERSION = 1;
 
 // Load saved JSON or clone a fallback when the file does not exist.
@@ -41,13 +41,14 @@ async function readUnderstandingDocument(path, fallback) {
   const understanding = await readJson(path, fallback);
   const storedVersion = understanding?.schemaVersion;
 
-  // Version two accepts the live-file citations already used by version one.
+  // Earlier files with excerpt IDs already meet the version-three citation format.
   if (understanding && typeof understanding === 'object' && !Array.isArray(understanding) &&
-      (!Object.hasOwn(understanding, 'schemaVersion') || storedVersion === 1))
-    understanding.schemaVersion = 2;
+      (storedVersion === undefined || storedVersion === 1 || storedVersion === 2))
+    understanding.schemaVersion = 3;
   checkDocumentVersion(understanding, path, UNDERSTANDING_SCHEMA_VERSION);
 
-  return { understanding, migrated: storedVersion !== understanding.schemaVersion };
+  const citationIds = referencedCitationIds(understanding);
+  return { understanding, citationIds, migrated: storedVersion !== understanding.schemaVersion };
 }
 
 // Read analysis data at the current schema version.
@@ -77,9 +78,9 @@ export async function readCitations(directory) {
 export async function readAnalysisFiles(directory, fallback) {
   const path = join(directory, 'understanding.json');
   for (let attempt = 0; attempt < 2; attempt++) {
-    const { understanding, migrated } = await readUnderstandingDocument(path, fallback);
+    const { understanding, citationIds, migrated } = await readUnderstandingDocument(path, fallback);
     const citations = await readCitations(directory);
-    const missing = [...referencedCitationIds(understanding)].find(
+    const missing = [...citationIds].find(
       // A committed replacement may already have pruned IDs from the previous understanding.
       (id) => !Object.hasOwn(citations, id),
     );

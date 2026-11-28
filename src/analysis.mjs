@@ -263,24 +263,6 @@ export async function indexProject(root, name, signal, { excludeDirectory, onSou
   return { tree, files, indexedAt: new Date().toISOString(), warnings: tree.warnings || [] };
 }
 
-// Resolve a citation against current source and report stale evidence.
-export function resolveReference(reference, sources) {
-  if (!reference) return null;
-  const content = sources[reference.path];
-  if (content === undefined) return { ...reference, line: null, stale: true };
-  const lines = content.split('\n');
-
-  return {
-    ...reference,
-    line:
-      Number.isInteger(reference.line) && reference.line > 0 &&
-      reference.line <= lines.length && (!reference.endLine || reference.endLine <= lines.length)
-        ? reference.line
-        : null,
-    stale: Boolean(reference.hash && reference.hash !== fingerprint(content)),
-  };
-}
-
 // Compare all historical files with the current scan without changing the baseline.
 function compareAnalysisSource(baseline, currentHashes) {
   const available = Boolean(baseline);
@@ -314,25 +296,14 @@ function compareAnalysisSource(baseline, currentHashes) {
 }
 
 // Combine a fresh project scan with the evidence owned by each saved analysis.
-export async function projectView(project, index, understanding, job, citations = {}) {
+export function projectView(project, index, understanding, job, citations = {}) {
   const tree = structuredClone(index.tree);
-  const sources = {};
-  const referencedPaths = new Set();
-
-  // Collect only cited files for source previews, leaving full baselines untouched.
-  const collectReferences = (value) => {
-    if (!value || typeof value !== 'object' || value.citationId) return;
-    if ('path' in value && ('line' in value || 'symbol' in value) && !('type' in value))
-      referencedPaths.add(value.path);
-    else for (const item of Object.values(value)) collectReferences(item);
-  };
 
   // Present a saved result with its own source comparison, excluding storage metadata.
   const presentAnalysis = (analysis) => {
     if (!analysis) return null;
     const { baseline, coverage, ...content } = analysis;
-    const expanded = expandCitationReferences(content, citations, baseline?.files);
-    collectReferences(expanded);
+    const expanded = expandCitationReferences(content, citations, baseline?.files, index.files);
 
     return { ...expanded, review: compareAnalysisSource(baseline, index.files) };
   };
@@ -360,29 +331,6 @@ export async function projectView(project, index, understanding, job, citations 
     else if (node.type === 'file' && fileDescriptions.has(node.path))
       Object.assign(node, fileDescriptions.get(node.path));
   }
-  for (const path of referencedPaths) {
-    try {
-      sources[path] = (await readSource(project.root, path, tree)).content;
-    } catch {
-      /* Missing, excluded, and unreadable citations remain visible as stale. */
-    }
-  }
-
-  // Resolve source evidence against current content without moving saved baselines.
-  const resolveSources = (value) => {
-    if (Array.isArray(value)) return value.map(resolveSources);
-    if (!value || typeof value !== 'object') return value;
-    if (value.citationId)
-      return { ...value, stale: value.hash !== index.files[value.path] };
-    if ('path' in value && ('line' in value || 'symbol' in value) && !('type' in value))
-      return resolveReference(value, sources);
-
-    return Object.fromEntries(Object.entries(value).map(
-      // Resolve each nested citation while preserving the shape of the result.
-      ([key, item]) => [key, resolveSources(item)],
-    ));
-  };
-
   const nodes = flattenTree(tree);
   const reviews = [
     directoryData, ...architectures, ...flows, ...nounAnalyses, ...sequences, ...endpointAnalyses,
@@ -409,21 +357,21 @@ export async function projectView(project, index, understanding, job, citations 
     ...project,
     description: directoryData?.summary ||
       'Explore this directory while CodeScope builds its understanding.',
-    descriptionSources: resolveSources(directoryData?.sources || []),
+    descriptionSources: directoryData?.sources || [],
     stack: stackLabels(directoryData?.stack),
     appName: project.name,
     scope: directoryData?.scope || `Analysis of ${project.name}.`,
-    tree: resolveSources(tree),
+    tree,
     codeScan: buildCodeScan(tree),
     directoryReview: directoryData?.review || compareAnalysisSource(null, index.files),
     hasDirectoryAnalysis: Boolean(understanding.directoryAnalysis),
-    flows: resolveSources(flows),
-    architectures: resolveSources(architectures),
-    nounAnalyses: resolveSources(nounAnalyses),
-    areaAnalyses: resolveSources(areaAnalyses),
-    sequences: resolveSources(sequences),
-    endpointAnalyses: resolveSources(endpointAnalyses),
-    presentations: resolveSources(presentations),
+    flows,
+    architectures,
+    nounAnalyses,
+    areaAnalyses,
+    sequences,
+    endpointAnalyses,
+    presentations,
     nextPrompts: understanding.nextPrompts || {},
     job,
     coverage: job?.coverage || understanding.directoryAnalysis?.coverage || null,

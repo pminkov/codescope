@@ -3,9 +3,7 @@ import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, r
 import { basename, dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
-import {
-  fingerprint, flattenTree, indexProject, projectView, readSource,
-} from '../src/analysis.mjs';
+import { fingerprint, flattenTree, indexProject, projectView } from '../src/analysis.mjs';
 import { ASSETS } from '../src/browser-assets.mjs';
 import { SCHEMAS } from '../src/schemas.mjs';
 
@@ -35,7 +33,7 @@ async function loadExportProject(id, output, onSourceFile) {
   const index = await indexProject(project.root, project.name, undefined, {
     excludeDirectory: output, onSourceFile,
   });
-  const view = await projectView(project, index, understanding, null, citations);
+  const view = projectView(project, index, understanding, null, citations);
   return { view, citations };
 }
 
@@ -58,26 +56,9 @@ function selectDemoProject(view) {
   return project;
 }
 
-// Merge overlapping citations and preserve their original, one-based line numbers.
-function extractCitedLines(content, ranges) {
-  const lines = content.split('\n');
-  const excerpts = [];
-  // Process citations in file order so repeated evidence is stored only once.
-  for (const [start, end] of ranges.sort((left, right) => left[0] - right[0])) {
-    if (start < 1 || end < start || end > lines.length) continue;
-    const previous = excerpts.at(-1);
-    const nextLine = previous && previous.start + previous.lines.length;
-    if (previous && start <= nextLine) {
-      if (end >= nextLine) previous.lines = previous.lines.concat(lines.slice(nextLine - 1, end));
-    } else excerpts.push({ start, lines: lines.slice(start - 1, end) });
-  }
-  return excerpts;
-}
-
 // Serialize the display data, opted-in excerpts, and paths to complete source previews.
-async function serializeSnapshot(view, citations, paths, sourceFiles) {
-  const ranges = new Map();
-  for (const path of paths) ranges.set(path, []);
+function serializeSnapshot(view, citations, paths, sourceFiles) {
+  const requestedPaths = new Set(paths);
   const project = selectDemoProject(view);
   const readablePaths = new Set();
   for (const file of flattenTree(view.tree)) {
@@ -90,35 +71,24 @@ async function serializeSnapshot(view, citations, paths, sourceFiles) {
   const displayJson = JSON.stringify(project, function serializeDisplayField(key, value) {
     if (key === 'codeScan' && this.type === 'file') return undefined;
     if (key === 'hash' && Object.hasOwn(this, 'line')) return undefined;
-    if (value?.citationId && readablePaths.has(value.path)) {
-      if (ranges.has(value.path) || Object.hasOwn(sourceFiles, value.path)) {
-        const { excerptStartLine, lines } = citations[value.citationId];
-        publishedCitations[value.citationId] = { excerptStartLine, lines };
-        capturedPaths.add(value.path);
-      }
+    if (value?.citationId && readablePaths.has(value.path) &&
+        (requestedPaths.has(value.path) || Object.hasOwn(sourceFiles, value.path))) {
+      const { excerptStartLine, lines } = citations[value.citationId];
+      publishedCitations[value.citationId] = { excerptStartLine, lines };
+      capturedPaths.add(value.path);
     }
-    // File and Code Scan links can still open live ranges that match a captured version.
-    if (value && (!value.citationId || !value.stale) && Object.hasOwn(value, 'stale') &&
-        Number.isSafeInteger(value.line))
-      ranges.get(value.path)?.push([value.line, value.endLine ?? value.line]);
     if (typeof value === 'string')
       return value.replaceAll(view.root, '.').replaceAll(homedir() + '/', '~/');
     return value;
   });
 
-  const excerpts = Object.create(null);
-  for (const [path, liveRanges] of ranges) {
-    if (!liveRanges.length) {
-      if (capturedPaths.has(path)) continue;
-      throw new Error(`No resolved citations for --source "${path}".`);
-    }
-    const { content } = await readSource(view.root, path, view.tree);
-    excerpts[path] = extractCitedLines(content, liveRanges);
+  for (const path of requestedPaths) {
+    if (!capturedPaths.has(path))
+      throw new Error(`No saved citations for --source "${path}".`);
   }
-  const excerptJson = JSON.stringify(excerpts);
   const citationJson = JSON.stringify(publishedCitations);
   const sourceJson = JSON.stringify(sourceFiles);
-  return `{"project":${displayJson},"excerpts":${excerptJson},` +
+  return `{"project":${displayJson},` +
     `"citations":${citationJson},"sourceFiles":${sourceJson}}\n`;
 }
 
@@ -158,7 +128,7 @@ async function writeDemoSnapshot(directory, id, output, paths, fullSource) {
 
   const { view, citations } = await loadExportProject(id, output,
     fullSource ? writeSourceFile : undefined);
-  const snapshot = await serializeSnapshot(view, citations, paths, sourceFiles);
+  const snapshot = serializeSnapshot(view, citations, paths, sourceFiles);
   await writeFile(join(directory, 'project.json'), snapshot);
   return fingerprint(snapshot);
 }
