@@ -1946,8 +1946,7 @@ async function openSource(path, line, symbol = '', endLine = line, stale = false
   selectElement('#source-body').classList.toggle('saved-excerpt', savedExcerpt);
   const origin = savedExcerpt ? 'Saved analysis excerpt'
     : IS_DEMO ? 'Exported source file' : 'Current local source';
-  const context = symbol ? `${sourceLabel} · line ${targetLine} · ${origin}`
-    : `${origin} · Read-only preview`;
+  const context = symbol ? `${sourceLabel} · line ${targetLine} · ${origin}` : origin;
   selectElement('#source-context').textContent = stale
     ? `${context} · File changed since analysis` : context;
   selectElement('#source-body').innerHTML = /* HTML */ `
