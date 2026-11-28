@@ -419,7 +419,12 @@
           ×
         </button>
       </div>
-      <p id="source-context" class="source-context"></p>
+      <p class="source-context">
+        <span id="source-context"></span>
+        <span id="source-stale-status" class="file-change-badge" data-change="stale" hidden>
+          File changed since analysis
+        </span>
+      </p>
       <div id="source-body"></div>
     </dialog>
   </body>

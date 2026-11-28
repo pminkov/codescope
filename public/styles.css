@@ -426,7 +426,19 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
 .source-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 25px 14px; }
 .source-heading h2 { margin: 6px 0 0; font: 0.9375rem/1.5 ui-monospace, SFMono-Regular, monospace; overflow-wrap: anywhere; }
 #close-source { flex-shrink: 0; font-size: 1.4375rem; }
-.source-context { font-size: 0.875rem; color: var(--faint); margin: 0; padding: 0 25px 17px; border-bottom: 1px solid var(--border); }
+.source-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: .875rem;
+  color: var(--faint);
+  margin: 0;
+  padding: 0 25px 17px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+#source-stale-status[hidden] { display: none; }
 #source-body { overflow: auto; min-height: 0; flex: 1; background: var(--input); }
 .source-code { margin: 0; padding: 17px 0 28px; font: 1rem/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--code); tab-size: 2; }
 .source-line { display: flex; min-width: max-content; padding-right: 25px; }
@@ -566,6 +578,11 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
 .file-change-badge[data-change='added'] { color: var(--accent); background: var(--accent-bg); border-color: var(--accent-line); }
 .file-change-badge[data-change='removed'] { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-line); }
 .file-change-badge[data-change='unreadable'] { border-style: dashed; border-color: var(--faint); }
+.file-change-badge[data-change='stale'] {
+  color: var(--amber);
+  background: var(--amber-bg);
+  border-color: var(--amber-line);
+}
 .project-bar {
   display: flex;
   align-items: center;

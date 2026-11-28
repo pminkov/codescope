@@ -1949,8 +1949,8 @@ async function openSource(path, line, symbol = '', endLine = line, stale = false
   const origin = savedExcerpt ? 'Saved analysis excerpt'
     : IS_DEMO ? 'Exported source file' : 'Current local source';
   const context = symbol ? `${sourceLabel} · line ${targetLine} · ${origin}` : origin;
-  selectElement('#source-context').textContent = stale
-    ? `${context} · File changed since analysis` : context;
+  selectElement('#source-context').textContent = context;
+  selectElement('#source-stale-status').hidden = !stale;
   selectElement('#source-body').innerHTML = /* HTML */ `
     <div class="loading">Loading source…</div>
   `;
