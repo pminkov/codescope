@@ -73,8 +73,8 @@ function serializeSnapshot(view, citations, paths, sourceFiles) {
     if (key === 'hash' && Object.hasOwn(this, 'line')) return undefined;
     if (value?.citationId && readablePaths.has(value.path) &&
         (requestedPaths.has(value.path) || Object.hasOwn(sourceFiles, value.path))) {
-      const { excerptStartLine, lines } = citations[value.citationId];
-      publishedCitations[value.citationId] = { excerptStartLine, lines };
+      const { excerptStartLine, hasMoreAfter, lines } = citations[value.citationId];
+      publishedCitations[value.citationId] = { excerptStartLine, hasMoreAfter, lines };
       capturedPaths.add(value.path);
     }
     if (typeof value === 'string')

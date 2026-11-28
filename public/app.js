@@ -1924,13 +1924,15 @@ async function loadSourcePreview(path, citationId, sourceHash) {
     const excerpt = IS_DEMO ? demoCitations[citationId]
       : await fetchJson(`${projectApiUrl('source')}?citationId=${encodeURIComponent(citationId)}`);
     if (!excerpt) throw new Error('Saved excerpt unavailable.');
-    return { lines: excerpt.lines, start: excerpt.excerptStartLine };
+    return {
+      lines: excerpt.lines, startLine: excerpt.excerptStartLine, hasMoreAfter: excerpt.hasMoreAfter,
+    };
   }
 
   const url = IS_DEMO ? `./sources/${sourceHash}.json`
     : `${projectApiUrl('source')}?path=${encodeURIComponent(path)}`;
   const result = await fetchJson(url);
-  return { lines: result.content.split('\n'), start: 1 };
+  return { lines: result.content.split('\n'), startLine: 1 };
 }
 
 // Open a read-only source preview and ignore obsolete fetch responses.
@@ -1955,11 +1957,11 @@ async function openSource(path, line, symbol = '', endLine = line, stale = false
   if (!dialog.open) dialog.showModal();
 
   try {
-    const { lines, start } = await loadSourcePreview(path, citationId, sourceHash);
+    const { lines, startLine, hasMoreAfter } = await loadSourcePreview(path, citationId, sourceHash);
     if (requestId !== sourceRequest || !dialog.open) return;
     selectElement('#source-body').innerHTML =
-      renderSourcePreview(lines, targetLine, finalLine, start);
-    const scrollLine = Math.min(targetLine, start + lines.length - 1);
+      renderSourcePreview(lines, targetLine, finalLine, startLine, hasMoreAfter);
+    const scrollLine = Math.min(targetLine, startLine + lines.length - 1);
     selectElement(`#source-line-${scrollLine}`)?.scrollIntoView({ block: 'center' });
   } catch (error) {
     if (requestId === sourceRequest)

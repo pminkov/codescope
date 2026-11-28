@@ -56,7 +56,7 @@ test('static export selects one project, preserves the registry, and replaces op
     }));
     const citations = JSON.stringify({ schemaVersion: 1, citations: {
       readme: { path: 'README.md', line: 2, endLine: 3, symbol: '', excerptStartLine: 2,
-        lines: ['public one', 'public two'] },
+        hasMoreAfter: true, lines: ['public one', 'public two'] },
     } });
     await writeFile(join(saved, 'citations.json'), citations);
 
@@ -64,7 +64,7 @@ test('static export selects one project, preserves the registry, and replaces op
     const snapshotPath = join(site, 'project.json');
     const first = await readFile(snapshotPath, 'utf8');
     assert.deepEqual(JSON.parse(first).citations, {
-      readme: { excerptStartLine: 2, lines: ['public one', 'public two'] },
+      readme: { excerptStartLine: 2, hasMoreAfter: true, lines: ['public one', 'public two'] },
     });
     assert.ok(!first.includes(root));
     assert.doesNotMatch(first, /PRIVATE|LIVE SOURCE|UNSELECTED|\.ignored|"(?:job|baseline)":/);

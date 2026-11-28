@@ -432,6 +432,12 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
 .source-line { display: flex; min-width: max-content; padding-right: 25px; }
 .source-line.highlight { background: var(--accent-bg); box-shadow: inset 3px 0 var(--accent); }
 .line-number { display: inline-block; width: 62px; flex-shrink: 0; text-align: right; padding-right: 19px; color: var(--faint); user-select: none; }
+.source-omission {
+  display: block;
+  padding-block: .2rem;
+  font-size: .875em;
+  letter-spacing: .12em;
+}
 .line-text { white-space: pre; }
 .saved-excerpt .source-line { min-width: 0; }
 .saved-excerpt .line-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

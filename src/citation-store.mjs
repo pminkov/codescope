@@ -38,13 +38,22 @@ export function captureCitations(result, snapshot, citations) {
     let citationId = locations.get(location);
     if (!citationId) {
       if (!files.has(path)) files.set(path, sourceLines(snapshot.sources[path]));
-      const lines = files.get(path).slice(excerptStartLine - 1, (endLine ?? line) + CONTEXT_AFTER);
-      const digest = createHash('sha256').update(JSON.stringify([location, lines])).digest('hex');
-      citationId = `cit_${digest}`;
+      const fileLines = files.get(path);
+      const excerptLimit = (endLine ?? line) + CONTEXT_AFTER;
+      const lines = fileLines.slice(excerptStartLine - 1, excerptLimit);
+      const hasMoreAfter = fileLines.length > excerptLimit;
+      const excerptHash = createHash('sha256').update(JSON.stringify([location, lines]));
+      const previousId = `cit_${excerptHash.copy().digest('hex')}`;
+
+      // Reuse verified older entries and distinguish excerpts with different trailing boundaries.
+      citationId = citations[previousId]?.hasMoreAfter === hasMoreAfter
+        ? previousId
+        : `cit_${excerptHash.update(String(hasMoreAfter)).digest('hex')}`;
       locations.set(location, citationId);
       if (!Object.hasOwn(citations, citationId)) {
         citations[citationId] = {
-          path, line, ...(endLine > line ? { endLine } : {}), symbol, excerptStartLine, lines,
+          path, line, ...(endLine > line ? { endLine } : {}), symbol,
+          excerptStartLine, hasMoreAfter, lines,
         };
         added = true;
       }
@@ -75,7 +84,7 @@ export function expandCitationReferences(content, citations, hashes, currentHash
   const expanded = structuredClone(content);
   for (const [owner, key] of citationSlots(expanded)) {
     const reference = owner[key];
-    const { lines, excerptStartLine, ...metadata } = citations[reference.citationId];
+    const { lines, excerptStartLine, hasMoreAfter, ...metadata } = citations[reference.citationId];
     const hash = hashes?.[metadata.path];
     owner[key] = {
       ...metadata, citationId: reference.citationId, symbol: reference.symbol ?? metadata.symbol,

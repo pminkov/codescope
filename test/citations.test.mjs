@@ -27,9 +27,18 @@ test('saved excerpts preserve lines and share identical context across citations
   assert.deepEqual(step.source, { citationId });
   assert.deepEqual(step.calls[0], { citationId, symbol: '' });
   assert.equal(citations[citationId].excerptStartLine, 10);
+  assert.equal(citations[citationId].hasMoreAfter, true);
   assert.deepEqual(citations[citationId].lines, lines.slice(9, 43));
   assert.deepEqual(citations[result.sources[0].citationId].lines, lines.slice(0, 21));
   assert.deepEqual(citations[result.sources[1].citationId].lines, lines.slice(69));
+  assert.equal(citations[result.sources[1].citationId].hasMoreAfter, false);
+
+  const endsAtExcerpt = { sources: [{ ...ranged }] };
+  captureCitations(endsAtExcerpt, { sources: { [path]: lines.slice(0, 43).join('\n') } }, citations);
+  const endId = endsAtExcerpt.sources[0].citationId;
+  assert.notEqual(endId, citationId);
+  assert.deepEqual(citations[endId].lines, citations[citationId].lines);
+  assert.equal(citations[endId].hasMoreAfter, false);
 
   lines[79] = 'changed outside the excerpt';
   snapshot.sources[path] = lines.join('\n');

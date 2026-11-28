@@ -275,6 +275,23 @@ test('source previews preserve indentation and empty lines while escaping source
   );
   assert.equal((html.match(/source-line highlight/g) || []).length, 2);
   assert.doesNotMatch(html, /<div>/);
+  assert.doesNotMatch(html, /source-omission/);
+});
+
+// Show each omission only when the excerpt skips that part of the file.
+test('source preview marks omitted lines before and after an excerpt', () => {
+  const lines = ['const value = 1;'];
+  const middle = renderSourcePreview(lines, 200, 200, 200, true);
+  assert.match(middle, /More lines above">···<\/span>[\s\S]*id="source-line-200"/);
+  assert.match(middle, /id="source-line-200"[\s\S]*More lines below">···<\/span>/);
+
+  const end = renderSourcePreview(lines, 200, 200, 200, false);
+  assert.match(end, /More lines above/);
+  assert.doesNotMatch(end, /More lines below/);
+
+  const beginning = renderSourcePreview(lines, 1, 1, 1, true);
+  assert.doesNotMatch(beginning, /More lines above/);
+  assert.match(beginning, /More lines below/);
 });
 
 // Progress markup keeps terminal controls, recorded times, and the newest-message animation.
