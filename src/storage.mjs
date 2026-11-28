@@ -360,6 +360,38 @@ export class ProjectStore {
     });
   }
 
+  // Load saved analyses and persist upgrades before the app or worker uses them.
+  async loadProjectAnalyses(project, signal) {
+    const { id } = project;
+    const directory = this.path(id, '.');
+    const files = await readAnalysisFiles(directory, createEmptyUnderstanding());
+    if (!files.migrated) return files;
+
+    while (this.edits.has(id)) {
+      // A deletion waits for the worker to exit after cancelling it.
+      signal?.throwIfAborted();
+      await Promise.allSettled([this.edits.get(id)]);
+    }
+    signal?.throwIfAborted();
+    if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
+    if (!this.projects.includes(project)) throw fail('Project not found.', 404);
+
+    const migration = (
+      // Re-read under the edit lock in case another request already saved newer data.
+      async () => {
+        const latest = await readAnalysisFiles(directory, createEmptyUnderstanding());
+        if (latest.migrated) await this.saveUnderstanding(id, latest.understanding);
+        return latest;
+      }
+    )();
+    this.edits.set(id, migration);
+    try {
+      return await migration;
+    } finally {
+      this.edits.delete(id);
+    }
+  }
+
   // Return a copy of the initialized project registry.
   async list() {
     await this.initializing;
@@ -456,8 +488,7 @@ export class ProjectStore {
   async view(id) {
     const project = await this.get(id);
     const index = await indexProject(project.root, project.name);
-    const { understanding, citations } = await readAnalysisFiles(this.path(id, '.'),
-      createEmptyUnderstanding());
+    const { understanding, citations } = await this.loadProjectAnalyses(project);
 
     return projectView(project, index, understanding, project.job || null, citations);
   }
@@ -828,8 +859,7 @@ export class ProjectStore {
         presentation: ['presentation'],
       }[job.kind] ||
       ['directories', 'architecture'];
-    const { understanding, citations } = await readAnalysisFiles(this.path(project.id, '.'),
-      createEmptyUnderstanding());
+    const { understanding, citations } = await this.loadProjectAnalyses(project, signal);
     const citationPath = this.path(project.id, 'citations.json');
     const citationDocument = { schemaVersion: CITATIONS_SCHEMA_VERSION, citations };
 

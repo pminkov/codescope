@@ -36,15 +36,24 @@ export async function readRegistry(path, fallback) {
   return document.projects;
 }
 
-// Version two supports both legacy live-file references and saved citation IDs.
-export async function readUnderstanding(path, fallback) {
-  const document = await readJson(path, fallback);
-  if (document && typeof document === 'object' && !Array.isArray(document) &&
-      (!Object.hasOwn(document, 'schemaVersion') || document.schemaVersion === 1))
-    document.schemaVersion = UNDERSTANDING_SCHEMA_VERSION;
-  checkDocumentVersion(document, path, UNDERSTANDING_SCHEMA_VERSION);
+// Apply versioned migrations in memory and record whether the file needs saving.
+async function readUnderstandingDocument(path, fallback) {
+  const understanding = await readJson(path, fallback);
+  const storedVersion = understanding?.schemaVersion;
 
-  return document;
+  // Version two accepts the live-file citations already used by version one.
+  if (understanding && typeof understanding === 'object' && !Array.isArray(understanding) &&
+      (!Object.hasOwn(understanding, 'schemaVersion') || storedVersion === 1))
+    understanding.schemaVersion = 2;
+  checkDocumentVersion(understanding, path, UNDERSTANDING_SCHEMA_VERSION);
+
+  return { understanding, migrated: storedVersion !== understanding.schemaVersion };
+}
+
+// Read analysis data at the current schema version.
+export async function readUnderstanding(path, fallback) {
+  const { understanding } = await readUnderstandingDocument(path, fallback);
+  return understanding;
 }
 
 // Open the project-wide excerpt map, including projects awaiting their first captured citation.
@@ -68,13 +77,13 @@ export async function readCitations(directory) {
 export async function readAnalysisFiles(directory, fallback) {
   const path = join(directory, 'understanding.json');
   for (let attempt = 0; attempt < 2; attempt++) {
-    const understanding = await readUnderstanding(path, fallback);
+    const { understanding, migrated } = await readUnderstandingDocument(path, fallback);
     const citations = await readCitations(directory);
     const missing = [...referencedCitationIds(understanding)].find(
       // A committed replacement may already have pruned IDs from the previous understanding.
       (id) => !Object.hasOwn(citations, id),
     );
-    if (!missing) return { understanding, citations };
+    if (!missing) return { understanding, citations, migrated };
     if (attempt === 1) throw new Error(`Missing saved citation ${missing} in ${directory}`);
   }
 }

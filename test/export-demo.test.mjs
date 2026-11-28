@@ -176,42 +176,71 @@ test('full-source export links uncited symbols to complete files and respects pr
     assert.ok(!(await readdir(site)).includes('sources'));
   });
 
-// Open legacy files through both entry points and upgrade each document on its next save.
-test('unversioned projects open and export before and after independent saves', async (t) => {
+// Persist the migration through the app while keeping static exports read-only.
+test('opening a legacy project saves its migration once and static exports leave it alone', async (t) => {
   const { root, saved, site, storage, registryPath, runExport } = await createExportFixture(t);
   const project = { id: 'example', name: 'Legacy', root };
   const graph = { id: 'overview', title: 'Original diagram', nodes: [], edges: [] };
   const analysisPath = join(saved, 'understanding.json');
   const registry = JSON.stringify([project]);
-  const analyses = JSON.stringify({ architectures: [graph] });
+  const updatedAt = '2026-01-01T00:00:00.000Z';
+  const nextPrompts = { flows: 'Trace the entry point.' };
+  const analyses = JSON.stringify({ architectures: [graph], updatedAt, nextPrompts });
   await writeFile(registryPath, registry);
   await writeFile(analysisPath, analyses);
 
   const store = new ProjectStore({ dataDirectory: storage });
   // Drain pending writes before removing the temporary project.
   t.after(() => store.close());
-  assert.equal((await store.view(project.id)).architectures[0].title, graph.title);
+  await store.list();
+  assert.equal(await readFile(analysisPath, 'utf8'), analyses);
   await runExport();
+  const legacyExport = JSON.parse(await readFile(join(site, 'project.json'), 'utf8'));
+  assert.equal(legacyExport.project.architectures[0].title, graph.title);
   assert.equal(await readFile(registryPath, 'utf8'), registry);
   assert.equal(await readFile(analysisPath, 'utf8'), analyses);
 
+  const saveUnderstanding = t.mock.method(store, 'saveUnderstanding');
+  const [first, second] = await Promise.all([store.view(project.id), store.view(project.id)]);
+  assert.equal(first.architectures[0].title, graph.title);
+  assert.equal(second.architectures[0].title, graph.title);
+  const migrated = await readFile(analysisPath, 'utf8');
+  assert.deepEqual(JSON.parse(migrated), { schemaVersion: 2, updatedAt, nextPrompts,
+    architectures: [graph] });
+  assert.deepEqual(Object.keys(JSON.parse(migrated)).slice(0, 3),
+    ['schemaVersion', 'updatedAt', 'nextPrompts']);
+  await store.view(project.id);
+  assert.equal(saveUnderstanding.mock.callCount(), 1);
+  assert.equal(await readFile(registryPath, 'utf8'), registry);
+
   await store.renameProject(project.id, 'Renamed');
   assert.equal(JSON.parse(await readFile(registryPath, 'utf8')).schemaVersion, 1);
-  assert.equal(await readFile(analysisPath, 'utf8'), analyses);
+  assert.equal(await readFile(analysisPath, 'utf8'), migrated);
   await store.changeAnalysis(project.id, 'architecture', graph.id, 'duplicate');
-  const updated = JSON.parse(await readFile(analysisPath, 'utf8'));
+  const savedEdit = await readFile(analysisPath, 'utf8');
+  const updated = JSON.parse(savedEdit);
   assert.deepEqual(Object.keys(updated).slice(0, 3), ['schemaVersion', 'updatedAt', 'nextPrompts']);
   assert.equal(updated.schemaVersion, 2);
   assert.ok(Number.isFinite(Date.parse(updated.updatedAt)));
-  assert.deepEqual(updated.nextPrompts, {});
+  assert.deepEqual(updated.nextPrompts, nextPrompts);
   assert.deepEqual(updated.architectures[0], graph);
   await runExport();
   const exported = JSON.parse(await readFile(join(site, 'project.json'), 'utf8'));
   assert.equal(exported.project.name, 'Renamed');
   assert.equal(exported.project.architectures.length, 2);
+  assert.equal(await readFile(analysisPath, 'utf8'), savedEdit);
+
+  const broken = JSON.stringify({
+    schemaVersion: 1, architectures: [{ ...graph, sources: [{ citationId: 'missing' }] }],
+  });
+  await writeFile(analysisPath, broken);
+  await assert.rejects(store.view(project.id), /Missing saved citation missing/);
+  assert.equal(await readFile(analysisPath, 'utf8'), broken);
+  assert.equal(saveUnderstanding.mock.callCount(), 2);
 
   const future = JSON.stringify({ ...updated, schemaVersion: 3 });
   await writeFile(analysisPath, future);
+  await assert.rejects(store.view(project.id), /Unsupported schema version 3/);
   await assert.rejects(store.changeAnalysis(project.id, 'architecture', graph.id, 'delete'),
     /Unsupported schema version 3/);
   await assert.rejects(runExport(), /Unsupported schema version 3/);
