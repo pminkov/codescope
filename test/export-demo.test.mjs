@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
+import { ProjectStore } from '../src/storage.mjs';
+
 const runNode = promisify(execFile);
 const exporter = fileURLToPath(new URL('../scripts/export-demo.mjs', import.meta.url));
 
@@ -27,7 +29,7 @@ async function createExportFixture(t) {
     exporter, '--project', 'example', '--out', site, ...args,
   ], { env: { ...process.env, CODESCOPE_DATA_DIR: storage } });
 
-  return { root, saved, site, registryPath: join(storage, 'projects.json'), runExport };
+  return { root, saved, site, storage, registryPath: join(storage, 'projects.json'), runExport };
 }
 
 // Exercise the public command against a saved analysis without running a local server.
@@ -140,3 +142,42 @@ test('full-source export links uncited symbols to complete files and respects pr
     assert.deepEqual(JSON.parse(await readFile(snapshotPath, 'utf8')).sourceFiles, {});
     assert.ok(!(await readdir(site)).includes('sources'));
   });
+
+// Open legacy files through both entry points and upgrade each document on its next save.
+test('unversioned projects open and export before and after independent saves', async (t) => {
+  const { root, saved, site, storage, registryPath, runExport } = await createExportFixture(t);
+  const project = { id: 'example', name: 'Legacy', root };
+  const graph = { id: 'overview', title: 'Original diagram', nodes: [], edges: [] };
+  const analysisPath = join(saved, 'understanding.json');
+  const registry = JSON.stringify([project]);
+  const analyses = JSON.stringify({ architectures: [graph] });
+  await writeFile(registryPath, registry);
+  await writeFile(analysisPath, analyses);
+
+  const store = new ProjectStore({ dataDirectory: storage });
+  // Drain pending writes before removing the temporary project.
+  t.after(() => store.close());
+  assert.equal((await store.view(project.id)).architectures[0].title, graph.title);
+  await runExport();
+  assert.equal(await readFile(registryPath, 'utf8'), registry);
+  assert.equal(await readFile(analysisPath, 'utf8'), analyses);
+
+  await store.renameProject(project.id, 'Renamed');
+  assert.equal(JSON.parse(await readFile(registryPath, 'utf8')).schemaVersion, 1);
+  assert.equal(await readFile(analysisPath, 'utf8'), analyses);
+  await store.changeAnalysis(project.id, 'architecture', graph.id, 'duplicate');
+  const updated = JSON.parse(await readFile(analysisPath, 'utf8'));
+  assert.equal(updated.schemaVersion, 1);
+  assert.deepEqual(updated.architectures[0], graph);
+  await runExport();
+  const exported = JSON.parse(await readFile(join(site, 'project.json'), 'utf8'));
+  assert.equal(exported.project.name, 'Renamed');
+  assert.equal(exported.project.architectures.length, 2);
+
+  const future = JSON.stringify({ ...updated, schemaVersion: 2 });
+  await writeFile(analysisPath, future);
+  await assert.rejects(store.changeAnalysis(project.id, 'architecture', graph.id, 'delete'),
+    /Unsupported schema version 2/);
+  await assert.rejects(runExport(), /Unsupported schema version 2/);
+  assert.equal(await readFile(analysisPath, 'utf8'), future);
+});

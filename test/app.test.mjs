@@ -879,7 +879,7 @@ test('jobs persist four distinct messages, recover interrupted history, and rese
   await store.updateJob(job, { coverage: { included: 2, total: 2 } });
   assert.deepEqual(job.messages, recorded.slice(-4));
   const registry = JSON.parse(await readFile(join(setup.dataDirectory, 'projects.json'), 'utf8'));
-  assert.deepEqual(registry[0].job.messages, job.messages);
+  assert.deepEqual(registry.projects[0].job.messages, job.messages);
   await store.close();
 
   const reopened = new ProjectStore({ dataDirectory: setup.dataDirectory });
@@ -1389,12 +1389,12 @@ test('project IDs use source directory names and avoid normalized and on-disk co
   );
   await store.close();
   const registryPath = join(setup.dataDirectory, 'projects.json');
-  const projects = JSON.parse(await readFile(registryPath, 'utf8'));
+  const registry = JSON.parse(await readFile(registryPath, 'utf8'));
   const movedRoot = join(setup.directory, 'renamed directory');
   await rename(setup.root, movedRoot);
-  projects[0].root = movedRoot;
-  projects[0].name = 'Another display name';
-  await writeJson(registryPath, projects);
+  registry.projects[0].root = movedRoot;
+  registry.projects[0].name = 'Another display name';
+  await writeJson(registryPath, registry);
   const reopened = new ProjectStore({ dataDirectory: setup.dataDirectory });
   // Close the reopened store after checking stable IDs.
   context.after(() => reopened.close());
@@ -1965,7 +1965,8 @@ test('project deletion persists, preserves source, and permits adding the direct
   // Close the reopened store after checking durable deletion.
   context.after(() => reopened.close());
   assert.deepEqual(await reopened.list(), []);
-  assert.deepEqual(JSON.parse(await readFile(join(setup.dataDirectory, 'projects.json'), 'utf8')), []);
+  assert.deepEqual(JSON.parse(await readFile(join(setup.dataDirectory, 'projects.json'), 'utf8')),
+    { schemaVersion: 1, projects: [] });
 });
 
 // Verify cancellation drains writes and removes queued work before storage is deleted.
@@ -2174,8 +2175,8 @@ test('queue permits one worker, supports active cancellation, and marks interrup
   assert.equal(maximum, 1);
   await store.close();
   const registry = JSON.parse(await readFile(join(setup.dataDirectory, 'projects.json'), 'utf8'));
-  registry[0].job.status = 'running';
-  const leftover = store.path(first.id, `last_jobs/${registry[0].job.id}/source`);
+  registry.projects[0].job.status = 'running';
+  const leftover = store.path(first.id, `last_jobs/${registry.projects[0].job.id}/source`);
   await mkdir(leftover, { recursive: true });
   await writeFile(join(leftover, 'leftover.txt'), 'interrupted snapshot');
   await writeJson(join(setup.dataDirectory, 'projects.json'), registry);

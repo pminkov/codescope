@@ -7,6 +7,8 @@ import { fingerprint, indexProject, projectView, readSource } from '../src/analy
 import { assets } from '../src/browser-assets.mjs';
 import { schemas } from '../src/schemas.mjs';
 
+import { readRegistry, readUnderstanding } from '../src/storage-format.mjs';
+
 const publicDirectory = new URL('../public/', import.meta.url);
 const dataDirectory = process.env.CODESCOPE_DATA_DIR ||
   resolve(import.meta.dirname, '../.codescope');
@@ -21,13 +23,13 @@ const usage = 'npm run export-demo -- --project <id> --out <directory> ' +
 // Load one saved project without starting workers or running registry recovery.
 async function loadExportProject(id, output, onSourceFile) {
   if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('Invalid saved project ID.');
-  const registry = JSON.parse(await readFile(join(dataDirectory, 'projects.json'), 'utf8'));
+  const registry = await readRegistry(join(dataDirectory, 'projects.json'));
   // Resolve the exact registered project before reading any analysis or source.
   const project = registry.find((entry) => entry.id === id);
   if (!project) throw new Error(`No saved project with ID "${id}".`);
-  const understanding = JSON.parse(await readFile(
-    join(dataDirectory, 'projects', id, 'understanding.json'), 'utf8',
-  ));
+  const understanding = await readUnderstanding(
+    join(dataDirectory, 'projects', id, 'understanding.json'),
+  );
   // Re-exporting beneath the analyzed root must not index an earlier copy of the demo.
   const index = await indexProject(project.root, project.name, undefined, {
     excludeDirectory: output, onSourceFile,

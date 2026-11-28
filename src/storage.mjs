@@ -7,15 +7,11 @@ import {
 } from './runner.mjs';
 import { prepareJobHistory, pruneJobHistory } from './job-history.mjs';
 
-// Load saved JSON or clone a fallback when the file does not exist.
-export async function readJson(path, fallback) {
-  try {
-    return JSON.parse(await readFile(path, 'utf8'));
-  } catch (error) {
-    if (error.code === 'ENOENT') return structuredClone(fallback);
-    throw error;
-  }
-}
+import {
+  readJson, readRegistry, readUnderstanding, registrySchemaVersion, understandingSchemaVersion,
+} from './storage-format.mjs';
+
+export { readJson } from './storage-format.mjs';
 
 // Replace saved JSON atomically using a private temporary file.
 export async function writeJson(path, value) {
@@ -27,6 +23,7 @@ export async function writeJson(path, value) {
 
 // Create the initial empty analysis state for a project.
 const createEmptyUnderstanding = () => ({
+  schemaVersion: understandingSchemaVersion,
   directoryAnalysis: null,
   architectures: [],
   flows: [],
@@ -289,11 +286,12 @@ export class ProjectStore {
 
   // Load the registry and interrupt abandoned jobs.
   async initialize() {
-    const registry = await readJson(resolve(this.directory, 'projects.json'), null);
-    this.projects = registry || [];
+    this.projects = await readRegistry(resolve(this.directory, 'projects.json'), []);
+    let recoveredJob = false;
 
     for (const project of this.projects) {
       if (isJobActive(project.job)) {
+        recoveredJob = true;
         project.job.status = 'interrupted';
         recordJobMessage(project.job, 'The server restarted before analysis finished. Retry when ready.');
         project.job.finishedAt = new Date().toISOString();
@@ -305,7 +303,7 @@ export class ProjectStore {
       await pruneJobHistory(directory, project.job?.id);
     }
 
-    await this.saveRegistry();
+    if (recoveredJob) await this.saveRegistry();
   }
 
   // Collect names that are already owned by projects or existing storage entries.
@@ -340,7 +338,9 @@ export class ProjectStore {
       )
       .then(
         // Write the latest project registry after preceding writes finish.
-        () => writeJson(resolve(this.directory, 'projects.json'), this.projects),
+        () => writeJson(resolve(this.directory, 'projects.json'), {
+          schemaVersion: registrySchemaVersion, projects: this.projects,
+        }),
       );
     return this.writes;
   }
@@ -441,7 +441,7 @@ export class ProjectStore {
   async view(id) {
     const project = await this.get(id);
     const index = await indexProject(project.root, project.name);
-    const understanding = await readJson(
+    const understanding = await readUnderstanding(
       this.path(id, 'understanding.json'),
       createEmptyUnderstanding(),
     );
@@ -452,7 +452,7 @@ export class ProjectStore {
   // Export the saved deck with original citations, excluding private source baselines.
   async presentation(id, deckId) {
     const project = await this.get(id);
-    const understanding = await readJson(this.path(id, 'understanding.json'), {});
+    const understanding = await readUnderstanding(this.path(id, 'understanding.json'), {});
     const deck = understanding.presentations?.find(
       // Downloads always target the explicitly requested saved result.
       (entry) => entry.id === deckId,
@@ -618,7 +618,9 @@ export class ProjectStore {
     const operation = (
       // Read and modify only the selected result while excluding competing writers.
       async () => {
-        const understanding = await readJson(this.path(id, 'understanding.json'), createEmptyUnderstanding());
+        const understanding = await readUnderstanding(
+          this.path(id, 'understanding.json'), createEmptyUnderstanding(),
+        );
         const target = locateSavedAnalysis(understanding, kind, analysisId);
         if (!target) throw fail('Analysis not found.', 404);
         if (['rerun', 'modify'].includes(action))
@@ -666,7 +668,7 @@ export class ProjectStore {
     const edit = (
       // Load and atomically save the selected diagram's node deletion.
       async () => {
-        const understanding = await readJson(
+        const understanding = await readUnderstanding(
           this.path(id, 'understanding.json'),
           createEmptyUnderstanding(),
         );
@@ -800,7 +802,7 @@ export class ProjectStore {
         presentation: ['presentation'],
       }[job.kind] ||
       ['directories', 'architecture'];
-    let understanding = await readJson(
+    let understanding = await readUnderstanding(
       this.path(project.id, 'understanding.json'),
       createEmptyUnderstanding(),
     );
