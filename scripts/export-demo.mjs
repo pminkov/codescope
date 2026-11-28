@@ -3,11 +3,13 @@ import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, r
 import { basename, dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
-import { fingerprint, indexProject, projectView, readSource } from '../src/analysis.mjs';
+import {
+  fingerprint, flattenTree, indexProject, projectView, readSource,
+} from '../src/analysis.mjs';
 import { ASSETS } from '../src/browser-assets.mjs';
 import { SCHEMAS } from '../src/schemas.mjs';
 
-import { readRegistry, readUnderstanding } from '../src/storage-format.mjs';
+import { readRegistry, readAnalysisFiles } from '../src/storage-format.mjs';
 
 const PUBLIC_DIRECTORY = new URL('../public/', import.meta.url);
 const DATA_DIRECTORY = process.env.CODESCOPE_DATA_DIR ||
@@ -27,14 +29,14 @@ async function loadExportProject(id, output, onSourceFile) {
   // Resolve the exact registered project before reading any analysis or source.
   const project = registry.find((entry) => entry.id === id);
   if (!project) throw new Error(`No saved project with ID "${id}".`);
-  const understanding = await readUnderstanding(
-    join(DATA_DIRECTORY, 'projects', id, 'understanding.json'),
-  );
+  const directory = join(DATA_DIRECTORY, 'projects', id);
+  const { understanding, citations } = await readAnalysisFiles(directory);
   // Re-exporting beneath the analyzed root must not index an earlier copy of the demo.
   const index = await indexProject(project.root, project.name, undefined, {
     excludeDirectory: output, onSourceFile,
   });
-  return projectView(project, index, understanding, null);
+  const view = await projectView(project, index, understanding, null, citations);
+  return { view, citations };
 }
 
 // Select display fields explicitly so saved prompts and local job metadata stay private.
@@ -73,16 +75,31 @@ function extractCitedLines(content, ranges) {
 }
 
 // Serialize the display data, opted-in excerpts, and paths to complete source previews.
-async function serializeSnapshot(view, paths, sourceFiles) {
+async function serializeSnapshot(view, citations, paths, sourceFiles) {
   const ranges = new Map();
   for (const path of paths) ranges.set(path, []);
   const project = selectDemoProject(view);
+  const readablePaths = new Set();
+  for (const file of flattenTree(view.tree)) {
+    if (file.type === 'file' && file.readable) readablePaths.add(file.path);
+  }
+  const publishedCitations = {};
+  const capturedPaths = new Set();
 
   // Strip redundant scan data and machine-specific paths while visiting displayed citations.
   const displayJson = JSON.stringify(project, function serializeDisplayField(key, value) {
     if (key === 'codeScan' && this.type === 'file') return undefined;
     if (key === 'hash' && Object.hasOwn(this, 'line')) return undefined;
-    if (value && Object.hasOwn(value, 'stale') && Number.isSafeInteger(value.line))
+    if (value?.citationId && readablePaths.has(value.path)) {
+      if (ranges.has(value.path) || Object.hasOwn(sourceFiles, value.path)) {
+        const { excerptStartLine, lines } = citations[value.citationId];
+        publishedCitations[value.citationId] = { excerptStartLine, lines };
+        capturedPaths.add(value.path);
+      }
+    }
+    // File and Code Scan links can still open live ranges that match a captured version.
+    if (value && (!value.citationId || !value.stale) && Object.hasOwn(value, 'stale') &&
+        Number.isSafeInteger(value.line))
       ranges.get(value.path)?.push([value.line, value.endLine ?? value.line]);
     if (typeof value === 'string')
       return value.replaceAll(view.root, '.').replaceAll(homedir() + '/', '~/');
@@ -90,14 +107,19 @@ async function serializeSnapshot(view, paths, sourceFiles) {
   });
 
   const excerpts = Object.create(null);
-  for (const [path, citations] of ranges) {
-    if (!citations.length) throw new Error(`No resolved citations for --source "${path}".`);
+  for (const [path, liveRanges] of ranges) {
+    if (!liveRanges.length) {
+      if (capturedPaths.has(path)) continue;
+      throw new Error(`No resolved citations for --source "${path}".`);
+    }
     const { content } = await readSource(view.root, path, view.tree);
-    excerpts[path] = extractCitedLines(content, citations);
+    excerpts[path] = extractCitedLines(content, liveRanges);
   }
   const excerptJson = JSON.stringify(excerpts);
+  const citationJson = JSON.stringify(publishedCitations);
   const sourceJson = JSON.stringify(sourceFiles);
-  return `{"project":${displayJson},"excerpts":${excerptJson},"sourceFiles":${sourceJson}}\n`;
+  return `{"project":${displayJson},"excerpts":${excerptJson},` +
+    `"citations":${citationJson},"sourceFiles":${sourceJson}}\n`;
 }
 
 // Copy the app and rewrite its entry page for a static host.
@@ -134,8 +156,9 @@ async function writeDemoSnapshot(directory, id, output, paths, fullSource) {
     sourceFiles[path] = hash;
   }
 
-  const view = await loadExportProject(id, output, fullSource ? writeSourceFile : undefined);
-  const snapshot = await serializeSnapshot(view, paths, sourceFiles);
+  const { view, citations } = await loadExportProject(id, output,
+    fullSource ? writeSourceFile : undefined);
+  const snapshot = await serializeSnapshot(view, citations, paths, sourceFiles);
   await writeFile(join(directory, 'project.json'), snapshot);
   return fingerprint(snapshot);
 }

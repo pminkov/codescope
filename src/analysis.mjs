@@ -5,6 +5,7 @@ import { createReadStream } from 'node:fs';
 import ignore from 'ignore';
 import { stackLabels } from './schemas.mjs';
 import { buildCodeScan, isCodeFile, scanCodeFile } from './code-scan.mjs';
+import { expandCitationReferences } from './citation-store.mjs';
 
 const OMITTED = new Set([
   'node_modules',
@@ -313,14 +314,14 @@ function compareAnalysisSource(baseline, currentHashes) {
 }
 
 // Combine a fresh project scan with the evidence owned by each saved analysis.
-export async function projectView(project, index, understanding, job) {
+export async function projectView(project, index, understanding, job, citations = {}) {
   const tree = structuredClone(index.tree);
   const sources = {};
   const referencedPaths = new Set();
 
   // Collect only cited files for source previews, leaving full baselines untouched.
   const collectReferences = (value) => {
-    if (!value || typeof value !== 'object') return;
+    if (!value || typeof value !== 'object' || value.citationId) return;
     if ('path' in value && ('line' in value || 'symbol' in value) && !('type' in value))
       referencedPaths.add(value.path);
     else for (const item of Object.values(value)) collectReferences(item);
@@ -330,9 +331,10 @@ export async function projectView(project, index, understanding, job) {
   const presentAnalysis = (analysis) => {
     if (!analysis) return null;
     const { baseline, coverage, ...content } = analysis;
-    collectReferences(content);
+    const expanded = expandCitationReferences(content, citations, baseline?.files);
+    collectReferences(expanded);
 
-    return { ...content, review: compareAnalysisSource(baseline, index.files) };
+    return { ...expanded, review: compareAnalysisSource(baseline, index.files) };
   };
 
   const directoryData = presentAnalysis(understanding.directoryAnalysis);
@@ -370,6 +372,8 @@ export async function projectView(project, index, understanding, job) {
   const resolveSources = (value) => {
     if (Array.isArray(value)) return value.map(resolveSources);
     if (!value || typeof value !== 'object') return value;
+    if (value.citationId)
+      return { ...value, stale: value.hash !== index.files[value.path] };
     if ('path' in value && ('line' in value || 'symbol' in value) && !('type' in value))
       return resolveReference(value, sources);
 

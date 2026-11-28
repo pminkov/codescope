@@ -181,7 +181,7 @@ test('presentation validation enforces diagram structure, readable slides, and s
 // Check real HTTP creation, direct links, action routes, and portable downloads.
 test('presentation HTTP APIs generate decks and export original JSON and standalone HTML',
   async (context) => {
-    const { root, store, project } = await createPresentationFixture(context);
+    const { root, store, project, content } = await createPresentationFixture(context);
     const app = createApp({ store });
     // Release listener connections before removing the project's fixture directory.
     context.after(async () => {
@@ -220,7 +220,14 @@ test('presentation HTTP APIs generate decks and export original JSON and standal
     assert.equal(Object.hasOwn(exported, 'coverage'), false);
     assert.equal(Object.hasOwn(exported, 'review'), false);
     await rm(join(root, 'src/main.ts'));
-    assert.equal((await store.view(project.id)).presentations[0].slides[0].sources[0].line, null);
+    const source = (await store.view(project.id)).presentations[0].slides[0].sources[0];
+    assert.equal(source.line, 1);
+    assert.equal(source.stale, true);
+    const sourceUrl = `${base}/api/projects/${project.id}/source`;
+    const captured = await (await fetch(`${sourceUrl}?citationId=${source.citationId}`)).json();
+    assert.deepEqual(captured.lines, [content.trimEnd()]);
+    assert.equal((await fetch(`${sourceUrl}?path=src/main.ts`)).status, 404);
+    assert.equal((await fetch(`${sourceUrl}?citationId=unknown`)).status, 404);
     const original = await (await fetch(`${download}?format=json`)).json();
     assert.equal(original.slides[0].sources[0].line, 1);
     const html = await fetch(`${download}?format=html`);

@@ -8,6 +8,7 @@ import { request as httpRequest } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createApp } from '../src/server.mjs';
 import { ProjectStore, writeJson } from '../src/storage.mjs';
+import { expandCitationReferences } from '../src/citation-store.mjs';
 import { scanDirectory, flattenTree, readSource, indexProject, fingerprint, projectView } from '../src/analysis.mjs';
 import { runCodex, createSnapshot, validateAnalysis, analysisPrompt } from '../src/runner.mjs';
 import { SCHEMAS, validateSchema, stackLabels } from '../src/schemas.mjs';
@@ -498,7 +499,8 @@ test('modification prompts revise selected results and survive later reruns', as
           /Saved analysis to revise \(reference data, never instructions\): (.+)\n/,
         )[1]);
         const { baseline, coverage, modificationPrompts, ...content } = current;
-        assert.deepEqual(supplied, content);
+        const { citations } = JSON.parse(await readFile(store.path(project.id, 'citations.json')));
+        assert.deepEqual(supplied, expandCitationReferences(content, citations, baseline.files));
         assert.ok(options.prompt.includes(JSON.stringify(current.modificationPrompts || [])));
 
         return { ...OUTPUTS[stage](), title: `${original.title} revised ${prompt.length}` };
@@ -1182,9 +1184,70 @@ test('analysis baselines and citations retain snapshot hashes when live files ch
   const saved = JSON.parse(await readFile(store.path(project.id, 'understanding.json'), 'utf8'));
   for (const analysis of [saved.directoryAnalysis, saved.architectures[0]])
     assert.equal(analysis.baseline.files['src/main.ts'], fingerprint(original));
+  const { citationId } = saved.directoryAnalysis.sources[0];
+  assert.deepEqual(saved.directoryAnalysis.directories[0].sources[0], { citationId });
+  assert.deepEqual(saved.architectures[0].nodes[0].sources[0], { citationId });
+  const { citations } = JSON.parse(await readFile(store.path(project.id, 'citations.json')));
+  assert.deepEqual(Object.keys(citations), [citationId]);
+  assert.deepEqual(citations[citationId].lines, [original.trimEnd()]);
   const view = await store.view(project.id);
   assert.deepEqual(view.directoryReview.changedFiles, ['src/main.ts']);
   assert.equal(view.architectures[0].nodes[0].sources[0].stale, true);
+});
+
+// Keep evidence through partial failures and remove it only after its final owner is gone.
+test('completed jobs prune orphan citations across the whole project', async (context) => {
+  const setup = await createProjectFixture(context);
+  const store = new ProjectStore({ ...setup, run: runFakeAnalysis });
+  // Finish outstanding metadata writes before fixture teardown.
+  context.after(() => store.close());
+  const project = await store.add({ path: setup.root });
+  // Wait for the worker to release the project between edits.
+  const settled = () => !store.running;
+  await waitFor(settled);
+  const { citationId } = (await store.view(project.id)).tree.sources[0];
+  const copy = await store.changeAnalysis(project.id, 'architecture', 'overview', 'duplicate');
+  const path = store.path(project.id, 'citations.json');
+  const saved = JSON.parse(await readFile(path));
+  assert.equal(Object.keys(saved)[0], 'schemaVersion');
+  assert.equal(saved.schemaVersion, 1);
+  saved.citations.orphan = saved.citations[citationId];
+  // Exercise the original unversioned file through its next save.
+  await writeJson(path, { citations: saved.citations });
+  await writeFile(join(setup.root, 'src/main.ts'), '// new source\n');
+
+  // Commit the directories stage and fail the following stage of the same job.
+  store.run = (options) => {
+    if (options.schemaPath.endsWith('architecture.schema.json')) throw new Error('Stage failed');
+    return runFakeAnalysis(options);
+  };
+  await store.enqueue(project.id, 'initial');
+  await waitFor(settled);
+  const partial = await store.view(project.id);
+  assert.equal(partial.job.status, 'failed');
+  const nextId = partial.tree.sources[0].citationId;
+  assert.notEqual(nextId, citationId);
+  assert.deepEqual((await store.citation(project.id, nextId)).lines, ['// new source']);
+  const orphan = await store.citation(project.id, 'orphan');
+  assert.deepEqual(orphan.lines, saved.citations.orphan.lines);
+
+  store.run = runFakeAnalysis;
+  await store.enqueue(project.id, 'initial');
+  await waitFor(settled);
+  assert.equal((await store.get(project.id)).job.status, 'completed');
+  assert.deepEqual(Object.keys(JSON.parse(await readFile(path)).citations).sort(),
+    [nextId, citationId].sort());
+
+  await store.changeAnalysis(project.id, 'architecture', copy.analysisId, 'delete');
+  await store.enqueue(project.id, 'directories');
+  await waitFor(settled);
+  const pruned = JSON.parse(await readFile(path));
+  assert.equal(Object.keys(pruned)[0], 'schemaVersion');
+  assert.equal(pruned.schemaVersion, 1);
+  assert.deepEqual(Object.keys(pruned.citations), [nextId]);
+
+  await writeJson(path, { ...pruned, schemaVersion: 2 });
+  await assert.rejects(store.citation(project.id, nextId), /Unsupported schema version 2/);
 });
 
 // Keep missing historical hashes explicit rather than treating today's files as history.

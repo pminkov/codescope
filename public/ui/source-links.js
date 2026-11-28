@@ -1,6 +1,13 @@
 import { escapeHtml as escape } from '../content.js';
 import { renderIcon } from './icons.js';
 
+// Describe the version that will open and whether the working file has since changed.
+function sourcePreviewTitle(reference) {
+  if (reference.citationId)
+    return reference.stale ? 'Open saved excerpt (source changed)' : 'Open saved excerpt';
+  return reference.stale ? 'Source changed since analysis; opens current code' : 'View source';
+}
+
 // Render a source preview link or an unresolved reference label.
 export function renderSourceButton(reference, label, className = '') {
   if (!reference) return '';
@@ -14,18 +21,15 @@ export function renderSourceButton(reference, label, className = '') {
       </span>
     `;
 
-  const title = reference.stale
-    ? 'Source changed since analysis; preview shows current code'
-    : 'Open source preview';
-
   return /* HTML */ `
     <button
       class="source-link ${reference.stale ? 'stale-source' : ''} ${className}"
       data-source="${escape(reference.path)}"
+      ${reference.citationId ? `data-citation-id="${escape(reference.citationId)}"` : ''}
       ${reference.line ? `data-line="${reference.line}"` : ''}
       ${reference.endLine ? `data-end-line="${reference.endLine}"` : ''}
       data-symbol="${escape(reference.symbol || '')}"
-      title="${title}"
+      title="${sourcePreviewTitle(reference)}"
     >
       ${renderIcon('code')}
       <span>${escape(label || `${reference.path}:${reference.line || 1}`)}</span>
@@ -93,14 +97,13 @@ function renderSourceGroup(path, references) {
                       type="button"
                       class="line-reference ${reference.stale ? 'stale-source' : ''}"
                       data-source="${escape(path)}"
+                      ${reference.citationId
+                        ? `data-citation-id="${escape(reference.citationId)}"` : ''}
                       data-line="${reference.line}"
+                      data-symbol="${escape(reference.symbol || '')}"
                       ${reference.endLine ? `data-end-line="${reference.endLine}"` : ''}
                       aria-label="Open ${escape(path)} at line ${reference.line}"
-                      title="${
-                        reference.stale
-                          ? 'Source changed since analysis; opens current code'
-                          : 'View source'
-                      }"
+                      title="${sourcePreviewTitle(reference)}"
                     >
                       L${reference.line}${reference.endLine ? `–${reference.endLine}` : ''}
                     </button>

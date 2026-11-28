@@ -116,6 +116,8 @@ async function handleProjectRequest(request, url, match, store, json) {
   }
 
   if (request.method === 'POST') throw fail('Method not allowed.', 405);
+  if (action === 'source' && url.searchParams.has('citationId'))
+    return json(await store.citation(id, url.searchParams.get('citationId')));
   const view = await store.view(id);
   if (action === 'source')
     return json(await readSource(view.root, url.searchParams.get('path'), view.tree));

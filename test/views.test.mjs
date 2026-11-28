@@ -139,6 +139,12 @@ test('shared controls escape citations, show unavailable references, and gate ac
   const disclosure = renderSourceDisclosure([REFERENCE, REFERENCE]);
   assert.equal((disclosure.match(/class="line-reference/g) || []).length, 1);
   assert.match(disclosure, /L2–4/);
+  const saved = { ...REFERENCE, citationId: 'cit_123', stale: true };
+  for (const control of [renderSourceButton(saved), renderSourceDisclosure([saved])]) {
+    assert.match(control, /data-citation-id="cit_123"/);
+    assert.match(control, /Open saved excerpt \(source changed\)/);
+  }
+  assert.doesNotMatch(disclosure, /data-citation-id=/);
   const directoryMenu = renderAnalysisMenu('directories', 'directories', {
     busy: false,
     hasDirectoryAnalysis: false,

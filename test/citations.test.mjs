@@ -2,12 +2,53 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractCitations, normalizeAnalysis } from '../src/citations.mjs';
 import { fingerprint, resolveReference } from '../src/analysis.mjs';
+import { captureCitations, expandCitationReferences } from '../src/citation-store.mjs';
 import { formatText } from '../public/content.js';
 
 const OPTIONS = {
   knownPaths: new Set(['src/main.ts', 'README']),
   hashes: { 'src/main.ts': 'reviewed-hash' },
 };
+
+// Exercise context boundaries and reuse across flow calls, ranges, and file revisions.
+test('saved excerpts preserve lines and share identical context across citations', () => {
+  // Give each source line a recognizable number for checking the context boundaries.
+  const lines = Array.from({ length: 80 }, (_, index) => `  line ${index + 1}`);
+  lines[18] = '';
+  lines[20] = '\t' + 'x'.repeat(2000);
+  const path = 'src/main.ts';
+  const ranged = { path, line: 20, endLine: 23, symbol: 'main' };
+  const step = { source: { ...ranged }, calls: [{ ...ranged, symbol: '' }] };
+  const result = { steps: [step], sources: [{ path, line: 1 }, { path, line: 80 }] };
+  const citations = {};
+  const snapshot = { sources: { [path]: lines.join('\r\n') + '\r\n' } };
+  assert.equal(captureCitations(result, snapshot, citations), true);
+  const { citationId } = step.source;
+  assert.equal(Object.keys(citations).length, 3);
+  assert.deepEqual(step.source, { citationId });
+  assert.deepEqual(step.calls[0], { citationId, symbol: '' });
+  assert.equal(citations[citationId].excerptStartLine, 10);
+  assert.deepEqual(citations[citationId].lines, lines.slice(9, 43));
+  assert.deepEqual(citations[result.sources[0].citationId].lines, lines.slice(0, 21));
+  assert.deepEqual(citations[result.sources[1].citationId].lines, lines.slice(69));
+
+  lines[79] = 'changed outside the excerpt';
+  snapshot.sources[path] = lines.join('\n');
+  const next = { sources: [{ ...ranged }] };
+  assert.equal(captureCitations(next, snapshot, citations), false);
+  assert.deepEqual(next.sources[0], { citationId });
+  const expanded = expandCitationReferences(result, citations, { [path]: 'first-version' });
+  assert.deepEqual(expanded.steps[0].source, { ...ranged, citationId, hash: 'first-version' });
+  assert.equal(expanded.steps[0].calls[0].symbol, '');
+  assert.equal(Object.hasOwn(expanded.steps[0].source, 'lines'), false);
+
+  lines[19] = 'changed citation';
+  snapshot.sources[path] = lines.join('\n');
+  const changed = { sources: [{ ...ranged }] };
+  assert.equal(captureCitations(changed, snapshot, citations), true);
+  assert.notEqual(changed.sources[0].citationId, citationId);
+  assert.equal(citations[citationId].lines[10], '  line 20');
+});
 
 // Resolve exact saved lines without guessing locations from symbols or match text.
 test('source references require explicit lines and retain source freshness', () => {

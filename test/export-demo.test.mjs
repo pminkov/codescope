@@ -90,6 +90,39 @@ test('static export selects one project, preserves the registry, and replaces op
     assert.equal(await readFile(snapshotPath, 'utf8'), second);
   });
 
+// Only opted-in files may expose saved excerpts, even when several versions cite the same line.
+test('static export keeps captured versions separate and honors source selection', async (t) => {
+  const { root, saved, site, registryPath, runExport } = await createExportFixture(t);
+  const path = 'README.md';
+  await writeFile(join(root, path), 'current file\n');
+  await writeFile(registryPath, JSON.stringify([{ id: 'example', root, name: 'Example' }]));
+  const summary = { summary: 'Example', sources: [{ citationId: 'first' }] };
+  const graph = { id: 'overview', title: 'System', sources: [{ citationId: 'second' }] };
+  await writeFile(join(saved, 'understanding.json'), JSON.stringify({
+    schemaVersion: 2, directoryAnalysis: summary, architectures: [graph],
+  }));
+  const metadata = { path, line: 2, symbol: '', excerptStartLine: 1 };
+  await writeFile(join(saved, 'citations.json'), JSON.stringify({ citations: {
+    first: { ...metadata, lines: ['first context', 'first target'] },
+    second: { ...metadata, lines: ['second context', 'second target'] },
+  } }));
+  // Read the same exported snapshot the static browser loads.
+  const snapshot = async () => JSON.parse(await readFile(join(site, 'project.json')));
+  await runExport();
+  assert.deepEqual((await snapshot()).citations, {});
+  for (const args of [['--source', path], ['--full-source']]) {
+    await runExport(...args);
+    const output = await snapshot();
+    assert.deepEqual(output.citations.first.lines, ['first context', 'first target']);
+    assert.deepEqual(output.citations.second.lines, ['second context', 'second target']);
+    assert.equal(output.project.descriptionSources[0].citationId, 'first');
+    assert.equal(output.project.architectures[0].sources[0].citationId, 'second');
+  }
+  await writeFile(join(root, '.codescopeignore'), path);
+  await runExport('--full-source');
+  assert.deepEqual((await snapshot()).citations, {});
+});
+
 // Full previews use the scanner's exact text and disappear when a later export omits them.
 test('full-source export links uncited symbols to complete files and respects preview exclusions',
   async (t) => {
@@ -167,17 +200,18 @@ test('unversioned projects open and export before and after independent saves', 
   assert.equal(await readFile(analysisPath, 'utf8'), analyses);
   await store.changeAnalysis(project.id, 'architecture', graph.id, 'duplicate');
   const updated = JSON.parse(await readFile(analysisPath, 'utf8'));
-  assert.equal(updated.schemaVersion, 1);
+  assert.equal(Object.keys(updated)[0], 'schemaVersion');
+  assert.equal(updated.schemaVersion, 2);
   assert.deepEqual(updated.architectures[0], graph);
   await runExport();
   const exported = JSON.parse(await readFile(join(site, 'project.json'), 'utf8'));
   assert.equal(exported.project.name, 'Renamed');
   assert.equal(exported.project.architectures.length, 2);
 
-  const future = JSON.stringify({ ...updated, schemaVersion: 2 });
+  const future = JSON.stringify({ ...updated, schemaVersion: 3 });
   await writeFile(analysisPath, future);
   await assert.rejects(store.changeAnalysis(project.id, 'architecture', graph.id, 'delete'),
-    /Unsupported schema version 2/);
-  await assert.rejects(runExport(), /Unsupported schema version 2/);
+    /Unsupported schema version 3/);
+  await assert.rejects(runExport(), /Unsupported schema version 3/);
   assert.equal(await readFile(analysisPath, 'utf8'), future);
 });

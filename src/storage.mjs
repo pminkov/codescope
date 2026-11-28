@@ -6,9 +6,12 @@ import {
   createSnapshot, analyzeStage, checkAssistants, assistantName, runClaude, runCodex,
 } from './runner.mjs';
 import { prepareJobHistory, pruneJobHistory } from './job-history.mjs';
-
 import {
-  readJson, readRegistry, readUnderstanding, REGISTRY_SCHEMA_VERSION, UNDERSTANDING_SCHEMA_VERSION,
+  captureCitations, expandCitationReferences, referencedCitationIds,
+} from './citation-store.mjs';
+import {
+  readJson, readRegistry, readUnderstanding, readAnalysisFiles, readCitations,
+  REGISTRY_SCHEMA_VERSION, UNDERSTANDING_SCHEMA_VERSION, CITATIONS_SCHEMA_VERSION,
 } from './storage-format.mjs';
 
 export { readJson } from './storage-format.mjs';
@@ -77,7 +80,7 @@ function savedAnalysisRequest(kind, analysis) {
 }
 
 // Build revision context without exposing the saved source inventory to the model.
-function savedAnalysisRevision(understanding, stage, job) {
+function savedAnalysisRevision(understanding, stage, job, citations) {
   if (!job.analysisId || ['directories', 'endpoints'].includes(stage)) return undefined;
   const kind = Object.keys(ANALYSIS_TYPES).find(
     // Resolve the selected result collection from its worker stage.
@@ -88,8 +91,11 @@ function savedAnalysisRevision(understanding, stage, job) {
   const { baseline, coverage, modificationPrompts = [], ...content } = target.analysis;
   if (!job.modificationPrompt && !modificationPrompts.length) return undefined;
 
-  return { analysis: content, instructions: modificationPrompts,
-    prompt: job.modificationPrompt || null };
+  return {
+    analysis: expandCitationReferences(content, citations, baseline?.files),
+    instructions: modificationPrompts,
+    prompt: job.modificationPrompt || null,
+  };
 }
 
 // Give repeated copies recognizable names while keeping every result's ID independent.
@@ -441,18 +447,25 @@ export class ProjectStore {
   async view(id) {
     const project = await this.get(id);
     const index = await indexProject(project.root, project.name);
-    const understanding = await readUnderstanding(
-      this.path(id, 'understanding.json'),
-      createEmptyUnderstanding(),
-    );
+    const { understanding, citations } = await readAnalysisFiles(this.path(id, '.'),
+      createEmptyUnderstanding());
 
-    return projectView(project, index, understanding, project.job || null);
+    return projectView(project, index, understanding, project.job || null, citations);
+  }
+
+  // Serve a captured excerpt even when its source file has moved or been removed.
+  async citation(id, citationId) {
+    await this.get(id);
+    const citations = await readCitations(this.path(id, '.'));
+    if (!Object.hasOwn(citations, citationId)) throw fail('Saved citation not found.', 404);
+
+    return citations[citationId];
   }
 
   // Export the saved deck with original citations, excluding private source baselines.
   async presentation(id, deckId) {
     const project = await this.get(id);
-    const understanding = await readUnderstanding(this.path(id, 'understanding.json'), {});
+    const { understanding, citations } = await readAnalysisFiles(this.path(id, '.'), {});
     const deck = understanding.presentations?.find(
       // Downloads always target the explicitly requested saved result.
       (entry) => entry.id === deckId,
@@ -460,7 +473,10 @@ export class ProjectStore {
     if (!deck) throw fail('Presentation not found.', 404);
     const { baseline, coverage, ...content } = deck;
 
-    return { projectName: project.name, deck: content };
+    return {
+      projectName: project.name,
+      deck: expandCitationReferences(content, citations, baseline?.files),
+    };
   }
 
   // Read saved prompts and output schemas using only known stage filenames.
@@ -803,10 +819,10 @@ export class ProjectStore {
         presentation: ['presentation'],
       }[job.kind] ||
       ['directories', 'architecture'];
-    let understanding = await readUnderstanding(
-      this.path(project.id, 'understanding.json'),
-      createEmptyUnderstanding(),
-    );
+    const { understanding, citations } = await readAnalysisFiles(this.path(project.id, '.'),
+      createEmptyUnderstanding());
+    const citationPath = this.path(project.id, 'citations.json');
+    const citationDocument = { schemaVersion: CITATIONS_SCHEMA_VERSION, citations };
 
     for (const stage of stages) {
       signal.throwIfAborted();
@@ -842,7 +858,7 @@ export class ProjectStore {
         jobDirectory: directory,
         feature: job.feature,
         understanding,
-        revision: savedAnalysisRevision(understanding, stage, job),
+        revision: savedAnalysisRevision(understanding, stage, job, citations),
         signal,
         run,
 
@@ -855,11 +871,25 @@ export class ProjectStore {
         },
       });
       signal.throwIfAborted();
+      // Publish evidence first so an interrupted stage can leave only unreferenced excerpts.
+      const added = captureCitations(result, snapshot, citations);
       const key = mergeStageResult(understanding, result, stage, job, index, snapshot);
+      if (added) await writeJson(citationPath, citationDocument);
       await writeJson(this.path(project.id, 'understanding.json'), understanding);
       if (job.kind !== 'initial')
         await this.updateJob(job, { resultId: key });
     }
+
+    // Only a fully successful run prunes evidence, after every stage has committed.
+    signal.throwIfAborted();
+    const retained = referencedCitationIds(understanding);
+    let removed = false;
+    for (const id of Object.keys(citations)) {
+      if (retained.has(id)) continue;
+      delete citations[id];
+      removed = true;
+    }
+    if (removed) await writeJson(citationPath, citationDocument);
   }
 
   // Cancel the running worker or mark a queued job cancelled.

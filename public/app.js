@@ -48,6 +48,7 @@ const IS_DEMO = document.documentElement.hasAttribute('data-demo');
 // Request the snapshot paired with this exported copy of the app.
 const DEMO_SNAPSHOT_URL = `./project.json${new URL(import.meta.url).search}`;
 let demoExcerpts;
+let demoCitations;
 let demoSourceFiles;
 let data;
 let expanded = new Set(['']);
@@ -1886,6 +1887,7 @@ async function initializeDemo() {
   const snapshot = await fetchJson(DEMO_SNAPSHOT_URL);
   data = snapshot.project;
   demoExcerpts = snapshot.excerpts || {};
+  demoCitations = snapshot.citations || {};
   demoSourceFiles = new Map(Object.entries(snapshot.sourceFiles || {}));
   projects = [data];
   renderProjectPicker();
@@ -1919,7 +1921,12 @@ function findDemoExcerpts(path, line) {
 // Mark unpublished sources where their controls appear, including inside detail dialogs.
 function updateDemoSourceControls(container) {
   for (const control of container.querySelectorAll('[data-source]')) {
-    const { source, line } = control.dataset;
+    const { source, line, citationId } = control.dataset;
+    if (citationId) {
+      control.disabled = !Object.hasOwn(demoCitations, citationId);
+      if (control.disabled) control.title = 'Source omitted from this demo';
+      continue;
+    }
     const fullFile = demoSourceFiles.has(source);
     if (fullFile || findDemoExcerpts(source, line).length) {
       const stale = control.classList.contains('stale-source')
@@ -1932,8 +1939,23 @@ function updateDemoSourceControls(container) {
   }
 }
 
+// Load saved evidence by ID or retrieve the requested full file.
+async function loadSourcePreview(path, citationId, sourceHash) {
+  if (citationId) {
+    const excerpt = IS_DEMO ? demoCitations[citationId]
+      : await fetchJson(`${projectApiUrl('source')}?citationId=${encodeURIComponent(citationId)}`);
+    if (!excerpt) throw new Error('Saved excerpt unavailable.');
+    return { lines: excerpt.lines, start: excerpt.excerptStartLine };
+  }
+
+  const url = IS_DEMO ? `./sources/${sourceHash}.json`
+    : `${projectApiUrl('source')}?path=${encodeURIComponent(path)}`;
+  const result = await fetchJson(url);
+  return { lines: result.content.split('\n'), start: 1 };
+}
+
 // Open a read-only source preview and ignore obsolete fetch responses.
-async function openSource(path, line, symbol = '', endLine = line, stale = false) {
+async function openSource(path, line, symbol = '', endLine = line, stale = false, citationId) {
   const requestId = ++sourceRequest;
   const dialog = selectElement('#source-dialog');
   const targetLine = Math.max(1, Number(line) || 1);
@@ -1941,7 +1963,8 @@ async function openSource(path, line, symbol = '', endLine = line, stale = false
   const finalLine = Math.max(targetLine, Number(endLine) || targetLine);
   const sourceLabel = symbol.endsWith('()') || symbol.includes(' ') ? symbol : `${symbol}()`;
   const sourceHash = demoSourceFiles?.get(path);
-  if (IS_DEMO && !sourceHash) {
+  selectElement('#source-body').classList.toggle('saved-excerpt', Boolean(citationId));
+  if (IS_DEMO && !sourceHash && !citationId) {
     const excerpts = findDemoExcerpts(path, line);
     if (!excerpts.length) return;
     const context = ['Exported source excerpt'];
@@ -1956,10 +1979,11 @@ async function openSource(path, line, symbol = '', endLine = line, stale = false
     selectElement(`#source-line-${targetLine}`)?.scrollIntoView({ block: 'center' });
     return;
   }
-  const origin = IS_DEMO ? 'Exported source file' : 'Current local source';
+  const origin = citationId ? 'Saved analysis excerpt'
+    : IS_DEMO ? 'Exported source file' : 'Current local source';
   const context = symbol ? `${sourceLabel} · line ${targetLine} · ${origin}`
     : `${origin} · Read-only preview`;
-  selectElement('#source-context').textContent = IS_DEMO && stale
+  selectElement('#source-context').textContent = stale
     ? `${context} · File changed since analysis` : context;
   selectElement('#source-body').innerHTML = /* HTML */ `
     <div class="loading">Loading source…</div>
@@ -1967,15 +1991,12 @@ async function openSource(path, line, symbol = '', endLine = line, stale = false
   if (!dialog.open) dialog.showModal();
 
   try {
-    const url = IS_DEMO ? `./sources/${sourceHash}.json`
-      : `${projectApiUrl('source')}?path=${encodeURIComponent(path)}`;
-    const result = await fetchJson(url);
+    const { lines, start } = await loadSourcePreview(path, citationId, sourceHash);
     if (requestId !== sourceRequest || !dialog.open) return;
-    const lines = result.content.split('\n');
-    selectElement('#source-body').innerHTML = renderSourcePreview(lines, targetLine, finalLine);
-    selectElement(`#source-line-${Math.min(targetLine, lines.length)}`)?.scrollIntoView({
-      block: 'center',
-    });
+    selectElement('#source-body').innerHTML =
+      renderSourcePreview(lines, targetLine, finalLine, start);
+    const scrollLine = Math.min(targetLine, start + lines.length - 1);
+    selectElement(`#source-line-${scrollLine}`)?.scrollIntoView({ block: 'center' });
   } catch (error) {
     if (requestId === sourceRequest)
       selectElement('#source-body').innerHTML = /* HTML */ `
@@ -2098,7 +2119,7 @@ document.addEventListener('click', (event) => {
   const source = event.target.closest('[data-source]');
   if (source && !source.disabled) {
     openSource(source.dataset.source, source.dataset.line, source.dataset.symbol,
-      source.dataset.endLine, source.classList.contains('stale-source'));
+      source.dataset.endLine, source.classList.contains('stale-source'), source.dataset.citationId);
   }
   if (event.target.closest('[data-analysis-changes]')) openAnalysisChanges();
   const node = event.target.closest('button[data-node]');

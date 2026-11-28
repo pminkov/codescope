@@ -78,6 +78,12 @@ saved across restarts and applies to analyses and Ask in every project.
 
 ## Working with saved analyses
 
+Open a citation to see the code the analysis read, with up to 10 lines above
+and 20 below the cited line or range. Older analyses open the current file.
+Each project keeps the excerpts in `citations.json`, alongside `understanding.json`.
+Analyses share identical excerpts by ID. Each successful analysis job removes
+excerpts that no saved analysis still references.
+
 In **Areas**, choose **New area map**, enter a feature or subsystem (or leave the
 scope blank for the whole project), and choose **Map areas**. Open an area to
 explore up to three levels of detail. Use the breadcrumb to return to its parent.

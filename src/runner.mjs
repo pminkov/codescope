@@ -5,6 +5,7 @@ import { resolve, dirname, basename } from 'node:path';
 import { flattenTree, readSource, fingerprint } from './analysis.mjs';
 import { SCHEMAS, validateSchema } from './schemas.mjs';
 import { normalizeAnalysis } from './citations.mjs';
+import { sourceLines } from './citation-store.mjs';
 import { validatePresentation } from './presentation.mjs';
 
 const exec = promisify(execFile);
@@ -463,12 +464,17 @@ export function validateAnalysis(stage, value, index, snapshot) {
     }
   }
 
+  const lineCounts = new Map();
+
   // Validate nested citations and attach their snapshot fingerprints.
   const validateCitations = (entry) => {
     if (!entry || typeof entry !== 'object') return;
     if (Object.hasOwn(entry, 'line') && Object.hasOwn(entry, 'symbol')) {
-      const content = snapshot.sources[entry.path];
-      if (content === undefined || entry.line > content.split('\n').length)
+      if (!lineCounts.has(entry.path) && Object.hasOwn(snapshot.sources, entry.path))
+        lineCounts.set(entry.path, sourceLines(snapshot.sources[entry.path]).length);
+      const end = entry.endLine ?? entry.line;
+      if (!Number.isSafeInteger(entry.line) || entry.line < 1 || !Number.isSafeInteger(end) ||
+          end < entry.line || end > (lineCounts.get(entry.path) ?? 0))
         throw new Error(
           `Analysis citation does not exist in the snapshot: ${entry.path}:${entry.line}.`,
         );
