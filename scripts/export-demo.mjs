@@ -17,8 +17,9 @@ const COLLECTIONS = {
   sequences: 'sequence', endpointAnalyses: 'endpoints', presentations: 'presentation',
 };
 const DEMO_MARKER = '<html lang="en" data-theme="dark" data-demo>';
+const GA_MEASUREMENT_ID_PATTERN = /^G-[A-Z0-9]+$/;
 const USAGE = 'npm run export-demo -- --project <id> --out <directory> ' +
-  '[--full-source] [--source <path> ...]';
+  '[--full-source] [--source <path> ...] [--google-analytics]';
 
 // Load one saved project without starting workers or running registry recovery.
 async function loadExportProject(id, output, onSourceFile) {
@@ -92,8 +93,32 @@ function serializeSnapshot(view, citations, paths, sourceFiles) {
     `"citations":${citationJson},"sourceFiles":${sourceJson}}\n`;
 }
 
+// Build the Google tag for a publishing environment's GA4 web stream.
+function renderGoogleAnalyticsTag(measurementId) {
+  if (!GA_MEASUREMENT_ID_PATTERN.test(measurementId ?? '')) {
+    throw new Error('--google-analytics requires a valid GA4 ID in CODESCOPE_GA_MEASUREMENT_ID.');
+  }
+
+  return /* HTML */ `
+    <script
+      async
+      src="https://www.googletagmanager.com/gtag/js?id=${measurementId}"
+    ></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+
+      // Queue commands until the Google tag finishes loading.
+      function gtag() {
+        window.dataLayer.push(arguments);
+      }
+
+      gtag('js', new Date());
+      gtag('config', '${measurementId}');
+    </script>`;
+}
+
 // Copy the app and rewrite its entry page for a static host.
-async function writeDemoAssets(directory, snapshotHash) {
+async function writeDemoAssets(directory, snapshotHash, analyticsTag) {
   for (const [file] of Object.values(ASSETS)) {
     if (file === 'index.html') continue;
     const destination = join(directory, file);
@@ -106,6 +131,7 @@ async function writeDemoAssets(directory, snapshotHash) {
   const version = fingerprint(snapshotHash + fingerprint(script)).slice(0, 16);
   const template = await readFile(new URL('index.html', PUBLIC_DIRECTORY), 'utf8');
   const html = template.replace('<html lang="en" data-theme="dark">', DEMO_MARKER)
+    .replace('<head>', `<head>${analyticsTag}`)
     .replace('Loading local projects…', 'Loading demo…')
     .replace(/href="\/([\w-]+\.css)"/g, 'href="./$1"')
     .replaceAll('src="/app.js"', `src="./app.js?v=${version}"`)
@@ -172,7 +198,7 @@ async function checkDestination(output) {
 }
 
 // Swap a fully written export into place, restoring the previous copy on failure.
-async function exportDemo(id, destination, paths, fullSource) {
+async function exportDemo(id, destination, { paths, fullSource, analyticsTag }) {
   const requested = resolve(destination);
   await mkdir(dirname(requested), { recursive: true });
   // Match the scanner's canonical root even when the output parent is a symlink.
@@ -184,7 +210,7 @@ async function exportDemo(id, destination, paths, fullSource) {
   try {
     await mkdir(site);
     const snapshotHash = await writeDemoSnapshot(site, id, output, paths, fullSource);
-    await writeDemoAssets(site, snapshotHash);
+    await writeDemoAssets(site, snapshotHash, analyticsTag);
     if (await checkDestination(output)) {
       await rename(output, previous);
       restoreNeeded = true;
@@ -209,11 +235,18 @@ try {
   const { values } = parseArgs({ options: {
     project: { type: 'string' }, out: { type: 'string' },
     'full-source': { type: 'boolean', default: false },
+    'google-analytics': { type: 'boolean', default: false },
     source: { type: 'string', multiple: true, default: [] }, help: { type: 'boolean' },
   } });
   if (values.help) console.log(USAGE);
   else if (!values.project || !values.out) throw new Error(`Usage: ${USAGE}`);
-  else await exportDemo(values.project, values.out, values.source, values['full-source']);
+  else {
+    const analyticsTag = values['google-analytics']
+      ? renderGoogleAnalyticsTag(process.env.CODESCOPE_GA_MEASUREMENT_ID) : '';
+    await exportDemo(values.project, values.out, {
+      paths: values.source, fullSource: values['full-source'], analyticsTag,
+    });
+  }
 } catch (error) {
   console.error(`Export failed: ${error.message}`);
   process.exitCode = 1;

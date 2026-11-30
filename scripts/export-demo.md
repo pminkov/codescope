@@ -34,3 +34,17 @@ the same `CODESCOPE_DATA_DIR` as the app and leaves the registry and jobs alone.
 Rerun the command to refresh a dedicated demo directory. Each export replaces
 the previous snapshot and its source previews. Reload an open demo tab to see
 the new export.
+
+## Google Analytics
+
+Set `CODESCOPE_GA_MEASUREMENT_ID` in your publishing shell or CI environment to
+your GA4 web stream's measurement ID (`G-` followed by uppercase letters and
+digits). Add `--google-analytics` to each export you want to track.
+
+```sh
+npm run export-demo -- --project codescope --out ./drafts/demo \
+  --full-source --google-analytics
+```
+
+Visitors can read the ID in the generated `index.html`. Omitting the flag
+produces an untagged demo, including when refreshing a previously tagged export.

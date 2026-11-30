@@ -21,15 +21,18 @@ async function createExportFixture(t) {
   const storage = join(work, 'store');
   const saved = join(storage, 'projects', 'example');
   const site = join(root, 'demo');
+  const exportEnv = { ...process.env, CODESCOPE_DATA_DIR: storage };
   await mkdir(root);
   await mkdir(saved, { recursive: true });
 
   // Run the same CLI used to publish the real demo.
   const runExport = (...args) => runNode(process.execPath, [
     EXPORTER, '--project', 'example', '--out', site, ...args,
-  ], { env: { ...process.env, CODESCOPE_DATA_DIR: storage } });
+  ], { env: exportEnv });
 
-  return { root, saved, site, storage, registryPath: join(storage, 'projects.json'), runExport };
+  return {
+    root, saved, site, storage, registryPath: join(storage, 'projects.json'), runExport, exportEnv,
+  };
 }
 
 // Exercise the public command against a saved analysis without running a local server.
@@ -94,6 +97,36 @@ test('static export selects one project, preserves the registry, and replaces op
     assert.equal(await readFile(join(site, 'keep.txt'), 'utf8'), 'keep');
     assert.equal(await readFile(snapshotPath, 'utf8'), second);
   });
+
+// Exercise analytics opt-in, validation, and removal through the publishing command.
+test('static export embeds Google Analytics only when requested with a valid ID', async (t) => {
+  const { root, saved, site, registryPath, runExport, exportEnv } = await createExportFixture(t);
+  await writeFile(registryPath, JSON.stringify([{ id: 'example', root, name: 'Example' }]));
+  await writeFile(join(saved, 'understanding.json'), '{}');
+
+  const TEST_MEASUREMENT_ID = 'G-TEST000000';
+  exportEnv.CODESCOPE_GA_MEASUREMENT_ID = TEST_MEASUREMENT_ID;
+  const indexPath = join(site, 'index.html');
+
+  await runExport('--google-analytics');
+  const html = await readFile(indexPath, 'utf8');
+  const head = html.match(/<head>([\s\S]*?)<\/head>/)[1];
+  const loader = `https://www.googletagmanager.com/gtag/js?id=${TEST_MEASUREMENT_ID}`;
+  assert.ok(head.includes(`src="${loader}"`));
+  assert.ok(head.includes(`gtag('config', '${TEST_MEASUREMENT_ID}')`));
+  const snapshot = await readFile(join(site, 'project.json'), 'utf8');
+  assert.ok(!snapshot.includes(TEST_MEASUREMENT_ID));
+
+  delete exportEnv.CODESCOPE_GA_MEASUREMENT_ID;
+  await assert.rejects(runExport('--google-analytics'), /CODESCOPE_GA_MEASUREMENT_ID/);
+  exportEnv.CODESCOPE_GA_MEASUREMENT_ID = 'G-INVALID"';
+  await assert.rejects(runExport('--google-analytics'), /CODESCOPE_GA_MEASUREMENT_ID/);
+  assert.equal(await readFile(indexPath, 'utf8'), html);
+
+  exportEnv.CODESCOPE_GA_MEASUREMENT_ID = TEST_MEASUREMENT_ID;
+  await runExport();
+  assert.doesNotMatch(await readFile(indexPath, 'utf8'), /googletagmanager\.com|\bgtag\(/);
+});
 
 // Only opted-in files may expose saved excerpts, even when several versions cite the same line.
 test('static export keeps captured versions separate and honors source selection', async (t) => {
