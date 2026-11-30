@@ -242,8 +242,35 @@ kbd { color: var(--faint); border: 1px solid var(--border); border-radius: 3px; 
 .scan-summary dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 10px 0 0; }
 .scan-summary dt { color: var(--muted); font-size: .8125rem; }
 .scan-summary dd { margin: 3px 0 0; color: var(--accent); font: 1.375rem/1.4 ui-monospace, SFMono-Regular, monospace; overflow-wrap: anywhere; }
-.scan-languages { grid-column: 1 / -1; }
-.scan-languages dd { color: var(--text); font: inherit; }
+.scan-languages {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+#scan-languages-label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-size: .8125rem;
+}
+#scan-languages-label .icon { width: 12px; height: 12px; }
+.scan-languages:hover #scan-languages-label { text-decoration: underline; }
+.scan-language-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.scan-language-table :is(th, td) { padding: 8px; text-align: end; }
+.scan-language-table th:first-child { padding-inline-start: 0; text-align: start; }
+.scan-language-table thead th { font-size: .875rem; font-weight: 500; color: var(--muted); }
+.scan-language-table tbody tr { border-top: 1px solid var(--border); }
+.scan-language-table tbody th { font-weight: 400; overflow-wrap: anywhere; }
+.scan-language-table small { display: block; color: var(--muted); }
 .scan-summary p { margin: 10px 0 0; color: var(--faint); font-size: .8125rem; }
 .scan-directories { display: grid; gap: 4px; margin-top: 12px; }
 .scan-directories a { display: flex; align-items: baseline; gap: 12px; padding: 10px; border: 1px solid transparent; border-radius: 5px; }
@@ -1131,17 +1158,19 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
 }
 
 /* Keep metadata readable in compact dialogs with scrollable bodies. */
-#project-info-dialog, #last-analysis-dialog, #settings-dialog, #assistant-checks-dialog {
+#project-info-dialog, #last-analysis-dialog, #settings-dialog, #assistant-checks-dialog,
+#scan-languages-dialog {
   width: min(620px, calc(100vw - 32px));
   height: fit-content;
   max-height: calc(100dvh - 48px);
   overflow: hidden;
 }
 #project-info-dialog .source-heading, #settings-dialog .source-heading,
-#last-analysis-dialog .source-heading { flex-shrink: 0; }
+#last-analysis-dialog .source-heading, #scan-languages-dialog .source-heading { flex-shrink: 0; }
 #project-info-dialog .source-heading { align-items: flex-start; }
 #project-info-dialog .source-heading > div { min-width: 0; }
-#project-info-title, #last-analysis-title, #settings-title, #new-analysis-title, #demo-notice-title {
+#project-info-title, #last-analysis-title, #settings-title, #new-analysis-title, #demo-notice-title,
+#scan-languages-title {
   font: 550 1.4rem/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 #close-project-info, .settings-close, .icon-button[data-close-new-analysis] {

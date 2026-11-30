@@ -8,6 +8,7 @@ export const ASSETS = {
   '/graph-routing.js': ['graph-routing.js', 'text/javascript'],
   '/analysis-list.js': ['analysis-list.js', 'text/javascript'],
   '/code-scan.js': ['code-scan.js', 'text/javascript'],
+  '/views/scan-languages.js': ['views/scan-languages.js', 'text/javascript'],
   '/ask.js': ['ask.js', 'text/javascript'],
   '/dialog-stack.js': ['dialog-stack.js', 'text/javascript'],
   '/ui/icons.js': ['ui/icons.js', 'text/javascript'],

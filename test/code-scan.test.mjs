@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { isCodeFile, scanCodeFile, buildCodeScan } from '../src/code-scan.mjs';
 import { indexProject } from '../src/analysis.mjs';
 import { renderCodeScan } from '../public/code-scan.js';
+import { renderScanLanguageRows, summarizeScanLanguages } from '../public/views/scan-languages.js';
 
 // Exercise real syntax trees, ownership, source positions, and comment/string exclusions.
 test('Code Scan retains classes, methods, arrow functions, and nested declarations', () => {
@@ -114,19 +115,20 @@ test('Code Scan lists only direct source directories and updates without model a
 });
 
 // Summarize the entire source inventory, including files with no available declarations.
-test('Code Scan lists each project language once across directories', () => {
+test('Code Scan counts files and physical lines per language across directories', () => {
   // Build indexed files using the same language detection as a live scan.
-  const sourceFile = (path) => ({
+  const sourceFile = (path, content = '') => ({
     type: 'file', name: path.split('/').at(-1), path,
-    readable: true, codeScan: scanCodeFile(path, ''),
+    readable: true, codeScan: scanCodeFile(path, content),
   });
 
   const tree = { path: '', children: [
-    sourceFile('main.ts'),
+    sourceFile('main.ts', '// Comment\n\nconst n = 1;\n'),
     { type: 'directory', path: 'src', children: [
-      sourceFile('src/view.tsx'),
+      sourceFile('src/view.tsx', 'const n = 2;\n'),
+      { type: 'file', name: 'large.ts', path: 'src/large.ts', readable: false },
       sourceFile('src/run.exs'),
-      { type: 'file', name: 'large.py', path: 'src/large.py', readable: false },
+      { type: 'file', name: 'large.c', path: 'src/large.c', readable: false },
     ] },
   ] };
   const scan = buildCodeScan(tree);
@@ -134,8 +136,26 @@ test('Code Scan lists each project language once across directories', () => {
   const directoryUrl = (path) => '#' + path;
   for (const path of ['', 'src']) {
     const html = renderCodeScan(scan, path, 'Demo', directoryUrl);
-    assert.match(html, /<dt>Languages<\/dt>\s*<dd>Elixir, Python, TypeScript<\/dd>/);
+    assert.match(html, /aria-controls="scan-languages-dialog"/);
+    assert.match(html, /id="scan-language-names">C, Elixir, TypeScript</);
+    assert.match(html, /<dt>Source files<\/dt><dd>5<\/dd>/);
+    assert.match(html, /<dt>Lines<\/dt><dd>4<\/dd>/);
   }
+  const totals = summarizeScanLanguages(scan.directories);
+  assert.deepEqual(totals.languages, [
+    { language: 'C', files: 1, lines: 0, missing: 1 },
+    { language: 'Elixir', files: 1, lines: 0, missing: 0 },
+    { language: 'TypeScript', files: 3, lines: 4, missing: 1 },
+  ]);
+  const rows = renderScanLanguageRows(totals.languages).replace(/\s+/g, ' ');
+  const rowHeadings = [...rows.matchAll(/<th scope="row">([^<]+)<\/th>/g)];
+  assert.deepEqual(rowHeadings.map(
+    // Read the rendered table from most lines through unavailable counts.
+    (match) => match[1],
+  ), ['TypeScript', 'Elixir', 'C']);
+  assert.match(rows, />Elixir<\/th> <td>1<\/td> <td> 0 <\/td>/);
+  assert.match(rows, />C<\/th> <td>1<\/td> <td> Unavailable <\/td>/);
+  assert.match(rows, />TypeScript<\/th> <td>3<\/td> <td> 4 <small>1 file uncounted<\/small>/);
 });
 
 // Ensure source-linked outlines escape filenames and symbols and disclose partial counts.
@@ -154,13 +174,15 @@ test('Code Scan renderer escapes content and exposes accessible directory and so
   assert.doesNotMatch(html, /<unsafe>|<app>/);
   assert.match(html, /data-source="src\/&lt;unsafe&gt;\/app.js"/);
   assert.match(html, /data-symbol="save"/);
-  assert.match(html, /1 files without line counts/);
+  assert.match(html, /1 file\s+without line counts/);
+  assert.match(html, /id="scan-language-names">JavaScript, Unknown</);
   assert.match(html, /Line count unavailable/);
   assert.match(html, /data-scan-refresh/);
   // Empty scans do not request any directory URLs.
   const unusedDirectoryUrl = () => '';
   const empty = renderCodeScan({ directories: [] }, '', 'Demo', unusedDirectoryUrl);
   assert.match(empty, /No source code found/);
+  assert.doesNotMatch(empty, /aria-controls="scan-languages-dialog"/);
   assert.match(html.trimStart(), /^<div class="workspace scan-workspace">/);
   assert.match(empty.trimStart(), /^<article class="empty-analysis">/);
   for (const view of [html, empty]) {

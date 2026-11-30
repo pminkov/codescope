@@ -331,6 +331,24 @@
         </dl>
       </div>
     </dialog>
+    <dialog id="scan-languages-dialog" aria-labelledby="scan-languages-title" closedby="any">
+      <form method="dialog" class="source-heading">
+        <h2 id="scan-languages-title">Files and lines by language</h2>
+        <button class="icon-button" aria-label="Close language breakdown" autofocus>×</button>
+      </form>
+      <div class="node-dialog-body">
+        <table class="scan-language-table" aria-labelledby="scan-languages-title">
+          <thead>
+            <tr>
+              <th scope="col">Language</th>
+              <th scope="col">Files</th>
+              <th scope="col" aria-sort="descending">Lines</th>
+            </tr>
+          </thead>
+          <tbody id="scan-language-rows"></tbody>
+        </table>
+      </div>
+    </dialog>
     <dialog id="last-analysis-dialog" aria-labelledby="last-analysis-title" closedby="any">
       <form method="dialog" class="source-heading">
         <div>

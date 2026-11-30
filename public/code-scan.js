@@ -1,4 +1,6 @@
 import { escapeHtml as escape } from './content.js';
+import { renderIcon } from './ui/icons.js';
+import { summarizeScanLanguages } from './views/scan-languages.js';
 
 const CODE_SCAN_LABEL = /* HTML */ `
   <div class="scan-heading-label">
@@ -42,7 +44,8 @@ function renderScanFile(file) {
 }
 
 // Build a directory-to-file code outline with bookmarkable directory selection.
-export function renderCodeScan(scan, selection, projectName, directoryUrl) {
+export function renderCodeScan(scan, selection, projectName, directoryUrl,
+  totals = summarizeScanLanguages(scan?.directories || [])) {
   const directories = scan?.directories || [];
   if (!directories.length) return /* HTML */ `
     <article class="empty-analysis">
@@ -57,24 +60,10 @@ export function renderCodeScan(scan, selection, projectName, directoryUrl) {
     // A removed or excluded directory falls back to the first available source directory.
     (directory) => directory.path === selection,
   ) || directories[0];
-  const files = directories.flatMap(
-    // Count the current source inventory without counting navigation-only ancestors.
-    (directory) => directory.files,
-  );
-  const languages = new Set();
-  for (const file of files) {
-    if (file.language) languages.add(file.language);
-  }
-  const languageList = [...languages].sort().join(', ');
-  const totalLines = files.reduce(
-    // Unreadable files have an unknown count and are disclosed alongside this total.
-    (total, file) => total + (file.lines || 0),
-    0,
-  );
-  const unknown = files.filter(
-    // Preserve missing-count information so the project total does not imply full coverage.
-    (file) => file.lines === null,
-  ).length;
+  const languageList = totals.languages.map(
+    // Show the alphabetical language list in the sidebar.
+    (row) => row.language,
+  ).join(', ');
 
   return /* HTML */ `
     <div class="workspace scan-workspace">
@@ -86,14 +75,24 @@ export function renderCodeScan(scan, selection, projectName, directoryUrl) {
         <div class="scan-summary" aria-label="Project source totals">
           <span class="eyebrow">PROJECT TOTALS</span>
           <dl>
-            <div><dt>Source files</dt><dd>${files.length.toLocaleString()}</dd></div>
-            <div><dt>Lines</dt><dd>${totalLines.toLocaleString()}</dd></div>
-            <div class="scan-languages">
-              <dt>Languages</dt>
-              <dd>${escape(languageList || 'Unknown')}</dd>
-            </div>
+            <div><dt>Source files</dt><dd>${totals.files.toLocaleString()}</dd></div>
+            <div><dt>Lines</dt><dd>${totals.lines.toLocaleString()}</dd></div>
           </dl>
-          ${unknown ? `<p>${unknown} files without line counts</p>` : ''}
+          <button
+            type="button"
+            class="scan-languages"
+            aria-labelledby="scan-languages-label"
+            aria-describedby="scan-language-names"
+            aria-haspopup="dialog"
+            aria-controls="scan-languages-dialog"
+          >
+            <span id="scan-languages-label">Languages ${renderIcon('chevron')}</span>
+            <span id="scan-language-names">${escape(languageList)}</span>
+          </button>
+          ${totals.missing ? /* HTML */ `
+            <p>${totals.missing.toLocaleString()} ${totals.missing === 1 ? 'file' : 'files'}
+              without line counts</p>
+          ` : ''}
         </div>
         <p class="sidebar-description">
           Choose a directory to see its files, classes, and functions.

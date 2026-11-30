@@ -33,6 +33,7 @@ import { setupSequenceZoom } from './sequence-diagram.js';
 import { routeGraphEdges } from './graph-routing.js';
 import { getAnalysisEntries } from './analysis-list.js';
 import { renderCodeScan } from './code-scan.js';
+import { renderScanLanguageRows, summarizeScanLanguages } from './views/scan-languages.js';
 import { setupAsk } from './ask.js';
 import { setupDialogStack } from './dialog-stack.js';
 
@@ -75,6 +76,7 @@ let analysisActionPending = false;
 const analysisDrafts = new Map();
 const newAnalysisDialog = selectElement('#new-analysis-dialog');
 const newAnalysisForm = selectElement('#new-analysis-form');
+const scanLanguagesDialog = selectElement('#scan-languages-dialog');
 const presentationSlides = new Map();
 const modificationDrafts = new Map();
 const DEFAULT_PROJECT_TAB = 'code-scan';
@@ -869,13 +871,17 @@ function render() {
   else if (tab === 'sequences') renderSequences();
   else if (tab === 'presentations') renderPresentations();
   else if (tab === 'code-scan') {
+    const totals = summarizeScanLanguages(data.codeScan?.directories || []);
     selectElement('#view').innerHTML = renderCodeScan(
       data.codeScan,
       currentRoute().selection,
       data.name,
       // Keep directory selections addressable through reloads and Back/Forward.
       (path) => projectUrl('code-scan', path),
+      totals,
     );
+    selectElement('#scan-language-rows').innerHTML = renderScanLanguageRows(totals.languages);
+    if (!totals.files && scanLanguagesDialog.open) scanLanguagesDialog.close();
   } else if (tab === 'all') renderAllAnalyses();
   else renderDirectories();
   if (IS_DEMO) updateDemoSourceControls(selectElement('#view'));
@@ -1212,6 +1218,8 @@ function renderProjectPicker() {
 // Render the static snapshot or load the current local project and poll active jobs.
 async function loadCurrentProject({ quiet = false } = {}) {
   if (deletingProject) return;
+  if (scanLanguagesDialog.open && scanLanguagesDialog.dataset.route !== currentRouteLocation())
+    scanLanguagesDialog.close();
   if (newAnalysisDialog.open && newAnalysisDialog.dataset.route !== currentRouteLocation())
     newAnalysisDialog.close();
   if (IS_DEMO) return render();
@@ -2132,6 +2140,13 @@ document.addEventListener('click', (event) => {
     return;
   }
 
+  if (event.target.closest('[aria-controls="scan-languages-dialog"]')) {
+    if (data?.id !== currentRoute().id || currentRoute().tab !== 'code-scan') return;
+    scanLanguagesDialog.dataset.route = currentRouteLocation();
+    scanLanguagesDialog.showModal();
+    return;
+  }
+
   if (event.target.closest('[data-scan-refresh]')) {
     if (blockDemoAction()) return;
     const button = event.target.closest('[data-scan-refresh]');
@@ -2503,6 +2518,12 @@ newAnalysisDialog.addEventListener('click', (event) => {
 newAnalysisDialog.addEventListener('close', () => {
   if (!newAnalysisDialog.open && newAnalysisDialog.dataset.route === currentRouteLocation())
     selectElement('[data-new-analysis]:enabled')?.focus({ preventScroll: true });
+});
+
+// Restore focus when polling replaced the Languages button while its dialog was open.
+scanLanguagesDialog.addEventListener('close', () => {
+  if (!scanLanguagesDialog.open && scanLanguagesDialog.dataset.route === currentRouteLocation())
+    selectElement('[aria-controls="scan-languages-dialog"]')?.focus({ preventScroll: true });
 });
 
 // Restore the current project view after browser history navigation.
