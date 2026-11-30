@@ -9,6 +9,8 @@ import { sourceLines } from './citation-store.mjs';
 import { validatePresentation } from './presentation.mjs';
 
 const exec = promisify(execFile);
+const DEFAULT_STAGE_TIMEOUT_MS = 10 * 60 * 1000;
+const MAX_DIAGNOSTIC_LENGTH = 2500;
 export const DEFAULT_CODEX = process.env.CODESCOPE_CODEX_BIN || 'codex';
 
 export const DEFAULT_CLAUDE = process.env.CODESCOPE_CLAUDE_BIN || 'claude';
@@ -507,7 +509,7 @@ function runAssistantProcess({
   args,
   name = 'Codex',
   command = DEFAULT_CODEX,
-  timeoutMs = 10 * 60 * 1000,
+  timeoutMs = DEFAULT_STAGE_TIMEOUT_MS,
 }) {
   return new Promise(
     // Manage process events until the result resolves or fails.
@@ -535,12 +537,16 @@ function runAssistantProcess({
       let finalMessage = '';
       let stderr = '';
       let eventFailure = '';
+      let lastEvent;
+      let commandsStarted = 0;
+      let commandsCompleted = 0;
       let stopReason;
       let killTimer;
       let finished = false;
 
       // Stop the CLI and escalate termination if its process group remains alive.
       const stopCodex = (reason) => {
+        if (stopReason) return;
         stopReason = reason;
 
         // Signal the whole process group where supported.
@@ -565,9 +571,11 @@ function runAssistantProcess({
       // Translate an abort request into process cancellation.
       const cancelCodex = () => stopCodex('Analysis cancelled.');
 
+      const deadline = timeoutMs % 60_000 === 0
+        ? `${timeoutMs / 60_000} min` : `${timeoutMs / 1000} s`;
       const timer = setTimeout(
         // Stop analysis when the configured deadline expires.
-        () => stopCodex('Analysis timed out after 10 minutes. Retry or choose a smaller project.'),
+        () => stopCodex(`${name} timed out after ${deadline} in this stage.`),
         timeoutMs,
       );
       signal?.addEventListener('abort', cancelCodex, { once: true });
@@ -583,6 +591,13 @@ function runAssistantProcess({
           return;
         }
 
+        if (typeof event?.type !== 'string') return;
+        // Retain event names and counts independently of the throttled progress messages.
+        lastEvent = {
+          type: event.type.slice(0, 80),
+          itemType: typeof event.item?.type === 'string' ? event.item.type.slice(0, 80) : undefined,
+          timestamp: new Date().toISOString(),
+        };
         if (event.type === 'result') {
           if (event.is_error) eventFailure = event.result || 'Claude Code failed.';
           else finalMessage = JSON.stringify(event.structured_output);
@@ -593,10 +608,14 @@ function runAssistantProcess({
           eventFailure = event.error?.message || 'Codex could not complete this analysis.';
         if (event.type === 'error')
           eventFailure = event.message || event.error?.message || 'Codex reported an error.';
-        if (event.type === 'item.completed' && event.item?.type === 'command_execution')
+        if (event.type === 'item.completed' && event.item?.type === 'command_execution') {
+          commandsCompleted++;
           onProgress('Reading and tracing source files…');
-        if (event.type === 'item.started' && event.item?.type === 'command_execution')
+        }
+        if (event.type === 'item.started' && event.item?.type === 'command_execution') {
+          commandsStarted++;
           onProgress('Inspecting relevant source files…');
+        }
         if (event.type === 'turn.started') onProgress('Codex is inspecting the source snapshot…');
       };
 
@@ -617,7 +636,7 @@ function runAssistantProcess({
       });
       // Retain only the most recent stderr for failure messages.
       child.stderr.on('data', (chunk) => {
-        stderr = (stderr + chunk).slice(-4096);
+        stderr = (stderr + chunk).slice(-MAX_DIAGNOSTIC_LENGTH);
       });
       // Let process close and error events report early stdin termination.
       child.stdin.on('error', () => {
@@ -647,19 +666,25 @@ function runAssistantProcess({
         ),
       );
       // Validate the final message after process exit.
-      child.on('close', (code) => {
+      child.on('close', (code, exitSignal) => {
         consumeCodexEvent(pending);
-        if (stopReason) return finishCodex(new Error(stopReason));
-        if (code !== 0 || eventFailure)
-          return finishCodex(
-            new Error((eventFailure || stderr || `${name} exited with code ${code}.`).slice(-2500)),
-          );
-
-        try {
-          finishCodex(null, JSON.parse(finalMessage));
-        } catch {
-          finishCodex(new Error(`${name} did not return valid analysis JSON. Retry the analysis.`));
+        let reason = stopReason || eventFailure || stderr.trim();
+        if (!stopReason && !eventFailure && code === 0) {
+          try {
+            return finishCodex(null, JSON.parse(finalMessage));
+          } catch {
+            reason = `${name} did not return valid analysis JSON. Retry the analysis.`;
+          }
         }
+        const exit = exitSignal ? `received ${exitSignal}` : `exited with code ${code}`;
+        const error = new Error(String(reason || `${name} ${exit}.`).slice(-MAX_DIAGNOSTIC_LENGTH));
+        error.diagnostics = {
+          timeoutMs, exitCode: code, exitSignal, lastEvent,
+          ...(name === 'Codex' && { commandsStarted, commandsCompleted }),
+          assistantError: String(eventFailure).slice(-MAX_DIAGNOSTIC_LENGTH),
+          stderr: stderr.trim(),
+        };
+        finishCodex(error);
       });
       child.stdin.end(prompt);
     },

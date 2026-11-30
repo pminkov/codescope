@@ -54,6 +54,7 @@ marks a previously queued or running job as `interrupted`. Fields marked with
 | `message`, `messages` | Current progress text and up to four recent `{ "message": "…", "timestamp": "…" }` entries, oldest first. Consecutive identical messages share an entry. |
 | `createdAt`, `updatedAt`, `startedAt?`, `finishedAt?` | Timestamps as the job moves through its lifecycle |
 | `assistant?` | `"Codex"`, `"Claude Code"`, or `null` for a custom runner |
+| `diagnostics?` | On a CLI failure, the stage deadline in milliseconds, process exit code or signal, last observed CLI event type and timestamp, and bounded assistant error and stderr text. Codex also records counts of command start and completion events. |
 | `coverage?` | Snapshot counts and byte size, as defined below |
 | `analysisId?`, `modificationPrompt?` | ID of the saved analysis targeted by a rerun or modification, and the instruction supplied for a modification |
 | `resultId?` | Saved result ID from a successful single-stage analysis, such as `directories`, `endpoints`, or a diagram UUID |

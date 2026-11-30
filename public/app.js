@@ -20,7 +20,7 @@ import {
 } from './views/presentations.js';
 import { renderArchitectureView, renderNodeDetails } from './views/architecture.js';
 import { renderAllAnalysesView } from './views/all-analyses.js';
-import { renderJobProgress } from './views/job-progress.js';
+import { renderJobProgress, renderLastAnalysis } from './views/job-progress.js';
 import { escapeHtml as escape } from './content.js';
 import {
   createJobDismissals,
@@ -1055,6 +1055,12 @@ function renderJob() {
   const panel = selectElement('#job-panel');
   const project = currentJobProject();
   const job = project?.job;
+  selectElement('#last-analysis').disabled = !project || deletingProject;
+  const analysisDialog = selectElement('#last-analysis-dialog');
+  if (analysisDialog.open) {
+    if (analysisDialog.dataset.projectId === project?.id) updateLastAnalysisDialog(project);
+    else analysisDialog.close();
+  }
   const promptDialog = selectElement('#job-prompts-dialog');
   if (promptDialog.open) {
     if (promptDialog.dataset.projectId !== project?.id || promptDialog.dataset.jobId !== job?.id)
@@ -1589,6 +1595,7 @@ async function runAction(action) {
 async function deleteCurrentProject(id) {
   deletingProject = true;
   selectElement('#project-info').disabled = true;
+  selectElement('#last-analysis').disabled = true;
   clearTimeout(pollTimer);
   ++loadSequence;
   selectElement('#delete-project').disabled = true;
@@ -1642,6 +1649,7 @@ function renderEmptyWorkspace() {
   selectElement('#project-actions').open = false;
   selectElement('#project-actions').hidden = true;
   selectElement('#project-info-dialog').close();
+  selectElement('#last-analysis-dialog').close();
   selectElement('#project-info-title').textContent = '';
   selectElement('#project-path').textContent = '';
   selectElement('#project-path').title = '';
@@ -1664,7 +1672,7 @@ function renderEmptyWorkspace() {
     'all-count',
   ])
     selectElement(`#${counter}`).textContent = '0';
-  for (const button of ['project-info', 'rename-project', 'delete-project'])
+  for (const button of ['project-info', 'last-analysis', 'rename-project', 'delete-project'])
     selectElement(`#${button}`).disabled = true;
   selectElement('#view').innerHTML = renderEmptyProjectWorkspace();
 }
@@ -1720,6 +1728,30 @@ function showProjectInfo() {
   selectElement('#project-actions > summary').focus();
   selectElement('#project-info-body').scrollTop = 0;
   selectElement('#project-info-dialog').showModal();
+}
+
+// Refresh the open report when a poll delivers new progress, preserving text selection otherwise.
+function updateLastAnalysisDialog(project) {
+  selectElement('#last-analysis-project').textContent = project.name;
+  const body = selectElement('#last-analysis-body');
+  const job = project.job;
+  const revision = JSON.stringify([project.id, job?.id, job?.updatedAt, job?.status]);
+  if (body.dataset.revision === revision) return;
+  body.innerHTML = renderLastAnalysis(job, JOB_TYPE_LABELS);
+  body.dataset.revision = revision;
+}
+
+// Open the selected project's latest analysis independently of progress-card dismissal.
+function showLastAnalysis() {
+  const project = currentJobProject();
+  if (!project || deletingProject) return;
+  selectElement('#project-actions').open = false;
+  selectElement('#project-actions > summary').focus();
+  const dialog = selectElement('#last-analysis-dialog');
+  dialog.dataset.projectId = project.id;
+  updateLastAnalysisDialog(project);
+  dialog.showModal();
+  selectElement('#last-analysis-body').scrollTop = 0;
 }
 
 // Open display-name editing for the current project with its name selected.
@@ -2370,6 +2402,7 @@ selectElement('#copy-data-directory').addEventListener('click', copyDataDirector
 
 // Open project metadata from the first item in its overflow menu.
 selectElement('#project-info').addEventListener('click', showProjectInfo);
+selectElement('#last-analysis').addEventListener('click', showLastAnalysis);
 
 // Dismiss project info and restore focus to the project's overflow trigger.
 selectElement('#close-project-info').addEventListener('click', () =>

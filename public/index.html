@@ -114,6 +114,17 @@
                 <span data-icon="info"></span>
                 <span><strong>Info</strong><small>Project information</small></span>
               </button>
+              <button
+                type="button"
+                id="last-analysis"
+                aria-label="Last analysis"
+                aria-haspopup="dialog"
+                aria-controls="last-analysis-dialog"
+                disabled
+              >
+                <span data-icon="clock"></span>
+                <span><strong>Last analysis</strong><small>Run status and diagnostics</small></span>
+              </button>
               <button type="button" id="rename-project" aria-label="Rename project" disabled>
                 <span data-icon="rename"></span>
                 <span><strong>Rename</strong><small>Change the project name</small></span>
@@ -319,6 +330,16 @@
           <div><dt>Stack</dt><dd id="stack"></dd></div>
         </dl>
       </div>
+    </dialog>
+    <dialog id="last-analysis-dialog" aria-labelledby="last-analysis-title" closedby="any">
+      <form method="dialog" class="source-heading">
+        <div>
+          <span class="eyebrow" id="last-analysis-project"></span>
+          <h2 id="last-analysis-title">Last analysis</h2>
+        </div>
+        <button class="icon-button" aria-label="Close last analysis" autofocus>×</button>
+      </form>
+      <div class="node-dialog-body" id="last-analysis-body"></div>
     </dialog>
     <dialog id="action-dialog" aria-labelledby="action-title" aria-describedby="action-description">
       <form method="dialog">

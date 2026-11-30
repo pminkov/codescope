@@ -2501,7 +2501,11 @@ process.stdin.on('end', () => {
     /CLI was not found/,
   );
   const hanging = join(setup.directory, 'hanging-codex');
-  await writeFile(hanging, '#!/usr/bin/env node\nsetInterval(() => {}, 1000);\n', { mode: 0o700 });
+  await writeFile(hanging, `#!/bin/sh
+echo '{"type":"item.started","item":{"type":"command_execution","command":"private command"}}'
+echo 'Waiting for upstream' >&2
+exec sleep 30
+`, { mode: 0o700 });
   const controller = new AbortController();
   const cancelled = runCodex({
     root: snapshot.root,
@@ -2519,21 +2523,34 @@ process.stdin.on('end', () => {
       schemaPath: 'x',
       prompt: 'x',
       command: hanging,
-      timeoutMs: 30,
+      timeoutMs: 500,
     }),
-    /timed out/,
+    // The deadline must preserve the CLI evidence available before the worker was stopped.
+    (error) => {
+      assert.match(error.message, /timed out after 0\.5 s/);
+      assert.equal(error.diagnostics.timeoutMs, 500);
+      assert.equal(error.diagnostics.stderr, 'Waiting for upstream');
+      assert.equal(error.diagnostics.commandsStarted, 1);
+      assert.equal(error.diagnostics.commandsCompleted, 0);
+      assert.equal(error.diagnostics.lastEvent.type, 'item.started');
+      assert.equal(error.diagnostics.lastEvent.itemType, 'command_execution');
+      assert.ok(Number.isFinite(Date.parse(error.diagnostics.lastEvent.timestamp)));
+      assert.doesNotMatch(JSON.stringify(error.diagnostics), /private command/);
+      return true;
+    },
   );
 });
 
 // Verify a failed stage preserves completed results and can be retried.
 test('failed analysis retains completed results and makes the failure retryable', async (context) => {
   const setup = await createProjectFixture(context);
+  const diagnostics = { exitCode: 1, stderr: 'Connection lost.' };
   const store = new ProjectStore({
     ...setup,
     // Simulate architecture failure after the directory stage succeeds.
     run: async (options) => {
       if (options.schemaPath.endsWith('architecture.schema.json'))
-        throw new Error('Provider unavailable.');
+        throw Object.assign(new Error('Provider unavailable.'), { diagnostics });
       return runFakeAnalysis(options);
     },
   });
@@ -2548,6 +2565,7 @@ test('failed analysis retains completed results and makes the failure retryable'
   assert.equal(view.tree.title, 'Demo CLI');
   assert.deepEqual(view.architectures, []);
   assert.match(view.job.message, /Provider unavailable/);
+  assert.deepEqual(view.job.diagnostics, diagnostics);
   await waitFor(
     // Wait for failed-job metadata to finish saving before inspecting its files.
     () => !store.running,
@@ -2557,7 +2575,9 @@ test('failed analysis retains completed results and makes the failure retryable'
   await readFile(join(failedDirectory, 'directories.result.json'));
   await readFile(join(failedDirectory, 'architecture.schema.json'));
   await readFile(join(failedDirectory, 'architecture.prompt.txt'));
-  assert.equal(JSON.parse(await readFile(join(failedDirectory, 'job.json'), 'utf8')).status, 'failed');
+  const saved = JSON.parse(await readFile(join(failedDirectory, 'job.json'), 'utf8'));
+  assert.equal(saved.status, 'failed');
+  assert.deepEqual(saved.diagnostics, diagnostics);
   store.run = runFakeAnalysis;
   await store.enqueue(project.id);
   await waitFor(
@@ -2565,6 +2585,7 @@ test('failed analysis retains completed results and makes the failure retryable'
     async () => (await store.get(project.id)).job.status === 'completed',
   );
   assert.equal((await store.view(project.id)).architectures[0].id, 'overview');
+  assert.equal((await store.get(project.id)).job.diagnostics, undefined);
 });
 
 // Verify the viewer exposes exact saved prompts and schemas, using job-owned files.

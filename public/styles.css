@@ -1113,16 +1113,17 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
 }
 
 /* Keep metadata readable in compact dialogs with scrollable bodies. */
-#project-info-dialog, #settings-dialog, #assistant-checks-dialog {
+#project-info-dialog, #last-analysis-dialog, #settings-dialog, #assistant-checks-dialog {
   width: min(620px, calc(100vw - 32px));
   height: fit-content;
   max-height: calc(100dvh - 48px);
   overflow: hidden;
 }
-#project-info-dialog .source-heading, #settings-dialog .source-heading { flex-shrink: 0; }
+#project-info-dialog .source-heading, #settings-dialog .source-heading,
+#last-analysis-dialog .source-heading { flex-shrink: 0; }
 #project-info-dialog .source-heading { align-items: flex-start; }
 #project-info-dialog .source-heading > div { min-width: 0; }
-#project-info-title, #settings-title, #new-analysis-title, #demo-notice-title {
+#project-info-title, #last-analysis-title, #settings-title, #new-analysis-title, #demo-notice-title {
   font: 550 1.4rem/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 #close-project-info, .settings-close, .icon-button[data-close-new-analysis] {
@@ -1134,6 +1135,13 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
 .project-info-fields dd { margin: 8px 0 0; }
 #project-path { padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); font-size: .875rem; line-height: 1.7; overflow-wrap: anywhere; }
 .stack-empty { color: var(--faint); font-size: .875rem; }
+
+.last-analysis-fields { display: grid; gap: 10px; margin: 0; }
+.last-analysis-fields > div { display: grid; grid-template-columns: 30% 1fr; gap: 12px; }
+.last-analysis-fields dt { color: var(--muted); }
+.last-analysis-fields dd { min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#last-analysis-body h3 { margin: 20px 0 8px; font-size: 1rem; }
+#last-analysis-body .job-messages { min-height: 0; margin: 0; }
 
 #settings-title { margin: 0; }
 .settings-heading { margin: 3px 0 6px; font-weight: 600; }
@@ -1192,7 +1200,7 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
 
 /* These details and downloads need files that are absent from the exported snapshot. */
 html[data-demo] :is(
-  #app-settings, #runner-status, .project-info-fields > div:has(#project-path),
+  #app-settings, #runner-status, #last-analysis, .project-info-fields > div:has(#project-path),
   .presentation-toolbar [download]
 ) {
   display: none;

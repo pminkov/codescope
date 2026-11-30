@@ -17,7 +17,7 @@ import { renderNounsView, renderNounDetails } from '../public/views/nouns.js';
 import { renderSequencesView, renderSequenceDetails } from '../public/views/sequences.js';
 import { renderArchitectureView, renderNodeDetails } from '../public/views/architecture.js';
 import { renderAllAnalysesView } from '../public/views/all-analyses.js';
-import { renderJobProgress } from '../public/views/job-progress.js';
+import { renderJobProgress, renderLastAnalysis } from '../public/views/job-progress.js';
 
 const REFERENCE = {
   citationId: 'cit_123', path: 'src/<entry>.js', line: 2, endLine: 4, symbol: 'main',
@@ -326,6 +326,49 @@ test('progress cards retain retry, close, cancellation, and message presentation
   assert.match(codex, /Using Codex/);
   assert.match(running, /data-action="cancel"/);
   assert.doesNotMatch(running, /data-action="retry"|data-action="dismiss-job"/);
+});
+
+// Explain legacy failures using their recorded messages and include newer process evidence.
+test('last analysis displays saved stage history and escapes optional CLI diagnostics', () => {
+  const job = {
+    kind: 'initial', assistant: 'Codex', status: 'failed', stage: 'directories',
+    message: 'Analysis timed out.', coverage: { included: 600, total: 699 },
+    messages: [
+      { message: 'Inspecting source…', timestamp: '2026-11-30T18:29:57Z' },
+      { message: 'Analysis timed out.', timestamp: '2026-11-30T18:39:50Z' },
+    ],
+  };
+  const labels = { directories: 'Directories' };
+  const legacy = renderLastAnalysis(job, labels);
+  assert.match(legacy, /Analysis timed out\./);
+  assert.match(legacy, /Architecture had not started/);
+  assert.match(legacy, /600 of 699/);
+  assert.match(legacy, /Inspecting source/);
+  assert.doesNotMatch(legacy, /Last CLI event|Exit signal|CLI error output/);
+  const html = renderLastAnalysis({ ...job, diagnostics: {
+    exitSignal: 'SIGTERM', stderr: 'upstream <error>', commandsStarted: 3, commandsCompleted: 2,
+    lastEvent: { type: 'item.started', itemType: 'command_execution' },
+  } }, labels);
+  assert.match(html, /SIGTERM/);
+  assert.match(html, /3 started, 2 completed/);
+  assert.match(html, /upstream &lt;error&gt;/);
+  assert.match(html, /item.started · command_execution/);
+  const card = renderJobProgress(job, { messages: job.messages, jobTypeLabels: labels });
+  assert.doesNotMatch(card, /last-analysis-fields|Failure details/);
+});
+
+// Keep the project action meaningful before, during, and after an analysis.
+test('last analysis reports each job status and handles projects without an analysis', () => {
+  const labels = { flow: 'Code flow' };
+  for (const status of ['queued', 'running', 'completed', 'cancelled', 'interrupted']) {
+    const html = renderLastAnalysis({ kind: 'flow', status, feature: 'Read <files>' }, labels);
+    assert.ok(html.includes(`<dd>${status}</dd>`));
+    assert.match(html, /Code flow/);
+    assert.match(html, /Read &lt;files&gt;/);
+    assert.doesNotMatch(html, /undefined|Invalid Date/);
+  }
+  for (const job of [null, { kind: 'index' }])
+    assert.match(renderLastAnalysis(job, labels), /No analysis run is recorded/);
 });
 
 // Progress actions share a dropdown with result navigation during and after a run.

@@ -834,6 +834,7 @@ export class ProjectStore {
       const cancelled = signal.aborted;
       await this.updateJob(job, {
         status: cancelled ? 'cancelled' : 'failed',
+        ...(!cancelled && error.diagnostics && { diagnostics: error.diagnostics }),
         message: cancelled
           ? 'Analysis cancelled. Completed results are still available.'
           : error.message.slice(-2500),
