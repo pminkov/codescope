@@ -1,5 +1,12 @@
 import { escapeHtml as escape } from './content.js';
 
+const CODE_SCAN_LABEL = /* HTML */ `
+  <div class="scan-heading-label">
+    <span class="eyebrow">CODE SCAN</span>
+    <strong role="note">Runs locally without AI</strong>
+  </div>
+`;
+
 // Link a symbol to its current source line using the shared source preview dialog.
 function renderSymbolLink(file, symbol) {
   return `<button type="button" class="scan-symbol-link" data-source="${escape(file.path)}" data-line="${symbol.line}" data-symbol="${escape(symbol.name)}"><code>${escape(symbol.name)}</code><span class="scan-line">L${symbol.line}</span></button>`;
@@ -37,7 +44,15 @@ function renderScanFile(file) {
 // Build a directory-to-file code outline with bookmarkable directory selection.
 export function renderCodeScan(scan, selection, projectName, directoryUrl) {
   const directories = scan?.directories || [];
-  if (!directories.length) return '<article class="empty-analysis"><span class="eyebrow">CODE SCAN</span><h2>No source code found</h2><p>Code Scan lists directories containing source files. HTML, styles, documents, and configuration files are excluded. Project ignore rules apply.</p></article>';
+  if (!directories.length) return /* HTML */ `
+    <article class="empty-analysis">
+      ${CODE_SCAN_LABEL}
+      <h2>No source code found</h2>
+      <p>
+        HTML, styles, documents, and configuration files are excluded. Project ignore rules apply.
+      </p>
+    </article>
+  `;
   const selected = directories.find(
     // A removed or excluded directory falls back to the first available source directory.
     (directory) => directory.path === selection,
@@ -56,8 +71,58 @@ export function renderCodeScan(scan, selection, projectName, directoryUrl) {
     (file) => file.lines === null,
   ).length;
 
-  return `<div class="workspace scan-workspace"><aside class="sidebar" aria-label="Code Scan directories"><div class="sidebar-heading"><h2>Source directories</h2><span class="tiny-label">${directories.length} DIRS</span></div><div class="scan-summary" aria-label="Project source totals"><span class="eyebrow">PROJECT TOTALS</span><dl><div><dt>Source files</dt><dd>${files.length.toLocaleString()}</dd></div><div><dt>Lines</dt><dd>${totalLines.toLocaleString()}</dd></div></dl>${unknown ? `<p>${unknown} files without line counts</p>` : ''}</div><p class="sidebar-description">Choose a directory to see its files, classes, and functions.</p><nav class="scan-directories" aria-label="Source directory navigation">${directories.map(
-    // Full paths retain hierarchy while omitting directories that contain no source files.
-    (directory) => `<a href="${escape(directoryUrl(directory.path))}" ${directory.path === selected.path ? 'aria-current="page"' : ''}><span class="mono">${escape(directory.path || `${projectName} /`)}</span><small>${directory.files.length}</small></a>`,
-  ).join('')}</nav></aside><article class="scan-content"><div class="content-heading"><div><div class="eyebrow">CODE SCAN</div><h2>${escape(selected.path || projectName)}</h2><p class="lead">${selected.files.length} source ${selected.files.length === 1 ? 'file' : 'files'} · Classes contain their methods; named functions retain their nesting.</p></div><button type="button" class="button" data-scan-refresh>Rescan</button></div><p class="scan-count-note">Line counts include comments and blank lines. Nonblank counts include comments. Select a name to open its source.</p><div class="scan-files">${selected.files.map(renderScanFile).join('')}</div></article></div>`;
+  return /* HTML */ `
+    <div class="workspace scan-workspace">
+      <aside class="sidebar" aria-label="Code Scan directories">
+        <div class="sidebar-heading">
+          <h2>Source directories</h2>
+          <span class="tiny-label">${directories.length} DIRS</span>
+        </div>
+        <div class="scan-summary" aria-label="Project source totals">
+          <span class="eyebrow">PROJECT TOTALS</span>
+          <dl>
+            <div><dt>Source files</dt><dd>${files.length.toLocaleString()}</dd></div>
+            <div><dt>Lines</dt><dd>${totalLines.toLocaleString()}</dd></div>
+          </dl>
+          ${unknown ? `<p>${unknown} files without line counts</p>` : ''}
+        </div>
+        <p class="sidebar-description">
+          Choose a directory to see its files, classes, and functions.
+        </p>
+        <nav class="scan-directories" aria-label="Source directory navigation">
+          ${directories.map(
+            // Full paths preserve the hierarchy of directories containing source files.
+            (directory) => /* HTML */ `
+              <a
+                href="${escape(directoryUrl(directory.path))}"
+                ${directory.path === selected.path ? 'aria-current="page"' : ''}
+              >
+                <span class="mono">${escape(directory.path || `${projectName} /`)}</span>
+                <small>${directory.files.length}</small>
+              </a>
+            `,
+          ).join('')}
+        </nav>
+      </aside>
+      <article class="scan-content">
+        <div class="content-heading">
+          <div>
+            ${CODE_SCAN_LABEL}
+            <h2>${escape(selected.path || projectName)}</h2>
+            <p class="lead">
+              ${selected.files.length} source ${selected.files.length === 1 ? 'file' : 'files'}.
+            </p>
+          </div>
+          <button type="button" class="button" data-scan-refresh>Rescan</button>
+        </div>
+        <p class="scan-count-note">
+          Code Scan finds declarations and counts lines, including comments and blank lines.
+          Nonblank counts include comments.
+          Methods appear under their classes, and named functions retain their nesting.
+          Select a name to open its source.
+        </p>
+        <div class="scan-files">${selected.files.map(renderScanFile).join('')}</div>
+      </article>
+    </div>
+  `;
 }

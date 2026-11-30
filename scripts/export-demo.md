@@ -10,8 +10,8 @@ npm run export-demo -- --project codescope --out ./drafts/demo --full-source
 
 Upload the contents of the output directory to a static host, or preview it with
 `python3 -m http.server 8000 --directory ./drafts/demo` and open
-[localhost:8000](http://localhost:8000/). The demo opens on the saved architecture
-overview when available. Tabs, diagrams, and slides work in the browser. Fragment
+[localhost:8000](http://localhost:8000/). The demo opens on Code Scan.
+Tabs, diagrams, and slides work in the browser. Fragment
 links support direct visits and refreshes even when hosted under a subdirectory.
 
 The snapshot includes the project's directory and symbol inventories and saved

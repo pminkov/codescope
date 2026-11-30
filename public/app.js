@@ -77,9 +77,10 @@ const newAnalysisDialog = selectElement('#new-analysis-dialog');
 const newAnalysisForm = selectElement('#new-analysis-form');
 const presentationSlides = new Map();
 const modificationDrafts = new Map();
+const DEFAULT_PROJECT_TAB = 'code-scan';
 const PROJECT_TABS = [
+  DEFAULT_PROJECT_TAB,
   'directories',
-  'code-scan',
   'architecture',
   'areas',
   'flows',
@@ -204,7 +205,7 @@ function currentRoute() {
 
   return {
     id,
-    tab: PROJECT_TABS.includes(tab) ? tab : 'directories',
+    tab: PROJECT_TABS.includes(tab) ? tab : DEFAULT_PROJECT_TAB,
     selection: path,
   };
 }
@@ -1161,7 +1162,7 @@ function updateHeader() {
 
   for (const tab of PROJECT_TABS) selectElement(`#tab-${tab}`).href = projectUrl(tab);
 
-  selectElement('.brand').href = projectUrl('directories');
+  selectElement('.brand').href = projectUrl(DEFAULT_PROJECT_TAB);
   const messages = [];
   if (data.warnings?.length) messages.push(data.warnings.join(' '));
   selectElement('#notice').innerHTML = messages.length
@@ -1490,6 +1491,7 @@ function promptForAnalysisModification(kind, id) {
 async function runAnalysisAction(action, kind, id) {
   if (
     !data ||
+    data.id !== currentRoute().id ||
     analysisActionPending ||
     deletingProject ||
     ['queued', 'running'].includes(data.job?.status)
@@ -1506,14 +1508,12 @@ async function runAnalysisAction(action, kind, id) {
     if (action === 'modify' && !prompt) return;
     if (data?.id !== projectId || currentRouteLocation() !== pathname) return;
     render();
-    const url =
-      kind === 'directories' && !data.hasDirectoryAnalysis && action === 'rerun'
-        ? `/api/projects/${projectId}/directories`
-        : analysisActionUrl(projectId, kind, id, action);
+    const url = action === 'run' ? projectApiUrl(kind, projectId)
+      : analysisActionUrl(projectId, kind, id, action);
     const result = await postJson(url, action === 'modify' ? { prompt } : {});
     if (action === 'modify') modificationDrafts.delete(`${projectId}:${kind}:${id}`);
     if (data?.id !== projectId || currentRoute().id !== projectId) return;
-    if (['rerun', 'modify'].includes(action)) data.job = result;
+    if (['run', 'rerun', 'modify'].includes(action)) data.job = result;
     else if (currentRouteLocation() === pathname)
       history.replaceState(
         null,
@@ -1528,7 +1528,8 @@ async function runAnalysisAction(action, kind, id) {
     if (data?.id === currentRoute().id) {
       render();
       if (data.id === projectId)
-        selectElement('.analysis-actions > summary')?.focus({ preventScroll: true });
+        selectElement('.analysis-actions > summary, [data-analysis-action="run"]')
+          ?.focus({ preventScroll: true });
     }
   }
 }
@@ -1614,7 +1615,7 @@ async function deleteCurrentProject(id) {
       history.replaceState(
         null,
         '',
-        projects.length ? projectUrl('directories', '', projects[0].id) : '/',
+        projects.length ? projectUrl(DEFAULT_PROJECT_TAB, '', projects[0].id) : '/',
       );
       try {
         localStorage.removeItem('codescope-project');
@@ -1959,18 +1960,8 @@ async function initializeDemo() {
   projects = [data];
   renderProjectPicker();
   selectElement('.demo-label').hidden = false;
-  const populated = data.architectures.filter(
-    // Empty diagrams have no components for a visitor to explore.
-    (graph) => graph.nodes.length,
-  );
-  const overview = populated.find(
-    // Prefer the populated system overview as the first screen of the demo.
-    (graph) => graph.id === 'overview',
-  ) || populated[0];
-  if (!location.hash.startsWith('#/')) {
-    const url = overview ? projectUrl('architecture', overview.id) : projectUrl('directories');
-    history.replaceState(null, '', url);
-  }
+  if (!location.hash.startsWith('#/'))
+    history.replaceState(null, '', projectUrl(DEFAULT_PROJECT_TAB));
   updateHeader();
   render();
 }
@@ -2065,9 +2056,11 @@ document.addEventListener('click', (event) => {
   const menuAction = event.target.closest('[data-analysis-action]');
   if (menuAction) {
     if (menuAction.disabled) return;
-    const menu = menuAction.closest('details');
-    menu.open = false;
-    menu.querySelector('summary').focus({ preventScroll: true });
+    const menu = menuAction.closest('.analysis-actions');
+    if (menu) {
+      menu.open = false;
+      menu.querySelector('summary').focus({ preventScroll: true });
+    }
     runAnalysisAction(
       menuAction.dataset.analysisAction,
       menuAction.dataset.analysisKind,
@@ -2464,11 +2457,11 @@ selectElement('#close-project').addEventListener('click', () =>
 selectElement('#project-dialog').addEventListener('click', (event) => {
   if (event.target === selectElement('#project-dialog')) selectElement('#project-dialog').close();
 });
-// Navigate to the selected project while keeping the current view.
+// Open each selected project on its local source inventory.
 selectElement('#project-picker').addEventListener('change', (event) =>
-  navigate(projectUrl(currentRoute().tab, '', event.target.value)),
+  navigate(projectUrl(DEFAULT_PROJECT_TAB, '', event.target.value)),
 );
-// Register the entered project and open its directory view.
+// Register the project and open Code Scan without requiring an assistant.
 selectElement('#project-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   if (directoryPickerRequest || blockDemoAction()) return;
@@ -2477,25 +2470,13 @@ selectElement('#project-form').addEventListener('submit', async (event) => {
   selectElement('#project-form-error').textContent = '';
 
   try {
-    const assistant = await fetchJson('/api/runner');
-    if (!selectElement('#project-dialog').open) return;
-    if (!assistant.selected) {
-      if (assistant.ready.length) {
-        await showAppSettings();
-      } else {
-        selectElement('#project-form-error').textContent = assistant.message;
-      }
-      return;
-    }
-
     const project = await postJson('/api/projects', {
       path: selectElement('#project-directory').value.trim(),
       name: selectElement('#new-project-name').value.trim(),
     });
     selectElement('#project-dialog').close();
     selectElement('#project-form').reset();
-    await loadProjects();
-    await navigate(projectUrl('directories', '', project.id));
+    await navigate(projectUrl(DEFAULT_PROJECT_TAB, '', project.id));
   } catch (error) {
     selectElement('#project-form-error').textContent = error.message;
   } finally {

@@ -129,32 +129,11 @@ function renderFileRow(file) {
   `;
 }
 
-// Explain the directory analysis status and how to refresh it.
-function renderDirectoryAnalysisControls(project) {
-  const freshness = renderAnalysisFreshness(project.directoryReview);
-  if (project.hasDirectoryAnalysis && !freshness) return '';
-
-  return /* HTML */ `
-    <div class="directory-analysis-controls">
-      <div>
-        ${freshness}${
-          project.hasDirectoryAnalysis
-            ? ''
-            : /* HTML */ `
-                <p>
-                  No saved directory explanations. Choose Actions → Rerun to analyze the
-                  directories.
-                </p>
-              `
-        }
-      </div>
-    </div>
-  `;
-}
-
 // Compose a directory's summary, evidence, folders, and file inventory.
 function renderDirectoryContent(project, node, { projectUrl, directoryUrl, actionsBusy }) {
   const isProjectRoot = node.path === project.tree.path;
+  const freshness = project.hasDirectoryAnalysis ? renderAnalysisFreshness(project.directoryReview)
+    : '';
   const folders = node.children.filter(
     // Select the current directory's subdirectories for their cards.
     (child) => child.type === 'directory',
@@ -175,7 +154,8 @@ function renderDirectoryContent(project, node, { projectUrl, directoryUrl, actio
                 <h2>${escape(node.title)}</h2>
               `
         }
-        <p class="lead">${formatText(node.description)}</p>
+        <p class="lead">${project.hasDirectoryAnalysis ? formatText(node.description)
+          : 'Run a directory analysis to add AI explanations to the project’s folder tree.'}</p>
       </div>
       ${renderAnalysisControls('directories', 'directories', {
         busy: actionsBusy,
@@ -183,9 +163,13 @@ function renderDirectoryContent(project, node, { projectUrl, directoryUrl, actio
         review: project.directoryReview,
       })}
     </div>
-    ${renderDirectoryAnalysisControls(project)}
+    ${freshness ? /* HTML */ `
+      <div class="directory-analysis-controls">
+        <div>${freshness}</div>
+      </div>
+    ` : ''}
     <div class="directory-summary">
-      <p>${formatText(node.detail || node.description)}</p>
+      ${project.hasDirectoryAnalysis ? `<p>${formatText(node.detail || node.description)}</p>` : ''}
       <div class="directory-stats">
         <div>
           <strong>${node.fileCount}</strong>

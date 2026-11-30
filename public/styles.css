@@ -221,6 +221,23 @@ kbd { color: var(--faint); border: 1px solid var(--border); border-radius: 3px; 
 .eyebrow > span { padding: 0 7px; opacity: .6; }
 .sidebar-bottom p { font-size: 1rem; color: var(--faint); line-height: 1.8; margin: 10px 0 18px; }
 /* Outline source ownership with file cards and connected symbol branches. */
+.scan-heading-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+.scan-heading-label > [role='note'] {
+  padding: 2px 8px;
+  border: 1px solid var(--selected-tab-border);
+  border-radius: 6px;
+  background: var(--selected-tab-bg);
+  color: var(--text);
+  font-weight: 600;
+  line-height: 1.35;
+}
 .scan-content { padding: var(--analysis-content-padding); min-width: 0; }
 .scan-summary { margin: 18px 4px 4px; padding: 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; }
 .scan-summary dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 10px 0 0; }

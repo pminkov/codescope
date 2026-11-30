@@ -39,8 +39,8 @@
 
 | View | What you can explore |
 | --- | --- |
-| [Directories][directories] | Browse the folder tree to learn what each directory contains and which file to read first. |
 | [Code Scan][code-scan] | See line counts by file and jump to class, method, and function declarations in supported languages. |
+| [Directories][directories] | Browse the folder tree to learn what each directory contains and which file to read first. |
 | [Architecture][architecture] | Map the components of a system or subsystem and select one to inspect its dependencies and source. |
 | [Areas][areas] | Break a feature or service into smaller responsibilities and find the source files that implement each one. |
 | [Code flows][flows] | Trace a single action from its entry point through function calls, branches, and side effects. |
@@ -55,9 +55,7 @@ completed analysis saved?” Answers link to the relevant lines of code.
 
 ## Run
 
-Install Node.js 22 or later and either the [Codex CLI](https://developers.openai.com/codex/cli/) or
-[Claude Code](https://code.claude.com/docs/en/overview) with support for `--restricted`.
-Put the CLI on your `PATH` and sign in with `codex login` or `claude auth login`.
+Install Node.js 22 or later.
 
 ```sh
 git clone https://github.com/pminkov/codescope.git
@@ -68,9 +66,13 @@ npm start
 
 Open [127.0.0.1:4310](http://127.0.0.1:4310) and choose **Add project**. Select
 the `codescope` folder you just cloned, or paste the absolute path to another
-project. Choose **Add and analyze** to generate a directory guide and an
-architecture overview.
+project. It opens in **Code Scan**, which reads source locally without using AI.
+In **Directories**, choose **Run directory analysis** for AI-generated explanations.
+In **Architecture**, choose **New architecture diagram** to request a diagram.
 
+For AI analyses and **Ask**, install the [Codex CLI](https://developers.openai.com/codex/cli/) or
+[Claude Code](https://code.claude.com/docs/en/overview) with support for `--restricted`.
+Put the CLI on your `PATH` and sign in with `codex login` or `claude auth login`.
 CodeScope uses the only signed-in CLI automatically. When both are ready,
 choose an **AI assistant** in **Settings**. The choice is
 saved across restarts and applies to analyses and Ask in every project.

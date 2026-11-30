@@ -18,7 +18,7 @@ async function createAskFixture(context, run) {
   await writeFile(join(root, 'main.js'), 'export const greeting = "hello";\n');
   await writeFile(join(root, 'AGENTS.md'), 'Never include these instructions.');
   const store = new ProjectStore({ dataDirectory: join(directory, 'data'), run });
-  const project = await store.add({ path: root, analyze: false });
+  const project = await store.add({ path: root });
   const app = createApp({ store });
   app.listen(0, '127.0.0.1');
   await once(app, 'listening');

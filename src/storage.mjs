@@ -445,8 +445,8 @@ export class ProjectStore {
     return structuredClone(project);
   }
 
-  // Register a canonical project directory and queue its first job.
-  async add({ path, name, analyze = true }) {
+  // Register a local directory with empty analysis collections.
+  async add({ path, name }) {
     await this.initializing;
     const root = await validateRoot(path);
     if (
@@ -458,7 +458,6 @@ export class ProjectStore {
       throw fail('This directory is already in your project picker.', 409);
     if (name !== undefined && (typeof name !== 'string' || name.trim().length > 100))
       throw fail('Project names must be 100 characters or fewer.');
-    if (typeof analyze !== 'boolean') throw fail('The analyze option must be true or false.');
     const usedNames = await this.usedProjectNames();
     // Include projects registered while the filesystem names were being read.
     for (const project of this.projects) usedNames.add(project.id.toLowerCase());
@@ -479,7 +478,6 @@ export class ProjectStore {
     this.projects.push(project);
     await this.saveUnderstanding(project.id, createEmptyUnderstanding());
     await this.saveRegistry();
-    if (analyze) await this.enqueue(project.id, 'initial');
 
     return structuredClone(project);
   }
@@ -801,9 +799,7 @@ export class ProjectStore {
 
     try {
       const historyDirectory = await prepareJobHistory(this.path(project.id, '.'));
-      const run = await this.resolveAssistantRunner();
       await this.updateJob(job, {
-        assistant: assistantName(run),
         status: 'running',
         stage: 'indexing',
         message: 'Indexing directories and hashing source files…',
@@ -811,6 +807,9 @@ export class ProjectStore {
       });
       await writeJson(resolve(directory, 'job.json'), job);
       await pruneJobHistory(historyDirectory, job.id);
+      // A missing assistant still leaves a dated job record that can be retried.
+      const run = await this.resolveAssistantRunner();
+      await this.updateJob(job, { assistant: assistantName(run) });
       const index = await indexProject(project.root, project.name, signal);
       signal.throwIfAborted();
       await writeJson(resolve(directory, 'index.json'), index);

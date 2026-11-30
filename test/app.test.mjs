@@ -318,7 +318,7 @@ test('enqueue rejects a missing project without creating a job', async (context)
   const store = new ProjectStore({ ...setup, run });
   // Drain pending writes before the fixture is removed.
   context.after(() => store.close());
-  await store.add({ path: setup.root, analyze: false });
+  await store.add({ path: setup.root });
   const projects = await store.list();
   const registryPath = join(setup.dataDirectory, 'projects.json');
   const registry = await readFile(registryPath, 'utf8');
@@ -344,6 +344,7 @@ test('analysis actions preserve result identity, requests, baselines, and unrela
   // Drain background writes before the fixture is removed.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
   // Wait for each single-stage job before inspecting the saved document.
   const finish = () => waitFor(() => !store.running);
   // Read raw saved results so presentation metadata cannot mask unintended edits.
@@ -467,6 +468,7 @@ test('modification prompts revise selected results and survive later reruns', as
   // Drain the worker before removing the temporary project.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
   // Finish a single queued job before inspecting its saved result.
   const finish = () => waitFor(() => !store.running);
   // Inspect storage metadata as well as the browser presentation.
@@ -559,7 +561,7 @@ test('modifications preserve results on invalid output, cancellation, and restar
   const store = new ProjectStore({ ...setup, run: runFakeAnalysis });
   // Finish pending storage writes before disposing of the fixture.
   context.after(() => store.close());
-  const project = await store.add({ path: setup.root, analyze: false });
+  const project = await store.add({ path: setup.root });
   await store.enqueue(project.id, 'sequence', 'Diagram main');
   await waitFor(
     // Create the sequence that subsequent jobs will revise in place.
@@ -632,7 +634,7 @@ test('targeted reruns retain results through failure, cancellation, and restart'
   const store = new ProjectStore({ ...setup, run: runFakeAnalysis });
   // Close the worker after all targeted lifecycle checks.
   context.after(() => store.close());
-  const project = await store.add({ path: setup.root, analyze: false });
+  const project = await store.add({ path: setup.root });
   await store.enqueue(project.id, 'sequence', 'Diagram main');
   await waitFor(
     // Finish the initial sequence so reruns have an existing target.
@@ -700,6 +702,7 @@ test('projects persist, deduplicate canonical paths, analyze in stages, trace fl
   // Stop the project's worker and pending writes after the test.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root, name: 'My CLI' });
+  await store.enqueue(project.id, 'initial');
   assert.equal(project.id, 'demo-project');
   await waitFor(
     // Wait for the initial project analysis to finish.
@@ -762,6 +765,7 @@ test('directory-only reruns re-index source and preserve other analyses through 
   // Drain any in-flight job before deleting the temporary project.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
   await waitFor(
     // Finish initial directory and architecture analysis before seeding other results.
     () => !store.running,
@@ -865,7 +869,7 @@ test('jobs persist four distinct messages, recover interrupted history, and rese
   const store = new ProjectStore({ ...setup, run: runFakeAnalysis });
   // Finish store writes before removing the temporary project.
   context.after(() => store.close());
-  const project = await store.add({ path: setup.root, analyze: false });
+  const project = await store.add({ path: setup.root });
   // Hold dispatch so multiple progress updates can occur before any browser poll.
   store.pumpQueue = () => {};
   const queued = await store.enqueue(project.id, 'directories');
@@ -924,6 +928,7 @@ test('next prompts are saved once, refreshed with analysis history, and retained
   // Drain the worker before removing this test's project and stored results.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
   await waitFor(
     // Wait for both initial stages and their prompt suggestions to be committed.
     () => !store.running,
@@ -986,7 +991,7 @@ test('projects without next prompts remain unchanged when opened or restarted', 
   const store = new ProjectStore({ ...setup });
   // Finish registry writes before the test fixture is removed.
   context.after(() => store.close());
-  const project = await store.add({ path: setup.root, analyze: false });
+  const project = await store.add({ path: setup.root });
   const file = store.path(project.id, 'understanding.json');
   const created = JSON.parse(await readFile(file, 'utf8'));
   assert.deepEqual(Object.keys(created).slice(0, 3), ['schemaVersion', 'updatedAt', 'nextPrompts']);
@@ -1033,6 +1038,7 @@ test('analysis freshness preserves each result baseline and lists all changed fi
   // Finish all pending writes before the temporary fixture is removed.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
   // Wait for the worker to release its slot before queuing the next analysis.
   const waitForIdle = () => waitFor(
     // Observe the worker slot after all job metadata has been saved.
@@ -1148,6 +1154,7 @@ test('full baselines detect uncited, binary, oversized, and snapshot-omitted fil
   // Drain analysis before removing the large fixture.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
   await waitFor(
     // Wait for both analysis results and debug indexes to finish saving.
     () => !store.running,
@@ -1190,6 +1197,7 @@ test('analysis baselines and citations retain snapshot hashes when live files ch
   // Finish job metadata before fixture teardown.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
   await waitFor(
     // Wait for both stages to use the captured source version.
     () => !store.running,
@@ -1215,6 +1223,7 @@ test('completed jobs prune orphan citations across the whole project', async (co
   // Finish outstanding metadata writes before fixture teardown.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
   // Wait for the worker to release the project between edits.
   const settled = () => !store.running;
   await waitFor(settled);
@@ -1301,14 +1310,14 @@ test('project names must be unique regardless of case or surrounding spaces', as
   const store = new ProjectStore({ ...setup, run: runFakeAnalysis });
   // Stop indexing before removing the temporary storage.
   context.after(() => store.close());
-  await store.add({ path: setup.root, name: 'codescope', analyze: false });
+  await store.add({ path: setup.root, name: 'codescope' });
   const keepfitRoot = join(setup.directory, 'keepfit');
   const defaultRoot = join(setup.directory, 'CodeScope');
   await mkdir(keepfitRoot);
   await mkdir(defaultRoot);
 
   for (const name of ['codescope', 'CodeScope', '  CODESCOPE  ']) {
-    await assert.rejects(store.add({ path: keepfitRoot, name, analyze: false }), {
+    await assert.rejects(store.add({ path: keepfitRoot, name }), {
       status: 409,
       message: 'A project with this name is already in your project picker. Choose a different name.',
     });
@@ -1316,18 +1325,18 @@ test('project names must be unique regardless of case or surrounding spaces', as
 
   // Blank and omitted names must validate the effective folder-name default.
   for (const name of [undefined, '', '  ']) {
-    await assert.rejects(store.add({ path: defaultRoot, name, analyze: false }), { status: 409 });
+    await assert.rejects(store.add({ path: defaultRoot, name }), { status: 409 });
   }
   assert.equal((await store.list()).length, 1);
-  const keepfit = await store.add({ path: keepfitRoot, name: '  Keepfit  ', analyze: false });
+  const keepfit = await store.add({ path: keepfitRoot, name: '  Keepfit  ' });
   assert.equal(keepfit.name, 'Keepfit');
   assert.equal(keepfit.id, 'keepfit');
 
   const raceRoot = join(setup.directory, 'second');
   await mkdir(raceRoot);
   const results = await Promise.allSettled([
-    store.add({ path: defaultRoot, name: 'Shared name', analyze: false }),
-    store.add({ path: raceRoot, name: '  SHARED NAME  ', analyze: false }),
+    store.add({ path: defaultRoot, name: 'Shared name' }),
+    store.add({ path: raceRoot, name: '  SHARED NAME  ' }),
   ]);
   const successes = results.filter(
     // Exactly one registration may claim the shared name.
@@ -1354,6 +1363,7 @@ test('projects can be renamed without moving their root or saved data', async (c
   // Close the worker after checking rename behavior.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root, name: 'codescope' });
+  await store.enqueue(project.id, 'initial');
   await waitFor(
     // Complete analysis before comparing its saved data across a rename.
     () => !store.running,
@@ -1386,7 +1396,7 @@ test('projects can be renamed without moving their root or saved data', async (c
 
   const secondRoot = join(setup.directory, 'keepfit');
   await mkdir(secondRoot);
-  const second = await store.add({ path: secondRoot, name: 'Keepfit', analyze: false });
+  const second = await store.add({ path: secondRoot, name: 'Keepfit' });
   await assert.rejects(store.renameProject(project.id, '  KEEPFit  '), { status: 409 });
   assert.equal((await store.get(project.id)).name, 'MY PROJECT');
 
@@ -1430,14 +1440,14 @@ test('project IDs use source directory names and avoid normalized and on-disk co
   const store = new ProjectStore({ ...setup, run: runFakeAnalysis });
   // Stop all indexing work before removing the temporary storage.
   context.after(() => store.close());
-  const first = await store.add({ path: setup.root, name: 'A custom display name', analyze: false });
+  const first = await store.add({ path: setup.root, name: 'A custom display name' });
   assert.equal(first.id, 'demo-project');
   assert.equal(first.name, 'A custom display name');
 
   // Register a literal suffixed directory before adding a duplicate base name.
   const suffixedRoot = join(setup.directory, 'demo-project-01');
   await mkdir(suffixedRoot);
-  assert.equal((await store.add({ path: suffixedRoot, analyze: false })).id, 'demo-project-01');
+  assert.equal((await store.add({ path: suffixedRoot })).id, 'demo-project-01');
   const duplicateRoots = [
     join(setup.directory, 'second', 'Demo Project'),
     join(setup.directory, 'third', 'DEMO---PROJECT'),
@@ -1446,7 +1456,7 @@ test('project IDs use source directory names and avoid normalized and on-disk co
   for (const root of duplicateRoots) await mkdir(root, { recursive: true });
   const duplicates = await Promise.all(duplicateRoots.map(
     // Race different paths that normalize to the same project ID.
-    (path) => store.add({ path, analyze: false }),
+    (path) => store.add({ path }),
   ));
   assert.deepEqual(duplicates.map(
     // Compare allocated IDs independently of registration completion order.
@@ -1459,11 +1469,11 @@ test('project IDs use source directory names and avoid normalized and on-disk co
   await writeFile(join(occupied, 'keep.txt'), 'unregistered data');
   const accentedRoot = join(setup.directory, 'Café App!');
   await mkdir(accentedRoot);
-  assert.equal((await store.add({ path: accentedRoot, analyze: false })).id, 'cafe-app-01');
+  assert.equal((await store.add({ path: accentedRoot })).id, 'cafe-app-01');
   assert.equal(await readFile(join(occupied, 'keep.txt'), 'utf8'), 'unregistered data');
   const unicodeRoot = join(setup.directory, '東京');
   await mkdir(unicodeRoot);
-  assert.equal((await store.add({ path: unicodeRoot, analyze: false })).id, 'project');
+  assert.equal((await store.add({ path: unicodeRoot })).id, 'project');
 
   await waitFor(
     // Finish queued index jobs before reopening the registry.
@@ -1517,6 +1527,7 @@ test('architecture questions save separate diagrams, preserve old results, and r
   // Close the project store after the diagram test.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
 
   // Wait for the current project job to complete.
   const waitForCompletion = () =>
@@ -1627,6 +1638,7 @@ test('node deletion persists for one diagram, removes all incident edges, and su
   // Close the project store after the deletion test.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
 
   // Wait for analysis before inspecting the edited graph.
   const waitForCompletion = () =>
@@ -1713,7 +1725,7 @@ test('sequences run on demand and preserve diagrams and baselines across job lif
   const store = new ProjectStore({ ...setup, run: runFakeAnalysis });
   // Drain workers before removing the temporary storage.
   context.after(() => store.close());
-  const project = await store.add({ path: setup.root, analyze: false });
+  const project = await store.add({ path: setup.root });
   assert.deepEqual((await store.view(project.id)).sequences, []);
 
   for (const question of [undefined, null, '', ' ', 12, 'x'.repeat(4001)])
@@ -1843,7 +1855,7 @@ test('nouns analyses run on demand, retain separate scopes, and survive scans an
   const store = new ProjectStore({ ...setup, run });
   // Drain workers before deleting the temporary storage.
   context.after(() => store.close());
-  const project = await store.add({ path: setup.root, analyze: false });
+  const project = await store.add({ path: setup.root });
 
   // Wait until the job has saved all of its debugging metadata.
   const waitForIdle = () => waitFor(
@@ -1924,7 +1936,7 @@ test('nouns jobs retain scope for retry and preserve results through failure and
   const store = new ProjectStore({ ...setup, run: runFakeAnalysis });
   // Abort any unfinished test worker before fixture cleanup.
   context.after(() => store.close());
-  const project = await store.add({ path: setup.root, analyze: false });
+  const project = await store.add({ path: setup.root });
   await waitFor(
     // Wait for the index before scheduling an independent analysis.
     () => !store.running,
@@ -2018,6 +2030,7 @@ test('project deletion persists, preserves source, and permits adding the direct
   // Finish all store work before removing the fixture.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
   await waitFor(
     // Wait for every analysis file to be saved before deleting it.
     () => !store.running,
@@ -2025,7 +2038,7 @@ test('project deletion persists, preserves source, and permits adding the direct
   const otherRoot = join(setup.directory, 'other');
   await mkdir(otherRoot);
   await writeFile(join(otherRoot, 'README.md'), '# Other\n');
-  const other = await store.add({ path: otherRoot, analyze: false });
+  const other = await store.add({ path: otherRoot });
   await waitFor(
     // Finish the other project's index before comparing its storage.
     () => !store.running,
@@ -2038,7 +2051,7 @@ test('project deletion persists, preserves source, and permits adding the direct
   assert.equal(await readFile(join(setup.root, 'src/main.ts'), 'utf8'),
     'export function main() { return "hello"; }\n');
   await assert.rejects(store.deleteProject(project.id), { status: 404 });
-  const added = await store.add({ path: setup.root, analyze: false });
+  const added = await store.add({ path: setup.root });
   assert.equal(added.id, project.id);
   await store.deleteProject(added.id);
   await store.deleteProject(other.id);
@@ -2089,6 +2102,7 @@ test('project deletion stops running and queued jobs and excludes concurrent mut
     await store.close();
   });
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
   await waitFor(
     // Wait for the fake worker to accept cancellation.
     () => entered,
@@ -2097,7 +2111,8 @@ test('project deletion stops running and queued jobs and excludes concurrent mut
   await mkdir(queuedRoot);
   await writeFile(join(queuedRoot, 'README.md'), '# Queued\n');
   const queued = await store.add({ path: queuedRoot });
-  assert.equal(queued.job.status, 'queued');
+  const queuedJob = await store.enqueue(queued.id, 'initial');
+  assert.equal(queuedJob.status, 'queued');
   await store.deleteProject(queued.id);
   assert.equal(store.queue.length, 0);
 
@@ -2134,6 +2149,7 @@ test('diagram edits exclude concurrent edits and analysis jobs to prevent lost J
   // Close the store after checking edit serialization.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
   await waitFor(
     // Wait for the initial graph to finish before testing edit locks.
     async () => (await store.get(project.id)).job.status === 'completed',
@@ -2230,6 +2246,7 @@ test('queue permits one worker, supports active cancellation, and marks interrup
   // Close the queued-job store after the test.
   context.after(() => store.close());
   const first = await store.add({ path: setup.root });
+  await store.enqueue(first.id, 'initial');
   await waitFor(
     // Wait until the first job enters its blocked stage.
     () => entered,
@@ -2238,6 +2255,7 @@ test('queue permits one worker, supports active cancellation, and marks interrup
   await mkdir(join(otherRoot, 'src'), { recursive: true });
   await writeFile(join(otherRoot, 'src/main.ts'), 'export function main() {}\n');
   const second = await store.add({ path: otherRoot });
+  await store.enqueue(second.id, 'initial');
   assert.equal((await store.get(second.id)).job.status, 'queued');
   const activeJob = structuredClone((await store.get(first.id)).job);
   await store.renameProject(first.id, 'Renamed while running');
@@ -2278,6 +2296,7 @@ test('last_jobs retains three started jobs per project and preserves saved resul
   // Finish outstanding work before the fixture directory is removed.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
   await waitFor(
     // Wait for final debug metadata as well as the generated results.
     () => !store.running,
@@ -2335,7 +2354,7 @@ test('last_jobs retains three started jobs per project and preserves saved resul
   const otherRoot = join(setup.directory, 'other');
   await mkdir(otherRoot);
   await writeFile(join(otherRoot, 'README.md'), '# Other project\n');
-  const other = await store.add({ path: otherRoot, analyze: false });
+  const other = await store.add({ path: otherRoot });
   await waitFor(
     // Wait for the other project's index-only job to finish.
     () => !store.running,
@@ -2541,6 +2560,44 @@ exec sleep 30
   );
 });
 
+// Adding and browsing a project must work before an assistant is configured.
+test('first directory analysis can be retried after configuring an assistant', async (context) => {
+  const setup = await createProjectFixture(context);
+  const store = new ProjectStore(setup);
+  // Drain background writes before the test fixture is removed.
+  context.after(() => store.close());
+  let checks = 0;
+  // Simulate a machine without a signed-in CLI.
+  store.assistantStatus = async () => {
+    checks++;
+    return { selected: null, message: 'Sign in to an assistant.' };
+  };
+  const project = await store.add({ path: setup.root });
+  const view = await store.view(project.id);
+  assert.equal(view.job, null);
+  assert.ok(view.codeScan.directories.length);
+  assert.equal(checks, 0);
+
+  await store.enqueue(project.id, 'directories');
+  await waitFor(() => !store.running);
+  const failed = (await store.get(project.id)).job;
+  assert.equal(failed.status, 'failed');
+  assert.match(failed.message, /Sign in/);
+  assert.ok(Number.isFinite(Date.parse(failed.startedAt)));
+
+  // Older saved failures can lack a start time even though they have a creation time.
+  const historical = { ...failed };
+  delete historical.startedAt;
+  await writeJson(store.path(project.id, `last_jobs/${failed.id}/job.json`), historical);
+  store.run = runFakeAnalysis;
+  await store.enqueue(project.id, 'directories');
+  await waitFor(() => !store.running);
+  const retried = await store.view(project.id);
+  assert.equal(retried.job.status, 'completed');
+  assert.equal(retried.hasDirectoryAnalysis, true);
+  assert.deepEqual(retried.architectures, []);
+});
+
 // Verify a failed stage preserves completed results and can be retried.
 test('failed analysis retains completed results and makes the failure retryable', async (context) => {
   const setup = await createProjectFixture(context);
@@ -2557,6 +2614,7 @@ test('failed analysis retains completed results and makes the failure retryable'
   // Close the retry test's project store.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
   await waitFor(
     // Wait for the simulated provider failure to be saved.
     async () => (await store.get(project.id)).job.status === 'failed',
@@ -2624,6 +2682,7 @@ test('HTTP prompt viewer exposes saved inputs during and after analysis', async 
   });
   const base = `http://127.0.0.1:${app.address().port}`;
   const project = await store.add({ path: setup.root });
+  await store.enqueue(project.id, 'initial');
   // Wait until the runner receives the directory prompt.
   await waitFor(() => inputs.length === 1);
   const jobId = (await store.get(project.id)).job.id;
@@ -2646,6 +2705,7 @@ test('HTTP prompt viewer exposes saved inputs during and after analysis', async 
   await mkdir(otherRoot);
   await writeFile(join(otherRoot, 'README.md'), '# Queued project');
   const other = await store.add({ path: otherRoot });
+  await store.enqueue(other.id, 'initial');
   const otherJob = (await store.get(other.id)).job;
   const queuedUrl = `${base}/api/projects/${other.id}/jobs/${otherJob.id}/prompts`;
   assert.deepEqual((await (await fetch(queuedUrl)).json()).prompts, []);
@@ -2696,7 +2756,7 @@ test('HTTP enqueue rejects a missing project without creating a job', async (con
       (resolve) => app.close(resolve),
     );
   });
-  await store.add({ path: setup.root, analyze: false });
+  await store.add({ path: setup.root });
   const projects = await store.list();
   const registryPath = join(setup.dataDirectory, 'projects.json');
   const registry = await readFile(registryPath, 'utf8');
@@ -2838,15 +2898,17 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   );
   assert.equal(rebindingStatus, 403);
   const response = await post('/api/projects', { path: setup.root });
-  assert.equal(response.status, 202);
+  assert.equal(response.status, 201);
   const project = await response.json();
   assert.equal(project.id, 'demo-project');
+  assert.equal(project.job, undefined);
+  const initialView = await (await fetch(`${base}/api/projects/${project.id}`)).json();
+  assert.equal(initialView.job, null);
+  assert.equal(initialView.hasDirectoryAnalysis, false);
+  assert.deepEqual(initialView.architectures, []);
+  assert.equal(initialView.codeScan.directories[0].files[0].symbols[0].name, 'main');
   assert.equal((await post(`/api/projects/${project.id}/refresh`, {})).status, 404);
   assert.equal((await fetch(`${base}/api/projects/${project.id}/refresh`)).status, 404);
-  await waitFor(
-    // Wait for the HTTP-created project's analysis to finish.
-    async () => (await store.get(project.id)).job.status === 'completed',
-  );
 
   for (const path of ['/api/project', '/api/source?path=src%2Fmain.ts']) {
     assert.equal((await fetch(`${base}${path}`)).status, 404);
@@ -2863,10 +2925,16 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   assert.equal(directoryResponse.status, 202);
   assert.equal((await directoryResponse.json()).kind, 'directories');
   await waitFor(
-    // Wait for the independent directory rerun requested over HTTP.
+    // Wait for the first directory analysis requested over HTTP.
     () => !store.running,
   );
-  assert.equal((await store.view(project.id)).architectures.length, 1);
+  const directoryView = await store.view(project.id);
+  assert.equal(directoryView.hasDirectoryAnalysis, true);
+  assert.deepEqual(directoryView.architectures, []);
+
+  // Explicitly request the combined analysis for the saved overview actions below.
+  assert.equal((await post(`/api/projects/${project.id}/analysis`, {})).status, 202);
+  await waitFor(() => !store.running);
 
   const actionsUrl = `/api/projects/${project.id}/analyses/architecture/overview`;
   assert.equal((await fetch(`${base}${actionsUrl}/duplicate`)).status, 405);
@@ -2916,6 +2984,7 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
     '/sequences',
     '/code-scan',
     '/all',
+    `/projects/${project.id}`,
     `/projects/${project.id}/directories`,
     `/projects/${project.id}/flows/hello`,
     `/projects/${project.id}/architecture`,
@@ -3065,7 +3134,7 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   for (const name of [null, 42, [], {}, '', '  ', 'a'.repeat(101)])
     assert.equal((await post(renameUrl, { name })).status, 400);
   assert.equal((await post(renameUrl, {})).status, 400);
-  const second = await store.add({ path: keepfitRoot, name: 'Keepfit', analyze: false });
+  const second = await store.add({ path: keepfitRoot, name: 'Keepfit' });
   const duplicateRename = await post(renameUrl, { name: '  KEEPFit  ' });
   assert.equal(duplicateRename.status, 409);
   assert.match((await duplicateRename.json()).error, /project with this name/);

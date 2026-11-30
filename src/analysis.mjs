@@ -356,7 +356,7 @@ export function projectView(project, index, understanding, job, citations = {}) 
   return {
     ...project,
     description: directoryData?.summary ||
-      'Explore this directory while CodeScope builds its understanding.',
+      'Browse the project’s directories and source files.',
     descriptionSources: directoryData?.sources || [],
     stack: stackLabels(directoryData?.stack),
     appName: project.name,

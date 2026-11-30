@@ -37,7 +37,8 @@ export async function pruneJobHistory(directory, currentJobId) {
     if (!entry.isDirectory()) continue;
     const path = resolve(directory, entry.name);
     const job = JSON.parse(await readFile(resolve(path, 'job.json'), 'utf8'));
-    const startedAt = Date.parse(job.startedAt);
+    // Older jobs could fail assistant selection before the worker recorded a start time.
+    const startedAt = Date.parse(job.startedAt ?? job.createdAt);
     if (!Number.isFinite(startedAt))
       throw new Error(`Job history record has an invalid start time: ${entry.name}.`);
     jobs.push({ id: entry.name, path, startedAt });

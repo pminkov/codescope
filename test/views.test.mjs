@@ -152,8 +152,13 @@ test('shared controls escape saved citations and gate actions', () => {
     busy: false,
     hasDirectoryAnalysis: false,
   });
-  assert.doesNotMatch(directoryMenu, /data-analysis-action="modify"/);
-  assert.match(directoryMenu, /data-analysis-action="delete"[\s\S]*?disabled/);
+  assert.match(directoryMenu, /Run directory analysis/);
+  assert.doesNotMatch(directoryMenu, /data-analysis-action="(?:rerun|delete|modify)"/);
+  assert.match(renderAnalysisMenu('directories', 'directories', {
+    busy: true, hasDirectoryAnalysis: false,
+  }), /data-analysis-action="run"[\s\S]*?disabled/);
+  assert.match(renderAnalysisMenu('directories', 'directories', { busy: false }),
+    /data-analysis-action="rerun"/);
   const flowMenu = renderAnalysisMenu('flows', 'flow', { busy: true });
   assert.equal((flowMenu.match(/\bdisabled\b/g) || []).length, 4);
 });

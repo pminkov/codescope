@@ -29,7 +29,7 @@
     <header class="topbar">
       <div class="topbar-content">
         <h1 class="brand-heading">
-          <a class="brand" href="/directories" aria-label="CodeScope home">
+          <a class="brand" href="/code-scan" aria-label="CodeScope home">
             <!--
               Lucide scan-search icon: https://lucide.dev/icons/scan-search
               ISC License
@@ -152,10 +152,10 @@
         </button>
       </div>
       <nav class="tabs" aria-label="Project views">
+        <a href="/code-scan" id="tab-code-scan"><span data-icon="scan"></span>Code Scan</a>
         <a href="/directories" id="tab-directories">
           <span data-icon="folder"></span>Directories
         </a>
-        <a href="/code-scan" id="tab-code-scan"><span data-icon="scan"></span>Code Scan</a>
         <a href="/architecture" id="tab-architecture">
           <span data-icon="architecture"></span>Architecture
           <span class="count" id="architecture-count">0</span>
@@ -367,9 +367,49 @@
       </form>
     </dialog>
     <dialog id="project-dialog" aria-labelledby="add-project-title">
-      <form id="project-form"><div class="source-heading"><div><span class="eyebrow">LOCAL WORKSPACE</span><h2 id="add-project-title">Add a project</h2></div><button type="button" id="close-project" class="icon-button" aria-label="Close Add project">×</button></div>
-      <div class="project-form-body"><p>Point CodeScope at a local repository or directory. Your files stay in place.</p><label for="project-directory">Directory path</label><div class="directory-picker-field"><input id="project-directory" name="path" required placeholder="Choose a folder or paste a path" autocomplete="off" spellcheck="false"><button id="browse-directory" class="button" type="button">Browse…</button></div><label for="new-project-name">Project name <span>(optional)</span></label><input id="new-project-name" name="name" maxlength="100" placeholder="Defaults to the folder name" autocomplete="off"><p class="form-note">Analysis runs through the selected CLI and sends filtered source to its configured provider. Results are stored by CodeScope; the selected directory is read-only.</p>
-        <p id="project-form-error" role="alert"></p><button id="submit-project" class="button primary" type="submit">Add and analyze</button></div></form>
+      <form id="project-form">
+        <div class="source-heading">
+          <div>
+            <span class="eyebrow">LOCAL WORKSPACE</span>
+            <h2 id="add-project-title">Add a project</h2>
+          </div>
+          <button
+            type="button"
+            id="close-project"
+            class="icon-button"
+            aria-label="Close Add project"
+          >×</button>
+        </div>
+        <div class="project-form-body">
+          <p>Choose a local repository or directory to open in Code Scan.</p>
+          <label for="project-directory">Directory path</label>
+          <div class="directory-picker-field">
+            <input
+              id="project-directory"
+              name="path"
+              required
+              placeholder="Choose a folder or paste a path"
+              autocomplete="off"
+              spellcheck="false"
+            >
+            <button id="browse-directory" class="button" type="button">Browse…</button>
+          </div>
+          <label for="new-project-name">Project name <span>(optional)</span></label>
+          <input
+            id="new-project-name"
+            name="name"
+            maxlength="100"
+            placeholder="Defaults to the folder name"
+            autocomplete="off"
+          >
+          <p class="form-note">
+            Code Scan reads files locally. AI analyses send filtered source to your selected
+            provider only when you start one.
+          </p>
+          <p id="project-form-error" role="alert"></p>
+          <button id="submit-project" class="button primary" type="submit">Add project</button>
+        </div>
+      </form>
     </dialog>
     <dialog id="rename-project-dialog" aria-labelledby="rename-project-title" aria-describedby="rename-project-description">
       <form id="rename-project-form">

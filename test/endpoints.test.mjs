@@ -34,7 +34,7 @@ async function createEndpointsFixture(context, run = runEndpointsFixture) {
     await store.close();
     await rm(directory, { recursive: true, force: true });
   });
-  const project = await store.add({ path: root, analyze: false });
+  const project = await store.add({ path: root });
 
   return { directory, root, store, project };
 }

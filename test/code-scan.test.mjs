@@ -134,5 +134,12 @@ test('Code Scan renderer escapes content and exposes accessible directory and so
   assert.match(html, /data-scan-refresh/);
   // Empty scans do not request any directory URLs.
   const unusedDirectoryUrl = () => '';
-  assert.match(renderCodeScan({ directories: [] }, '', 'Demo', unusedDirectoryUrl), /No source code found/);
+  const empty = renderCodeScan({ directories: [] }, '', 'Demo', unusedDirectoryUrl);
+  assert.match(empty, /No source code found/);
+  assert.match(html.trimStart(), /^<div class="workspace scan-workspace">/);
+  assert.match(empty.trimStart(), /^<article class="empty-analysis">/);
+  for (const view of [html, empty]) {
+    const article = view.match(/<article\b[^>]*>([\s\S]*?)<\/article>/)[1];
+    assert.match(article, /CODE SCAN<\/span>\s*<strong role="note">Runs locally without AI/);
+  }
 });
