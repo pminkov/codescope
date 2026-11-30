@@ -187,6 +187,176 @@
       .data-table th, .data-table td { overflow-wrap: anywhere; }
       .data-table th:first-child { width: 34%; }
       .data-table code { color: var(--ink); }
+      .ink-table { table-layout: fixed; }
+      #blue-button-states, #other-text-states { margin: 18px 0 0; font-size: 1rem; }
+      .button-colors { table-layout: fixed; }
+      .button-colors th:first-child { width: 29%; }
+      .button-colors tbody th { border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+      .button-colors tbody th small { display: block; color: var(--quiet); font-weight: 400; }
+      .button-colors td {
+        border-top: 1px solid var(--soft-border);
+        color: var(--muted);
+        background: var(--panel);
+      }
+      .button-pair { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+      .button-pair > div { max-width: 100%; }
+      .button-pair small, .button-pair code { display: block; font-size: .78rem; }
+      .button-face {
+        display: inline-block;
+        max-width: 100%;
+        margin: 3px 0;
+        padding: 4px 8px;
+        border: 1px solid var(--face-border, transparent);
+        border-radius: 5px;
+        background: var(--face-fill);
+        font-weight: 500;
+        overflow-wrap: anywhere;
+      }
+      .button-colors .pair-ask td, .button-colors .pair-reference td { background: var(--input); }
+      .pair-mono .button-face, .pair-reference .button-face { font-family: var(--mono); }
+      .pair-reference .button-face { padding: 1px 5px; border-radius: 3px; }
+      .pair-arrow .target-name { color: var(--text); }
+      .button-colors .pair-tokens { margin-top: 4px; }
+      .button-colors .underlined { text-decoration: underline; }
+      .pair-text .button-face { padding-inline: 0; border: 0; border-radius: 0; }
+      .face-file { color: var(--text); --face-fill: var(--panel); }
+      .face-primary {
+        color: var(--action-text);
+        --face-fill: var(--action-fill);
+        --face-border: var(--action-line);
+      }
+      .face-primary-hover {
+        color: var(--action-text);
+        --face-fill: var(--action-hover);
+        --face-border: var(--action-line);
+      }
+      .face-tinted {
+        color: var(--accent);
+        --face-fill: var(--accent-bg);
+        --face-border: var(--accent-line);
+      }
+      .face-ask-hover {
+        color: var(--accent);
+        --face-fill: var(--hover);
+        --face-border: var(--accent-line);
+      }
+      .face-raised {
+        color: var(--accent);
+        --face-fill: var(--panel-raised);
+        --face-border: var(--border);
+      }
+      .face-line {
+        color: var(--accent);
+        --face-fill: var(--panel);
+        --face-border: var(--border);
+      }
+      .face-symbol {
+        color: var(--accent);
+        --face-fill: var(--panel);
+      }
+      .face-symbol-hover {
+        color: var(--accent);
+        --face-fill: var(--hover);
+      }
+      .face-connection {
+        color: var(--accent);
+        --face-fill: var(--input);
+        --face-border: var(--border);
+      }
+      .face-neutral {
+        color: var(--text);
+        --face-fill: var(--panel);
+        --face-border: var(--border);
+      }
+      .face-selected {
+        color: var(--tab-label);
+        --face-fill: var(--selected-tab-bg);
+        --face-border: var(--selected-tab-border);
+      }
+      .ink-table th:first-child { width: 40%; }
+      .ink-table td, .ink-table th { border-top: 1px solid var(--rule); }
+      .ink-table thead th { border-top: 0; }
+      .ink-table .ink-group th { background: var(--bg); color: var(--muted); font-size: .85rem; }
+      .ink-table tbody th small { display: block; color: var(--quiet); font-weight: 400; }
+      .ink-table td {
+        background: var(--sample-surface);
+        color: var(--sample-ink);
+        border-color: var(--soft-border);
+        overflow-wrap: anywhere;
+      }
+      .ink-table .ink-sample { display: inline-block; }
+      .ink-table td > code {
+        display: block;
+        margin-top: 5px;
+        color: var(--muted);
+        font-size: .8rem;
+      }
+      .ink-mono .ink-sample { font-family: var(--mono); }
+      .ink-badge .ink-sample { font-size: .8rem; font-weight: 600; }
+      .ink-path .ink-sample { color: var(--text); }
+      .ink-part { color: var(--sample-ink); opacity: var(--coverage); }
+      .ink-source-arrow svg { width: 11px; height: 11px; vertical-align: middle; }
+      .ink-disabled .ink-sample { opacity: var(--coverage); }
+      .ink-send .ink-sample, .ink-previous .ink-sample {
+        padding: 3px 8px;
+        border: 1px solid var(--sample-border);
+        border-radius: 6px;
+        background: var(--sample-fill);
+      }
+      .ink-added td {
+        --sample-ink: var(--accent);
+        --sample-surface: var(--accent-bg);
+      }
+      .ink-modified td {
+        --sample-ink: var(--muted);
+        --sample-surface: var(--panel-raised);
+      }
+      .ink-tab td {
+        --sample-ink: var(--tab-label);
+        --sample-surface: var(--bg);
+      }
+      .ink-count td {
+        --sample-ink: var(--faint);
+        --sample-surface: var(--panel-raised);
+      }
+      .ink-code td {
+        --sample-ink: var(--code);
+        --sample-surface: var(--input);
+      }
+      .ink-source-arrow td {
+        --sample-ink: var(--accent);
+        --sample-surface: var(--panel-raised);
+        --coverage: .70;
+      }
+      .ink-path td {
+        --sample-ink: var(--faint);
+        --sample-surface: var(--input);
+        --coverage: .65;
+      }
+      .ink-separator td {
+        --sample-ink: var(--faint);
+        --sample-surface: var(--panel);
+        --coverage: .60;
+      }
+      .ink-send td {
+        --sample-ink: var(--accent);
+        --sample-surface: var(--input);
+        --coverage: .60;
+        --sample-fill: var(--accent-bg);
+        --sample-border: var(--accent-line);
+      }
+      .ink-menu td {
+        --sample-ink: var(--text);
+        --sample-surface: var(--panel);
+        --coverage: .45;
+      }
+      .ink-previous td {
+        --sample-ink: var(--text);
+        --sample-surface: var(--input);
+        --coverage: .40;
+        --sample-fill: var(--panel);
+        --sample-border: var(--border);
+      }
       .example-pair { margin: 12px 0; }
       .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
       .example-tab, .example-delete { border-radius: 6px; padding: 6px 10px; font-weight: 500; }
@@ -204,6 +374,36 @@
         color: color-mix(in srgb, var(--danger) 65%, var(--muted));
         border: 1px solid color-mix(in srgb, var(--danger-line) 55%, var(--border));
         background: color-mix(in srgb, var(--danger-bg) 65%, var(--panel));
+      }
+      .examples + .examples, .example-error { margin-top: 14px; }
+      .example-menu-delete, .example-removed, .example-error {
+        color: color-mix(in srgb, var(--danger) 80%, var(--muted));
+      }
+      .example-menu-delete {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        font-size: .875rem;
+        font-weight: 500;
+      }
+      .example-menu-delete svg { width: 18px; height: 18px; }
+      .ink-source-arrow svg, .example-menu-delete svg {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .example-removed {
+        min-width: 94px;
+        padding: 3px 9px;
+        border: 1px solid var(--danger-line);
+        border-radius: 6px;
+        background: var(--danger-bg);
+        font-size: .75rem;
+        font-weight: 600;
+        line-height: 1.5;
+        text-align: center;
       }
       .behaviors { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 30px; padding: 16px; }
       .behaviors dt { font-weight: 600; }
@@ -292,7 +492,7 @@
               <a href="#token-text" style="--paint: var(--text)">Text</a>
               <a href="#token-accent" style="--paint: var(--accent)">Accent</a>
               <a href="#token-amber" style="--paint: var(--amber)">Warning</a>
-              <a href="#token-danger" style="--paint: var(--danger)">Danger</a>
+              <a href="#token-danger" style="--paint: var(--danger)">Base red</a>
             </div>
           </article>
           <article class="theme-card" data-theme="dark">
@@ -306,7 +506,7 @@
               <a href="#token-text" style="--paint: var(--text)">Text</a>
               <a href="#token-accent" style="--paint: var(--accent)">Accent</a>
               <a href="#token-amber" style="--paint: var(--amber)">Warning</a>
-              <a href="#token-danger" style="--paint: var(--danger)">Danger</a>
+              <a href="#token-danger" style="--paint: var(--danger)">Base red</a>
             </div>
           </article>
         </div>
@@ -320,6 +520,7 @@
         <p class="section-note">
           These 31 CSS variables color the workspace and exported slides. Dark is the default.
           Change a value in the corresponding theme block to update every use of that token.
+          Compare <a href="#blue-gray-text">blue and gray text on its UI surfaces</a> below.
         </p>
         <div id="palette-tools" class="filter" hidden>
           <label for="palette-filter">Find a color</label>
@@ -708,7 +909,10 @@
               <tr id="token-danger">
                 <th scope="row">
                   <code>--danger</code>
-                  <span>Delete actions, removed-file badge text, and Ask errors.</span>
+                  <span>
+                    Base red. See the <a href="#mixed-colors">text color mixes</a> for delete
+                    actions, removed-file badges, and errors.
+                  </span>
                 </th>
                 <td data-theme="light" style="--paint: var(--danger)">
                   <code class="hex">#b62324</code>
@@ -723,10 +927,10 @@
                   <span>Background of destructive buttons and removed-file badges.</span>
                 </th>
                 <td data-theme="light" style="--paint: var(--danger-bg)">
-                  <code class="hex">#ffebe9</code>
+                  <code class="hex">#eee7e7</code>
                 </td>
                 <td style="--paint: var(--danger-bg)">
-                  <code class="hex">#301b21</code>
+                  <code class="hex">#2b2528</code>
                 </td>
               </tr>
               <tr id="token-danger-line">
@@ -735,10 +939,10 @@
                   <span>Outline on destructive buttons and removed-file badges.</span>
                 </th>
                 <td data-theme="light" style="--paint: var(--danger-line)">
-                  <code class="hex">#ffb1aa</code>
+                  <code class="hex">#cbbaba</code>
                 </td>
                 <td style="--paint: var(--danger-line)">
-                  <code class="hex">#71363b</code>
+                  <code class="hex">#554348</code>
                 </td>
               </tr>
             </tbody>
@@ -1085,10 +1289,637 @@
             </tbody>
           </table>
         </div>
-        <h3 class="subhead">Mixed colors</h3>
+        <h3 class="subhead" id="blue-gray-text">Blue and gray text</h3>
+        <h4 id="blue-button-states">Button colors by state</h4>
         <p class="section-note">
-          The active tab’s count uses its inherited text color. The delete confirmation blends
-          three danger tokens with neutral colors. Both sets of samples use the formulas below.
+          Each pair shows the same control on its surrounding surface. Under each sample, the
+          first hex is the text or icon color and the second is the button fill. Hover and
+          selected states are shown side by side with their resting state.
+        </p>
+        <div class="table-frame">
+          <table class="button-colors" aria-labelledby="blue-button-states">
+            <thead>
+              <tr>
+                <th scope="col">Control</th>
+                <th scope="col">Light theme</th>
+                <th scope="col">Dark theme</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">
+                  Primary buttons
+                  <small>
+                    New analysis buttons, Save name, Discover endpoints, and the up-to-date
+                    file count share these fills. Selected analyses use the resting colors.
+                  </small>
+                  <small class="pair-tokens">
+                    <code>--action-text</code> on
+                    <code>--action-fill</code> → <code>--action-hover</code>
+                  </small>
+                </th>
+                <td data-theme="light">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-primary">Save name</span>
+                      <code>#355474 / #dde7f1</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-primary-hover">Save name</span>
+                      <code>#355474 / #d0deec</code>
+                    </div>
+                  </div>
+                </td>
+                <td data-theme="dark">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-primary">Save name</span>
+                      <code>#b1c6df / #273545</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-primary-hover">Save name</span>
+                      <code>#b1c6df / #324358</code>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr class="pair-ask">
+                <th scope="row">
+                  Ask launcher and Send question
+                  <small>
+                    The enabled controls keep their accent text when the fill turns gray on
+                    hover.
+                  </small>
+                  <small class="pair-tokens">
+                    <code>--accent</code> on
+                    <code>--accent-bg</code> → <code>--hover</code>
+                  </small>
+                </th>
+                <td data-theme="light">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-tinted">Send question ↑</span>
+                      <code>#085ebf / #eaf3ff</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-ask-hover">Send question ↑</span>
+                      <code>#085ebf / #d7dfe6</code>
+                    </div>
+                  </div>
+                </td>
+                <td data-theme="dark">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-tinted">Send question ↑</span>
+                      <code>#58a6ff / #17263b</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-ask-hover">Send question ↑</span>
+                      <code>#58a6ff / #212830</code>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr class="pair-mono">
+                <th scope="row">
+                  File citation button
+                  <small>
+                    The raised gray file chip gains a tinted fill and blue border on hover.
+                  </small>
+                  <small class="pair-tokens">
+                    <code>--accent</code> on
+                    <code>--panel-raised</code> → <code>--accent-bg</code>
+                  </small>
+                </th>
+                <td data-theme="light">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-raised">src/ask.mjs</span>
+                      <code>#085ebf / #dce2e7</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-tinted">src/ask.mjs</span>
+                      <code>#085ebf / #eaf3ff</code>
+                    </div>
+                  </div>
+                </td>
+                <td data-theme="dark">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-raised">src/ask.mjs</span>
+                      <code>#58a6ff / #212830</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-tinted">src/ask.mjs</span>
+                      <code>#58a6ff / #17263b</code>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr class="pair-reference">
+                <th scope="row">
+                  Line reference button
+                  <small>
+                    Line numbers use the panel fill inside the gray source list. Inline Ask
+                    citations show the same fill colors on the answer panel.
+                  </small>
+                  <small class="pair-tokens">
+                    <code>--accent</code> on
+                    <code>--panel</code> → <code>--accent-bg</code>
+                  </small>
+                </th>
+                <td data-theme="light">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-line">L42</span>
+                      <code>#085ebf / #eceef0</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-tinted">L42</span>
+                      <code>#085ebf / #eaf3ff</code>
+                    </div>
+                  </div>
+                </td>
+                <td data-theme="dark">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-line">L42</span>
+                      <code>#58a6ff / #22262b</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-tinted">L42</span>
+                      <code>#58a6ff / #17263b</code>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr class="pair-mono">
+                <th scope="row">
+                  Code Scan symbol button
+                  <small>
+                    The file panel shows through at rest. Hover paints the symbol row gray.
+                  </small>
+                  <small class="pair-tokens">
+                    <code>--accent</code> on
+                    <code>--panel</code> → <code>--hover</code>
+                  </small>
+                </th>
+                <td data-theme="light">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-symbol">renderScanFile</span>
+                      <code>#085ebf / #eceef0</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-symbol-hover">renderScanFile</span>
+                      <code>#085ebf / #d7dfe6</code>
+                    </div>
+                  </div>
+                </td>
+                <td data-theme="dark">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-symbol">renderScanFile</span>
+                      <code>#58a6ff / #22262b</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-symbol-hover">renderScanFile</span>
+                      <code>#58a6ff / #212830</code>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr class="pair-text">
+                <th scope="row">
+                  Flow detail toggle
+                  <small>
+                    Expand details and Collapse details expose the panel underneath. Hover
+                    underlines the label.
+                  </small>
+                  <small class="pair-tokens">
+                    <code>--accent</code> on
+                    <code>--panel</code> → <code>--panel</code>
+                  </small>
+                </th>
+                <td data-theme="light">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-symbol">Expand details</span>
+                      <code>#085ebf / #eceef0</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-symbol underlined">Expand details</span>
+                      <code>#085ebf / #eceef0</code>
+                    </div>
+                  </div>
+                </td>
+                <td data-theme="dark">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-symbol">Expand details</span>
+                      <code>#58a6ff / #22262b</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-symbol underlined">Expand details</span>
+                      <code>#58a6ff / #22262b</code>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr class="pair-mono pair-text">
+                <th scope="row">
+                  Directory file name
+                  <small>
+                    Hovering the file name turns it blue and underlines it as the enclosing
+                    row takes the gray hover fill.
+                  </small>
+                  <small class="pair-tokens">
+                    <code>--text → --accent</code> on
+                    <code>--panel</code> → <code>--hover</code>
+                  </small>
+                </th>
+                <td data-theme="light">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-file">README.md</span>
+                      <code>#1f2328 / #eceef0</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-symbol-hover underlined">README.md</span>
+                      <code>#085ebf / #d7dfe6</code>
+                    </div>
+                  </div>
+                </td>
+                <td data-theme="dark">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-file">README.md</span>
+                      <code>#f0f6fc / #22262b</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-symbol-hover underlined">README.md</span>
+                      <code>#58a6ff / #212830</code>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr class="pair-arrow">
+                <th scope="row">
+                  Node connection arrow
+                  <small>
+                    The arrow uses the accent color on the input-gray fill. The node title
+                    uses the body text color.
+                  </small>
+                  <small class="pair-tokens">
+                    <code>--accent</code> on
+                    <code>--input</code> → <code>--accent-bg</code>
+                  </small>
+                </th>
+                <td data-theme="light">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-connection">
+                        <span class="target-name">ProjectStore</span> →
+                      </span>
+                      <code>#085ebf / #e5e9ec</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-tinted">
+                        <span class="target-name">ProjectStore</span> →
+                      </span>
+                      <code>#085ebf / #eaf3ff</code>
+                    </div>
+                  </div>
+                </td>
+                <td data-theme="dark">
+                  <div class="button-pair">
+                    <div>
+                      <small>Rest</small>
+                      <span class="button-face face-connection">
+                        <span class="target-name">ProjectStore</span> →
+                      </span>
+                      <code>#58a6ff / #151b23</code>
+                    </div>
+                    <div>
+                      <small>Hover</small>
+                      <span class="button-face face-tinted">
+                        <span class="target-name">ProjectStore</span> →
+                      </span>
+                      <code>#58a6ff / #17263b</code>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  Job input selector
+                  <small>
+                    Selecting Prompt or Output schema changes both the label and the fill.
+                  </small>
+                  <small class="pair-tokens">
+                    <code>--text → --accent</code> on
+                    <code>--panel</code> → <code>--accent-bg</code>
+                  </small>
+                </th>
+                <td data-theme="light">
+                  <div class="button-pair">
+                    <div>
+                      <small>Unselected</small>
+                      <span class="button-face face-neutral">Prompt</span>
+                      <code>#1f2328 / #eceef0</code>
+                    </div>
+                    <div>
+                      <small>Selected</small>
+                      <span class="button-face face-tinted">Prompt</span>
+                      <code>#085ebf / #eaf3ff</code>
+                    </div>
+                  </div>
+                </td>
+                <td data-theme="dark">
+                  <div class="button-pair">
+                    <div>
+                      <small>Unselected</small>
+                      <span class="button-face face-neutral">Prompt</span>
+                      <code>#f0f6fc / #22262b</code>
+                    </div>
+                    <div>
+                      <small>Selected</small>
+                      <span class="button-face face-tinted">Prompt</span>
+                      <code>#58a6ff / #17263b</code>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  Sequence zoom control
+                  <small>
+                    Pressing Fit to width changes its label and fill. The checked assistant
+                    option shares the pressed colors.
+                  </small>
+                  <small class="pair-tokens">
+                    <code>--text → --tab-label</code> on
+                    <code>--panel</code> → <code>--selected-tab-bg</code>
+                  </small>
+                </th>
+                <td data-theme="light">
+                  <div class="button-pair">
+                    <div>
+                      <small>Unpressed</small>
+                      <span class="button-face face-neutral">Fit to width</span>
+                      <code>#1f2328 / #eceef0</code>
+                    </div>
+                    <div>
+                      <small>Pressed</small>
+                      <span class="button-face face-selected">Fit to width</span>
+                      <code>#4f5964 / #d3dbe3</code>
+                    </div>
+                  </div>
+                </td>
+                <td data-theme="dark">
+                  <div class="button-pair">
+                    <div>
+                      <small>Unpressed</small>
+                      <span class="button-face face-neutral">Fit to width</span>
+                      <code>#f0f6fc / #22262b</code>
+                    </div>
+                    <div>
+                      <small>Pressed</small>
+                      <span class="button-face face-selected">Fit to width</span>
+                      <code>#c9d1d9 / #303a46</code>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <h4 id="other-text-states">Text, badges, and disabled controls</h4>
+        <p class="section-note">
+          The hex beneath each sample gives the visible color of the label or named detail
+          on its background, including any reduced opacity.
+        </p>
+        <div class="table-frame">
+          <table class="ink-table" aria-labelledby="other-text-states">
+            <thead>
+              <tr>
+                <th scope="col">Element and colors</th>
+                <th scope="col">Light theme</th>
+                <th scope="col">Dark theme</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="ink-group" data-theme="light">
+                <th scope="rowgroup" colspan="3">Text and surface pairs</th>
+              </tr>
+              <tr class="ink-added ink-badge">
+                <th scope="row">
+                  Added file badge
+                  <small><code>--accent</code> on <code>--accent-bg</code></small>
+                </th>
+                <td data-theme="light">
+                  <span class="ink-sample">Added</span>
+                  <code>#085ebf</code>
+                </td>
+                <td data-theme="dark">
+                  <span class="ink-sample">Added</span>
+                  <code>#58a6ff</code>
+                </td>
+              </tr>
+              <tr class="ink-modified ink-badge">
+                <th scope="row">
+                  Modified file badge
+                  <small><code>--muted</code> on <code>--panel-raised</code></small>
+                </th>
+                <td data-theme="light">
+                  <span class="ink-sample">Modified</span>
+                  <code>#505a65</code>
+                </td>
+                <td data-theme="dark">
+                  <span class="ink-sample">Modified</span>
+                  <code>#b1bac4</code>
+                </td>
+              </tr>
+              <tr class="ink-tab">
+                <th scope="row">
+                  Inactive tab
+                  <small><code>--tab-label</code> on <code>--bg</code></small>
+                </th>
+                <td data-theme="light">
+                  <span class="ink-sample">Architecture</span>
+                  <code>#4f5964</code>
+                </td>
+                <td data-theme="dark">
+                  <span class="ink-sample">Architecture</span>
+                  <code>#c9d1d9</code>
+                </td>
+              </tr>
+              <tr class="ink-count ink-mono">
+                <th scope="row">
+                  Inactive tab count
+                  <small><code>--faint</code> on <code>--panel-raised</code></small>
+                </th>
+                <td data-theme="light">
+                  <span class="ink-sample">2</span>
+                  <code>#59636e</code>
+                </td>
+                <td data-theme="dark">
+                  <span class="ink-sample">2</span>
+                  <code>#9198a1</code>
+                </td>
+              </tr>
+              <tr class="ink-code ink-mono">
+                <th scope="row">
+                  Source preview
+                  <small><code>--code</code> on <code>--input</code></small>
+                </th>
+                <td data-theme="light">
+                  <span class="ink-sample">export function</span>
+                  <code>#474b50</code>
+                </td>
+                <td data-theme="dark">
+                  <span class="ink-sample">export function</span>
+                  <code>#c6c8ca</code>
+                </td>
+              </tr>
+            </tbody>
+            <tbody>
+              <tr class="ink-group" data-theme="light">
+                <th scope="rowgroup" colspan="3">Text and icons at reduced opacity</th>
+              </tr>
+              <tr class="ink-source-arrow ink-mono">
+                <th scope="row">
+                  Trailing source-link arrow
+                  <small>70% <code>--accent</code> on <code>--panel-raised</code></small>
+                </th>
+                <td data-theme="light">
+                  <span class="ink-sample">
+                    src/ask.mjs
+                    <svg class="ink-part" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M5 12h14m-6-6 6 6-6 6" />
+                    </svg>
+                  </span>
+                  <code>#4886cb</code>
+                </td>
+                <td data-theme="dark">
+                  <span class="ink-sample">
+                    src/ask.mjs
+                    <svg class="ink-part" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M5 12h14m-6-6 6 6-6 6" />
+                    </svg>
+                  </span>
+                  <code>#4880c1</code>
+                </td>
+              </tr>
+              <tr class="ink-path ink-mono">
+                <th scope="row">
+                  Directory tree slash
+                  <small>65% <code>--faint</code> on <code>--input</code></small>
+                </th>
+                <td data-theme="light">
+                  <span class="ink-sample">src<span class="ink-part">/</span></span>
+                  <code>#8a929a</code>
+                </td>
+                <td data-theme="dark">
+                  <span class="ink-sample">src<span class="ink-part">/</span></span>
+                  <code>#666c75</code>
+                </td>
+              </tr>
+              <tr class="ink-separator ink-mono">
+                <th scope="row">
+                  Directory heading separator
+                  <small>60% <code>--faint</code> on <code>--panel</code></small>
+                </th>
+                <td data-theme="light">
+                  <span class="ink-sample">OVERVIEW <span class="ink-part">/</span> UI</span>
+                  <code>#949ba2</code>
+                </td>
+                <td data-theme="dark">
+                  <span class="ink-sample">OVERVIEW <span class="ink-part">/</span> UI</span>
+                  <code>#656a72</code>
+                </td>
+              </tr>
+              <tr class="ink-send ink-disabled">
+                <th scope="row">
+                  Disabled Ask button
+                  <small>60% <code>--accent</code> on <code>--input</code></small>
+                </th>
+                <td data-theme="light">
+                  <span class="ink-sample">Send question ↑</span>
+                  <code>#6096d1</code>
+                </td>
+                <td data-theme="dark">
+                  <span class="ink-sample">Send question ↑</span>
+                  <code>#3d6ea7</code>
+                </td>
+              </tr>
+              <tr class="ink-menu ink-disabled">
+                <th scope="row">
+                  Disabled menu action
+                  <small>45% <code>--text</code> on <code>--panel</code></small>
+                </th>
+                <td data-theme="light">
+                  <span class="ink-sample">Rerun</span>
+                  <code>#909396</code>
+                </td>
+                <td data-theme="dark">
+                  <span class="ink-sample">Rerun</span>
+                  <code>#7f8489</code>
+                </td>
+              </tr>
+              <tr class="ink-previous ink-disabled">
+                <th scope="row">
+                  Disabled slide control
+                  <small>40% <code>--text</code> on <code>--input</code></small>
+                </th>
+                <td data-theme="light">
+                  <span class="ink-sample">Previous</span>
+                  <code>#969a9e</code>
+                </td>
+                <td data-theme="dark">
+                  <span class="ink-sample">Previous</span>
+                  <code>#6d737a</code>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <h3 class="subhead" id="mixed-colors">Selected tab and destructive actions</h3>
+        <p class="section-note">
+          The active tab uses its text color to tint the count background.
+          Delete buttons use 65% <code>--danger</code> and 35% <code>--muted</code> for text.
+          The project and analysis menus use 80% danger and 20% muted for the Delete label
+          and trash icon. The Removed badge, Ask errors, and node deletion errors share that mix.
         </p>
         <div class="pair example-pair">
           <div class="theme-card" data-theme="light">
@@ -1099,6 +1930,16 @@
               <span class="example-tab">Architecture <code>2</code></span>
               <span class="example-delete">Delete analysis</span>
             </div>
+            <div class="examples">
+              <span class="example-menu-delete">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+                </svg>
+                Delete
+              </span>
+              <span class="example-removed">Removed</span>
+            </div>
+            <p class="example-error">Question stopped. You can send it again.</p>
           </div>
           <div class="theme-card" data-theme="dark">
             <div class="theme-heading">
@@ -1108,6 +1949,16 @@
               <span class="example-tab">Architecture <code>2</code></span>
               <span class="example-delete">Delete analysis</span>
             </div>
+            <div class="examples">
+              <span class="example-menu-delete">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+                </svg>
+                Delete
+              </span>
+              <span class="example-removed">Removed</span>
+            </div>
+            <p class="example-error">Question stopped. You can send it again.</p>
           </div>
         </div>
         <div class="table-frame">
@@ -1123,19 +1974,38 @@
                 <th scope="row">
                   Active count background<br><code>.tabs &gt; .active .count</code>
                 </th>
-                <td><code>color-mix(in srgb, currentColor 12%, transparent)</code></td>
+                <td>
+                  <div><code>color-mix(in srgb, currentColor 12%, transparent)</code></div>
+                  On <code>--selected-tab-bg</code>, the fill is <code>#bdc5cd</code> in light and
+                  <code>#47515c</code> in dark. The number inherits <code>--text</code>.
+                </td>
               </tr>
               <tr>
-                <th scope="row">Delete fill<br><code>.button.delete-analysis-confirm</code></th>
+                <th scope="row">
+                  Delete analysis confirmation fill<br><code>.button.delete-analysis-confirm</code>
+                </th>
                 <td><code>color-mix(in srgb, var(--danger-bg) 65%, var(--panel))</code></td>
               </tr>
               <tr>
-                <th scope="row">Delete border</th>
+                <th scope="row">Delete analysis confirmation border</th>
                 <td><code>color-mix(in srgb, var(--danger-line) 55%, var(--border))</code></td>
               </tr>
               <tr>
-                <th scope="row">Delete text</th>
-                <td><code>color-mix(in srgb, var(--danger) 65%, var(--muted))</code></td>
+                <th scope="row">Delete button text</th>
+                <td>
+                  <div><code>color-mix(in srgb, var(--danger) 65%, var(--muted))</code></div>
+                  Light <code>#92363b</code> · Dark <code>#e4918f</code>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  Removed badge text, Delete menu labels and icons, Ask errors, and node deletion
+                  errors
+                </th>
+                <td>
+                  <div><code>color-mix(in srgb, var(--danger) 80%, var(--muted))</code></div>
+                  Light <code>#a22e31</code> · Dark <code>#ef8882</code>
+                </td>
               </tr>
             </tbody>
           </table>

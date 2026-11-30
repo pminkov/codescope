@@ -9,6 +9,12 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font-size: 1rem; line-height: 1.55; }
+.ask-error,
+#node-delete-error,
+.actions-menu .action-delete,
+.file-change-badge[data-change='removed'] {
+  color: color-mix(in srgb, var(--danger) 80%, var(--muted));
+}
 /* Keep one question launcher and its conversation anchored to the viewport. */
 #ask-widget { position: fixed; right: max(24px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); z-index: 60; color: var(--text); font-size: 1rem; line-height: 1.55; }
 #ask-launcher { display: flex; align-items: center; gap: 9px; margin-left: auto; padding: 12px 19px; border: 1px solid var(--accent-line); border-radius: 30px; color: var(--accent); background: var(--accent-bg); box-shadow: 0 5px 24px var(--shadow); font-weight: 600; }
@@ -33,7 +39,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font-size: 1rem; li
 .ask-answer code, .ask-user code { white-space: pre-wrap; }
 .ask-source-link { display: inline; padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--accent-line); text-underline-offset: 3px; overflow-wrap: anywhere; }
 .ask-source-link:hover { text-decoration-color: var(--accent); background: var(--accent-bg); }
-.ask-error { color: var(--danger); overflow-wrap: anywhere; }
+.ask-error { overflow-wrap: anywhere; }
 .ask-progress { margin-top: 18px; font-size: .875rem; color: var(--muted); }
 .ask-progress > div { display: flex; align-items: center; gap: 9px; color: var(--accent); }
 .ask-progress time { margin-left: auto; font: .8125rem ui-monospace, monospace; color: var(--faint); }
@@ -106,12 +112,15 @@ main { padding-bottom: 32px; }
 
 .button { display: inline-flex; align-items: center; gap: 8px; padding: 8px 13px; border: 1px solid var(--border); background: var(--panel); border-radius: 6px; font-size: 1rem; font-weight: 500; }
 .button:hover { background: var(--hover); }
-.button.danger { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger); }
+.button.danger {
+  background: var(--danger-bg);
+  border-color: var(--danger-line);
+  color: color-mix(in srgb, var(--danger) 65%, var(--muted));
+}
 .button.danger:hover { filter: brightness(.96); }
 .button.delete-analysis-confirm {
   background: color-mix(in srgb, var(--danger-bg) 65%, var(--panel));
   border-color: color-mix(in srgb, var(--danger-line) 55%, var(--border));
-  color: color-mix(in srgb, var(--danger) 65%, var(--muted));
 }
 .button > span { font-size: 1.1875rem; line-height: 1; }
 #stack { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -576,7 +585,10 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
 /* Text badges use distinct colors and borders for each file change reason. */
 .file-change-badge { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-width: 94px; padding: 3px 9px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); background: var(--panel-raised); font-size: .75rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
 .file-change-badge[data-change='added'] { color: var(--accent); background: var(--accent-bg); border-color: var(--accent-line); }
-.file-change-badge[data-change='removed'] { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-line); }
+.file-change-badge[data-change='removed'] {
+  background: var(--danger-bg);
+  border-color: var(--danger-line);
+}
 .file-change-badge[data-change='unreadable'] { border-style: dashed; border-color: var(--faint); }
 .file-change-badge[data-change='stale'] {
   color: var(--amber);
@@ -862,7 +874,7 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
 #node-title { font: 550 1.4rem/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; letter-spacing: -.4px; }
 #close-node { flex-shrink: 0; font-size: 1.4375rem; }
 .node-dialog-footer { display: flex; align-items: center; justify-content: flex-end; flex-shrink: 0; gap: 16px; padding: 16px 25px; border-top: 1px solid var(--border); }
-#node-delete-error { flex: 1; margin: 0; color: var(--danger); font-size: .875rem; line-height: 1.6; }
+#node-delete-error { flex: 1; margin: 0; font-size: .875rem; line-height: 1.6; }
 #delete-node-dialog { width: min(600px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 48px); overflow-y: auto; }
 #delete-node-title { font: 550 1.4rem/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
 #close-delete-node { flex-shrink: 0; }
@@ -1070,7 +1082,6 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
 .actions-menu strong, .actions-menu small { display: block; }
 .actions-menu strong { font-size: .875rem; font-weight: 500; }
 .actions-menu small { margin-top: 3px; color: var(--muted); font-size: .75rem; }
-.actions-menu .action-delete { color: var(--danger); }
 .actions-divider { height: 1px; background: var(--border); margin: 5px; }
 .analysis-actions-status { color: var(--muted); font-size: .75rem; padding: 6px 11px; margin: 0; }
 @media (max-width: 800px) {
