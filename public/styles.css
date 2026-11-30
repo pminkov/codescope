@@ -827,7 +827,6 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
 .saved-analysis-list-header .tiny-label { margin: 0; }
 .button.analysis-generate {
   margin-top: 14px;
-  width: 100%;
   justify-content: center;
   background: var(--action-fill);
   border-color: var(--action-line);
