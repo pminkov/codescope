@@ -113,6 +113,31 @@ test('Code Scan lists only direct source directories and updates without model a
   assert.equal(scan.directories[0].files[0].symbols[0].name, 'Store');
 });
 
+// Summarize the entire source inventory, including files with no available declarations.
+test('Code Scan lists each project language once across directories', () => {
+  // Build indexed files using the same language detection as a live scan.
+  const sourceFile = (path) => ({
+    type: 'file', name: path.split('/').at(-1), path,
+    readable: true, codeScan: scanCodeFile(path, ''),
+  });
+
+  const tree = { path: '', children: [
+    sourceFile('main.ts'),
+    { type: 'directory', path: 'src', children: [
+      sourceFile('src/view.tsx'),
+      sourceFile('src/run.exs'),
+      { type: 'file', name: 'large.py', path: 'src/large.py', readable: false },
+    ] },
+  ] };
+  const scan = buildCodeScan(tree);
+  // Directory links are incidental to the project-wide language summary.
+  const directoryUrl = (path) => '#' + path;
+  for (const path of ['', 'src']) {
+    const html = renderCodeScan(scan, path, 'Demo', directoryUrl);
+    assert.match(html, /<dt>Languages<\/dt>\s*<dd>Elixir, Python, TypeScript<\/dd>/);
+  }
+});
+
 // Ensure source-linked outlines escape filenames and symbols and disclose partial counts.
 test('Code Scan renderer escapes content and exposes accessible directory and source controls', () => {
   const scan = { directories: [{ path: 'src/<unsafe>', files: [{
@@ -140,6 +165,6 @@ test('Code Scan renderer escapes content and exposes accessible directory and so
   assert.match(empty.trimStart(), /^<article class="empty-analysis">/);
   for (const view of [html, empty]) {
     const article = view.match(/<article\b[^>]*>([\s\S]*?)<\/article>/)[1];
-    assert.match(article, /CODE SCAN<\/span>\s*<strong role="note">Runs locally without AI/);
+    assert.match(article, /CODE SCAN<\/span>\s*<span role="note">Runs locally without AI<\/span>/);
   }
 });

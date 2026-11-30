@@ -19,7 +19,7 @@ registerDynamicLanguage({ python, swift, go, rust, java, c, cpp, csharp, ruby, k
 const LANGUAGES = new Map([
   ['JavaScript', Lang.JavaScript, 'js jsx mjs cjs'],
   ['TypeScript', Lang.TypeScript, 'ts mts cts'],
-  ['TSX', Lang.Tsx, 'tsx'],
+  ['TypeScript', Lang.Tsx, 'tsx'],
   ['Python', 'python', 'py'], ['Swift', 'swift', 'swift'],
   ['Go', 'go', 'go'], ['Rust', 'rust', 'rs'], ['Java', 'java', 'java'],
   ['C', 'c', 'c'], ['C++', 'cpp', 'cpp cc cxx h hpp hh hxx'],
@@ -27,6 +27,13 @@ const LANGUAGES = new Map([
   ['Kotlin', 'kotlin', 'kt kts'], ['PHP', 'php', 'php'],
   ['Shell', 'bash', 'sh bash zsh'],
   ['Vue', Lang.TypeScript, 'vue'], ['Svelte', Lang.TypeScript, 'svelte'],
+  // These source types contribute to the inventory without a symbol parser.
+  ['Objective-C or MATLAB', null, 'm'], ['Objective-C++', null, 'mm'],
+  ['F#', null, 'fs'], ['Elixir', null, 'ex exs'], ['Erlang', null, 'erl'],
+  ['Lua', null, 'lua'], ['Dart', null, 'dart'], ['Clojure', null, 'clj'],
+  ['ClojureScript', null, 'cljs'], ['Scala', null, 'scala'], ['Perl', null, 'pl'],
+  ['PowerShell', null, 'ps1'], ['R', null, 'r'], ['SQL', null, 'sql'],
+  ['GraphQL', null, 'graphql gql'], ['Protocol Buffers', null, 'proto'], ['HCL', null, 'tf'],
 ].flatMap(
   // Share each language's grammar between its source extensions.
   ([name, parser, extensions]) => extensions.split(' ').map(
@@ -34,10 +41,6 @@ const LANGUAGES = new Map([
     (extension) => [`.${extension}`, { name, parser }],
   ),
 ));
-const OTHER_SOURCE = new Set([
-  '.m', '.mm', '.fs', '.ex', '.exs', '.erl', '.lua', '.dart', '.clj', '.cljs',
-  '.scala', '.pl', '.ps1', '.r', '.sql', '.graphql', '.gql', '.proto', '.tf',
-]);
 const CLASS_KINDS = new Set([
   'class_declaration', 'class_definition', 'class', 'class_specifier',
   'struct_specifier', 'struct_item', 'enum_item', 'trait_item',
@@ -58,7 +61,7 @@ const cachedScans = new Map();
 export function isCodeFile(path) {
   const extension = extname(path).toLowerCase();
 
-  return LANGUAGES.has(extension) || OTHER_SOURCE.has(extension);
+  return LANGUAGES.has(extension);
 }
 
 // Find declaration names without mistaking parameters or body identifiers for names.
@@ -169,9 +172,9 @@ export function scanCodeFile(path, content) {
     lines: lines.length, nonBlankLines: lines.filter(
       // Nonblank counts include comments and are labeled explicitly in the UI.
       (line) => line.trim(),
-    ).length, symbols: [], status: language ? 'complete' : 'unsupported' };
+    ).length, symbols: [], status: language?.parser ? 'complete' : 'unsupported' };
 
-  if (language) {
+  if (language?.parser) {
     try {
       const source = ['.vue', '.svelte'].includes(extension) ? componentScript(content) : content;
       const root = parse(language.parser, source).root();
@@ -195,10 +198,21 @@ export function buildCodeScan(tree) {
     const directory = stack.pop();
     const files = [];
     for (const node of directory.children || []) {
-      if (node.type === 'directory') stack.push(node);
-      else if (isCodeFile(node.path)) files.push({ path: node.path, name: node.name,
-        readable: node.readable, ...(node.codeScan || { lines: null,
-          nonBlankLines: null, symbols: [], status: 'unavailable' }) });
+      if (node.type === 'directory') {
+        stack.push(node);
+        continue;
+      }
+
+      const language = LANGUAGES.get(extname(node.path).toLowerCase());
+      if (!language) continue;
+      const scan = node.codeScan || {
+        language: language.name,
+        lines: null,
+        nonBlankLines: null,
+        symbols: [],
+        status: 'unavailable',
+      };
+      files.push({ path: node.path, name: node.name, readable: node.readable, ...scan });
     }
     if (files.length) directories.push({ path: directory.path, name: directory.name, files });
   }

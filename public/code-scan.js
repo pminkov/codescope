@@ -3,7 +3,7 @@ import { escapeHtml as escape } from './content.js';
 const CODE_SCAN_LABEL = /* HTML */ `
   <div class="scan-heading-label">
     <span class="eyebrow">CODE SCAN</span>
-    <strong role="note">Runs locally without AI</strong>
+    <span role="note">Runs locally without AI</span>
   </div>
 `;
 
@@ -61,6 +61,11 @@ export function renderCodeScan(scan, selection, projectName, directoryUrl) {
     // Count the current source inventory without counting navigation-only ancestors.
     (directory) => directory.files,
   );
+  const languages = new Set();
+  for (const file of files) {
+    if (file.language) languages.add(file.language);
+  }
+  const languageList = [...languages].sort().join(', ');
   const totalLines = files.reduce(
     // Unreadable files have an unknown count and are disclosed alongside this total.
     (total, file) => total + (file.lines || 0),
@@ -83,6 +88,10 @@ export function renderCodeScan(scan, selection, projectName, directoryUrl) {
           <dl>
             <div><dt>Source files</dt><dd>${files.length.toLocaleString()}</dd></div>
             <div><dt>Lines</dt><dd>${totalLines.toLocaleString()}</dd></div>
+            <div class="scan-languages">
+              <dt>Languages</dt>
+              <dd>${escape(languageList || 'Unknown')}</dd>
+            </div>
           </dl>
           ${unknown ? `<p>${unknown} files without line counts</p>` : ''}
         </div>
