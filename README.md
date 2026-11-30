@@ -39,7 +39,7 @@
 
 | View | What you can explore |
 | --- | --- |
-| [Code Scan][code-scan] | See line counts by file and jump to class, method, and function declarations in supported languages. |
+| [Code Scan][code-scan] | Browse indexed folders and files, see source file counts by folder, and jump to functions and methods in supported languages. |
 | [Directories][directories] | Browse the folder tree to learn what each directory contains and which file to read first. |
 | [Architecture][architecture] | Map the components of a system or subsystem and select one to inspect its dependencies and source. |
 | [Areas][areas] | Break a feature or service into smaller responsibilities and find the source files that implement each one. |

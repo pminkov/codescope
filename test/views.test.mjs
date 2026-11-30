@@ -5,11 +5,11 @@ import { renderAnalysisMenu } from '../public/ui/analysis-controls.js';
 import { renderNewAnalysisFormContent } from '../public/ui/new-analysis.js';
 import { renderSourceButton, renderSourceDisclosure } from '../public/ui/source-links.js';
 import { renderSourcePreview } from '../public/ui/source-preview.js';
+import { renderDirectoriesView } from '../public/views/directories.js';
 import {
-  renderDirectoriesView,
   renderDirectoryTree,
   renderDirectorySearchResults,
-} from '../public/views/directories.js';
+} from '../public/ui/directory-navigation.js';
 import { renderFlowsView } from '../public/views/flows.js';
 import { renderAreasView } from '../public/views/areas.js';
 import { renderPresentationsView } from '../public/views/presentations.js';

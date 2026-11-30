@@ -5,8 +5,20 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { isCodeFile, scanCodeFile, buildCodeScan } from '../src/code-scan.mjs';
 import { indexProject } from '../src/analysis.mjs';
-import { renderCodeScan } from '../public/code-scan.js';
+import { buildScanDirectoryView, renderCodeScan } from '../public/code-scan.js';
 import { renderScanLanguageRows, summarizeScanLanguages } from '../public/views/scan-languages.js';
+
+// Build directory fixtures with the same project-relative paths as the index.
+function folder(path, children) {
+  return { path, name: path.split('/').at(-1) || 'Demo', type: 'directory', children };
+}
+
+// Render a selected directory through the same inventory join used by the browser.
+function renderFolder(project, path, expanded = new Set([''])) {
+  return renderCodeScan(buildScanDirectoryView(project, path), {
+    expanded, query: '', projectName: 'Demo', directoryUrl: encodeURI,
+  });
+}
 
 // Exercise real syntax trees, ownership, source positions, and comment/string exclusions.
 test('Code Scan retains classes, methods, arrow functions, and nested declarations', () => {
@@ -114,6 +126,59 @@ test('Code Scan lists only direct source directories and updates without model a
   assert.equal(scan.directories[0].files[0].symbols[0].name, 'Store');
 });
 
+// Keep parent folders navigable and count all descendants without mixing their file lists.
+test('Code Scan shows subtree counts, child folders, and direct files with their functions', () => {
+  // Give each file a unique function so the test can identify which folder owns it.
+  const source = (path, name) => ({
+    path, name: path.split('/').at(-1), type: 'file', readable: true,
+    codeScan: scanCodeFile(path, 'function ' + name + '() {}'),
+  });
+
+  const tree = folder('', [
+    source('main.js', 'main'),
+    { type: 'file', name: 'config.json', path: 'config.json', readable: true },
+    folder('docs', [
+      { type: 'file', name: 'notes.md', path: 'docs/notes.md', readable: true },
+      { type: 'file', name: 'a&b.bin', path: 'docs/a&b.bin', readable: false },
+    ]),
+    folder('empty', []),
+    folder('src', [folder('src/lib', [
+      source('src/lib/a.js', 'first'), source('src/lib/c.js', 'second'),
+      folder('src/lib/nested', [source('src/lib/nested/b.js', 'nestedFn')]),
+    ])]),
+    folder('src-new', [source('src-new/next.js', 'next')]),
+  ]);
+  const project = { tree, codeScan: buildCodeScan(tree) };
+  for (const [path, count] of [['', 5], ['docs', 0], ['empty', 0], ['src', 3], ['src/lib', 3]]) {
+    assert.equal(buildScanDirectoryView(project, path).selected.fileCount, count);
+  }
+  // Inspect the content pane separately from the tree, where ancestor links also appear.
+  const content = (path) => renderFolder(project, path).split('<article class="scan-content">')[1];
+
+  assert.match(content('removed'), /<h2>Demo<\/h2>/);
+  assert.match(content(''), /data-symbol="main"/);
+  assert.match(content(''), /class="folder-card" href="docs"/);
+  assert.match(content(''), /class="scan-other-files"[\s\S]*?data-source="config.json"/);
+  const docs = content('docs');
+  const NO_SOURCE_NOTICE = /role="note">No source files directly in this folder\.<\/span>/;
+  assert.match(docs, NO_SOURCE_NOTICE);
+  assert.equal(docs.match(/<h4>Non-source files<\/h4>/g)?.length, 1);
+  assert.match(docs, /<ul>\s*<li>\s*<button[^>]*data-source="docs\/notes.md"/);
+  assert.match(docs, /<li>a&amp;b\.bin<\/li>/);
+  assert.doesNotMatch(docs, /class="scan-file"|Not scanned for functions|scan-count-note/);
+  assert.match(content('empty'), NO_SOURCE_NOTICE);
+  assert.match(content('src'), NO_SOURCE_NOTICE);
+  assert.doesNotMatch(content(''), NO_SOURCE_NOTICE);
+  assert.match(content('src'), /class="folder-card" href="src\/lib"/);
+  assert.doesNotMatch(content('src'), /data-symbol=/);
+  const lib = content('src/lib');
+  assert.match(lib, /class="folder-card" href="src\/lib\/nested"/);
+  assert.match(lib, /data-symbol="first"/);
+  assert.match(lib, /data-symbol="second"/);
+  assert.doesNotMatch(lib, /data-symbol="nestedFn"/);
+  assert.match(content('src/lib/nested'), /data-symbol="nestedFn"/);
+});
+
 // Summarize the entire source inventory, including files with no available declarations.
 test('Code Scan counts files and physical lines per language across directories', () => {
   // Build indexed files using the same language detection as a live scan.
@@ -132,10 +197,8 @@ test('Code Scan counts files and physical lines per language across directories'
     ] },
   ] };
   const scan = buildCodeScan(tree);
-  // Directory links are incidental to the project-wide language summary.
-  const directoryUrl = (path) => '#' + path;
   for (const path of ['', 'src']) {
-    const html = renderCodeScan(scan, path, 'Demo', directoryUrl);
+    const html = renderFolder({ tree, codeScan: scan }, path);
     assert.match(html, /aria-controls="scan-languages-dialog"/);
     assert.match(html, /id="scan-language-names">C, Elixir, TypeScript</);
     assert.match(html, /<dt>Source files<\/dt><dd>5<\/dd>/);
@@ -165,10 +228,8 @@ test('Code Scan renderer escapes content and exposes accessible directory and so
     ...scanCodeFile('app.js', 'class Store { save() {} }'),
   }, { path: 'src/<unsafe>/huge.js', name: 'huge.js', readable: false,
     lines: null, nonBlankLines: null, symbols: [], status: 'unavailable' }] }] };
-  const html = renderCodeScan(scan, 'removed', 'Demo',
-    // Build a safe relative link for the isolated renderer fixture.
-    (path) => `/projects/demo/code-scan/${encodeURIComponent(path)}`,
-  );
+  const tree = folder('', [folder('src', [folder('src/<unsafe>', scan.directories[0].files)])]);
+  const html = renderFolder({ tree, codeScan: scan }, 'src/<unsafe>', new Set(['', 'src']));
   assert.match(html, /aria-current="page"/);
   assert.match(html, /&lt;app&gt;\.js/);
   assert.doesNotMatch(html, /<unsafe>|<app>/);
@@ -178,15 +239,14 @@ test('Code Scan renderer escapes content and exposes accessible directory and so
   assert.match(html, /id="scan-language-names">JavaScript, Unknown</);
   assert.match(html, /Line count unavailable/);
   assert.match(html, /data-scan-refresh/);
-  // Empty scans do not request any directory URLs.
-  const unusedDirectoryUrl = () => '';
-  const empty = renderCodeScan({ directories: [] }, '', 'Demo', unusedDirectoryUrl);
+  const docsOnly = folder('', [{ path: 'readme.md', name: 'readme.md', readable: true }]);
+  const empty = renderFolder({ tree: docsOnly, codeScan: { directories: [] } }, '');
+  assert.match(empty, /data-source="readme.md"/);
   assert.match(empty, /No source code found/);
   assert.doesNotMatch(empty, /aria-controls="scan-languages-dialog"/);
   assert.match(html.trimStart(), /^<div class="workspace scan-workspace">/);
-  assert.match(empty.trimStart(), /^<article class="empty-analysis">/);
   for (const view of [html, empty]) {
     const article = view.match(/<article\b[^>]*>([\s\S]*?)<\/article>/)[1];
-    assert.match(article, /CODE SCAN<\/span>\s*<span role="note">Runs locally without AI<\/span>/);
+    assert.match(article, /CODE SCAN<\/span>\s*<span[^>]+role="note">Runs locally without AI/);
   }
 });

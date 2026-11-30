@@ -12,6 +12,7 @@ export const ASSETS = {
   '/ask.js': ['ask.js', 'text/javascript'],
   '/dialog-stack.js': ['dialog-stack.js', 'text/javascript'],
   '/ui/icons.js': ['ui/icons.js', 'text/javascript'],
+  '/ui/directory-navigation.js': ['ui/directory-navigation.js', 'text/javascript'],
   '/ui/source-links.js': ['ui/source-links.js', 'text/javascript'],
   '/ui/source-preview.js': ['ui/source-preview.js', 'text/javascript'],
   '/ui/analysis-controls.js': ['ui/analysis-controls.js', 'text/javascript'],

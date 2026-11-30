@@ -3,11 +3,8 @@ import { renderAnalysisChanges, formatAnalysisDate } from './ui/analysis-control
 import { renderNewAnalysisFormContent } from './ui/new-analysis.js';
 import { renderSourcePreview } from './ui/source-preview.js';
 import { renderEmptyProjectWorkspace, renderProjectLoadError } from './views/workspace.js';
-import {
-  renderDirectoriesView,
-  renderDirectoryTree,
-  renderDirectorySearchResults,
-} from './views/directories.js';
+import { renderDirectoriesView } from './views/directories.js';
+import { renderDirectoryTree, renderDirectorySearchResults } from './ui/directory-navigation.js';
 import { renderFlowsView } from './views/flows.js';
 import { renderNounsView, renderNounDetails } from './views/nouns.js';
 import { renderAreasView } from './views/areas.js';
@@ -32,8 +29,8 @@ import {
 import { setupSequenceZoom } from './sequence-diagram.js';
 import { routeGraphEdges } from './graph-routing.js';
 import { getAnalysisEntries } from './analysis-list.js';
-import { renderCodeScan } from './code-scan.js';
-import { renderScanLanguageRows, summarizeScanLanguages } from './views/scan-languages.js';
+import { buildScanDirectoryView, renderCodeScan } from './code-scan.js';
+import { renderScanLanguageRows } from './views/scan-languages.js';
 import { setupAsk } from './ask.js';
 import { setupDialogStack } from './dialog-stack.js';
 
@@ -51,8 +48,8 @@ const DEMO_SNAPSHOT_URL = `./project.json${new URL(import.meta.url).search}`;
 let demoCitations;
 let demoSourceFiles;
 let data;
-let expanded = new Set(['']);
-let query = '';
+let directoryNavigation = { expanded: new Set(['']), query: '' };
+let scanNavigation = { expanded: new Set(['']), query: '' };
 let sourceRequest = 0;
 const detailState = new Map();
 let diagramObserver;
@@ -123,18 +120,13 @@ function currentAskContext() {
         // Use the same first-flow fallback as the visible content.
         (flow) => flow.id === selection,
       ) || data.flows[0];
-  if (tab === 'directories')
-    selected =
-      flattenTree(data.tree).find(
-        // A missing directory is displayed as the project root by the directory view.
-        (entry) => entry.type === 'directory' && entry.path === selection,
-      ) || data.tree;
-  if (tab === 'code-scan')
-    selected =
-      data.codeScan?.directories.find(
-        // Code Scan defaults to its first directory containing source files.
-        (directory) => directory.path === selection,
-      ) || data.codeScan?.directories[0];
+  if (tab === 'directories' || tab === 'code-scan') {
+    const folder = flattenTree(data.tree).find(
+      // Both directory browsers display the root when a selected folder disappears.
+      (entry) => entry.type === 'directory' && entry.path === selection,
+    ) || data.tree;
+    selected = tab === 'code-scan' ? { path: folder.path } : folder;
+  }
   const LABELS = {
     directories: 'Directories',
     'code-scan': 'Code Scan',
@@ -292,34 +284,77 @@ function openAnalysisChanges() {
   if (!dialog.open) dialog.showModal();
 }
 
-// Render the selected directory and attach its search behavior.
+// Expand a deep-linked directory's ancestors so its row is visible in the tree.
+function revealDirectoryAncestors(path, expanded) {
+  const segments = path.split('/');
+  for (let index = 0; index < segments.length; index++)
+    expanded.add(segments.slice(0, index).join('/'));
+}
+
+// Filter or expand the current tree without replacing the folder contents or search input.
+function bindDirectoryNavigation(root, selected, state, makeUrl) {
+  const container = selectElement('#tree-container');
+
+  // Update only the list so typing or toggling a folder keeps its place in the view.
+  function refreshTree() {
+    const tree = renderDirectoryTree(root, selected, {
+      ...state, projectName: data.name, directoryUrl: makeUrl,
+    });
+    container.innerHTML = renderDirectorySearchResults(tree);
+  }
+
+  // Filter both matching directories and their ancestors while the query is active.
+  selectElement('#directory-search').addEventListener('input', (event) => {
+    state.query = event.target.value;
+    refreshTree();
+  });
+
+  // Keep branch expansion independent of selecting a folder.
+  container.addEventListener('click', (event) => {
+    const toggle = event.target.closest('[data-expand]');
+    if (!toggle) return;
+    const path = toggle.dataset.expand;
+    if (state.expanded.has(path)) state.expanded.delete(path);
+    else state.expanded.add(path);
+    refreshTree();
+    container.querySelector(`[data-expand="${CSS.escape(path)}"]`)?.focus({ preventScroll: true });
+  });
+}
+
+// Render the selected directory and attach its navigation.
 function renderDirectories() {
   const node =
     flattenTree(data.tree).find(
       // A missing directory falls back to the project root.
       (entry) => entry.type === 'directory' && entry.path === currentRoute().selection,
     ) || data.tree;
-  const segments = node.path.split('/');
-  for (let index = 0; index < segments.length; index++)
-    expanded.add(segments.slice(0, index).join('/'));
+  revealDirectoryAncestors(node.path, directoryNavigation.expanded);
 
   selectElement('#view').innerHTML = renderDirectoriesView(data, node, {
-    query,
-    expanded,
+    ...directoryNavigation,
     projectUrl,
     actionsBusy: isAnalysisBusy(),
   });
-  // Refresh only navigation when the user filters directories.
-  selectElement('#directory-search').addEventListener('input', (event) => {
-    query = event.target.value;
-    const tree = renderDirectoryTree(data.tree, node.path, {
-      expanded,
-      query,
-      projectName: data.name,
-      directoryUrl,
-    });
-    selectElement('#tree-container').innerHTML = renderDirectorySearchResults(tree);
+  bindDirectoryNavigation(data.tree, node.path, directoryNavigation, directoryUrl);
+}
+
+// Render the selected source folder and keep the project-wide language breakdown in sync.
+function renderCodeScanView() {
+  const view = buildScanDirectoryView(data, currentRoute().selection);
+  const { root, selected, totals } = view;
+  if (scanNavigation.selection !== selected.path) {
+    revealDirectoryAncestors(selected.path, scanNavigation.expanded);
+    scanNavigation.expanded.add(selected.path);
+    scanNavigation.selection = selected.path;
+  }
+  // Link tree rows and subdirectory cards to the same bookmarkable Code Scan route.
+  const scanUrl = (path) => projectUrl('code-scan', path);
+  selectElement('#view').innerHTML = renderCodeScan(view, {
+    ...scanNavigation, projectName: data.name, directoryUrl: scanUrl,
   });
+  bindDirectoryNavigation(root, selected.path, scanNavigation, scanUrl);
+  selectElement('#scan-language-rows').innerHTML = renderScanLanguageRows(totals.languages);
+  if (!totals.files && scanLanguagesDialog.open) scanLanguagesDialog.close();
 }
 
 // Resolve a saved deck using the same default as its navigation and Ask context.
@@ -870,19 +905,8 @@ function render() {
   else if (tab === 'endpoints') renderEndpoints();
   else if (tab === 'sequences') renderSequences();
   else if (tab === 'presentations') renderPresentations();
-  else if (tab === 'code-scan') {
-    const totals = summarizeScanLanguages(data.codeScan?.directories || []);
-    selectElement('#view').innerHTML = renderCodeScan(
-      data.codeScan,
-      currentRoute().selection,
-      data.name,
-      // Keep directory selections addressable through reloads and Back/Forward.
-      (path) => projectUrl('code-scan', path),
-      totals,
-    );
-    selectElement('#scan-language-rows').innerHTML = renderScanLanguageRows(totals.languages);
-    if (!totals.files && scanLanguagesDialog.open) scanLanguagesDialog.close();
-  } else if (tab === 'all') renderAllAnalyses();
+  else if (tab === 'code-scan') renderCodeScanView();
+  else if (tab === 'all') renderAllAnalyses();
   else renderDirectories();
   if (IS_DEMO) updateDemoSourceControls(selectElement('#view'));
   ask.refresh();
@@ -1248,8 +1272,8 @@ async function loadCurrentProject({ quiet = false } = {}) {
       previous?.sourceVersion !== next.sourceVersion ||
       previous?.job?.status !== next.job?.status;
     if (previous?.id !== next.id) {
-      expanded = new Set(['']);
-      query = '';
+      directoryNavigation = { expanded: new Set(['']), query: '' };
+      scanNavigation = { expanded: new Set(['']), query: '' };
       detailState.clear();
       selectElement('#source-dialog').close();
       selectElement('#action-dialog').close('no');
@@ -2168,25 +2192,6 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('[data-analysis-changes]')) openAnalysisChanges();
   const node = event.target.closest('button[data-node]');
   if (node) openNodeDetails(node.dataset.node);
-  const toggle = event.target.closest('[data-expand]');
-  if (toggle) {
-    const path = toggle.dataset.expand;
-    if (expanded.has(path)) expanded.delete(path);
-    else expanded.add(path);
-    const selected =
-      flattenTree(data.tree).find(
-        // Retain the selected directory while updating expanded tree nodes.
-        (entry) => entry.path === currentRoute().selection,
-      )?.path || '';
-    selectElement('#tree-container').innerHTML = renderDirectorySearchResults(
-      renderDirectoryTree(data.tree, selected, {
-        expanded,
-        query,
-        projectName: data.name,
-        directoryUrl,
-      }),
-    );
-  }
 });
 
 // Switch between the actual inputs generated for this job's analysis stages.
