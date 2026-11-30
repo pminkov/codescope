@@ -911,7 +911,8 @@ const postJson = (url, body = {}) =>
   });
 
 // Build an API URL for the current project and optional action.
-const projectApiUrl = (action = '') => `/api/projects/${data.id}${action ? `/${action}` : ''}`;
+const projectApiUrl = (action = '', id = data.id) =>
+  `/api/projects/${id}${action ? `/${action}` : ''}`;
 
 // Show a request error in the project notice area.
 function showError(message) {
@@ -920,15 +921,25 @@ function showError(message) {
   `;
 }
 
+// Use registry progress for the selected project while its source scan is loading.
+function currentJobProject() {
+  const { id } = currentRoute();
+  if (data?.id === id) return data;
+
+  // The registry includes the latest job even before the full workspace is available.
+  return projects.find((project) => project.id === id);
+}
+
 // Tick only the elapsed label so the progress list and analysis view stay in place.
 function updateJobElapsedTime() {
   const timer = selectElement('#job-elapsed-time');
-  if (timer) timer.textContent = formatJobElapsed(data?.job);
+  if (timer) timer.textContent = formatJobElapsed(currentJobProject()?.job);
 }
 
 // Close a finished job's panel without changing its results or saved progress history.
 function dismissJobProgress() {
-  if (!data || !jobDismissals.dismiss(data.id, data.job)) return;
+  const project = currentJobProject();
+  if (!project || !jobDismissals.dismiss(project.id, project.job)) return;
   renderJob();
   const nextControl =
     selectElement('.analysis-actions > summary') || selectElement('#project-actions > summary');
@@ -982,7 +993,7 @@ async function loadJobPrompts() {
     status.hidden = result.prompts.length > 0;
     selectElement('#job-prompts-content').hidden = !result.prompts.length;
     if (!result.prompts.length) {
-      const pending = ['queued', 'running'].includes(data?.job?.status);
+      const pending = ['queued', 'running'].includes(currentJobProject()?.job?.status);
       const message = pending
         ? 'The prompt will appear when the analysis stage starts.'
         : 'No saved prompt is available for this job.';
@@ -1021,10 +1032,11 @@ async function loadJobPrompts() {
 
 // Open the current job's exact input and its saved file location.
 function openJobPrompts() {
-  if (!data?.job) return;
+  const project = currentJobProject();
+  if (!project?.job) return;
   const dialog = selectElement('#job-prompts-dialog');
-  dialog.dataset.projectId = data.id;
-  dialog.dataset.jobId = data.job.id;
+  dialog.dataset.projectId = project.id;
+  dialog.dataset.jobId = project.job.id;
   selectElement('#job-prompts-status').textContent = 'Loading prompt…';
   selectElement('#job-prompts-status').hidden = false;
   selectElement('#job-prompts-content').hidden = true;
@@ -1041,14 +1053,15 @@ function renderJob() {
   clearInterval(jobElapsedTimer);
   clearTimeout(jobDismissalTimer);
   const panel = selectElement('#job-panel');
-  const job = data?.job;
+  const project = currentJobProject();
+  const job = project?.job;
   const promptDialog = selectElement('#job-prompts-dialog');
   if (promptDialog.open) {
-    if (promptDialog.dataset.projectId !== data?.id || promptDialog.dataset.jobId !== job?.id)
+    if (promptDialog.dataset.projectId !== project?.id || promptDialog.dataset.jobId !== job?.id)
       promptDialog.close();
     else loadJobPrompts();
   }
-  if (!job || job.kind === 'index' || jobDismissals.isDismissed(data.id, job)) {
+  if (!job || job.kind === 'index' || jobDismissals.isDismissed(project.id, job)) {
     panel.innerHTML = '';
     delete panel.dataset.signature;
     delete panel.dataset.jobId;
@@ -1059,15 +1072,15 @@ function renderJob() {
   const busy = ['queued', 'running'].includes(job.status);
   const completed = job.status === 'completed';
   const messages = getJobMessages(job);
-  const resultLinks = getJobAnalysisTargets(data).map(
+  const resultLinks = getJobAnalysisTargets(project).map(
     // Open the active analysis view or its saved result from any other tab.
     (target) => ({
-      href: projectUrl(target.tab, target.selection),
+      href: projectUrl(target.tab, target.selection, project.id),
       label: target.label,
     }),
   );
   const signature = JSON.stringify([
-    data.id,
+    project.id,
     job.id,
     job.kind,
     job.assistant,
@@ -1155,8 +1168,19 @@ function updateHeader() {
 
 // Reload the registered projects and update the project picker.
 async function loadProjects() {
-  projects = (await fetchJson('/api/projects')).projects;
-  renderProjectPicker();
+  const sequence = loadSequence;
+  const result = await fetchJson('/api/projects');
+  if (sequence !== loadSequence) return;
+
+  const sameOptions = projects.length > 0 && projects.length === result.projects.length &&
+    result.projects.every(
+      // Keep the native picker open when only job metadata changes.
+      (project, index) =>
+        project.id === projects[index].id && project.name === projects[index].name,
+    );
+  projects = result.projects;
+  if (!sameOptions) renderProjectPicker();
+  if (currentRoute().id !== data?.id) renderJob();
 }
 
 // Populate the project picker from the current registry or the exported project.
@@ -1174,7 +1198,8 @@ function renderProjectPicker() {
         <option value="">No projects yet</option>
       `;
   selectElement('#project-picker').disabled = IS_DEMO || !projects.length;
-  if (data) selectElement('#project-picker').value = data.id;
+  const { id } = currentRoute();
+  if (id) selectElement('#project-picker').value = id;
 }
 
 // Render the static snapshot or load the current local project and poll active jobs.
@@ -1187,6 +1212,15 @@ async function loadCurrentProject({ quiet = false } = {}) {
   const sequence = ++loadSequence;
   const id = currentRoute().id;
   if (!id) return;
+
+  if (!quiet) {
+    selectElement('#project-picker').value = id;
+    renderJob();
+  }
+  // Refresh picker metadata independently so a slow scan cannot hold up the progress card.
+  const registryUpdate = loadProjects().catch(() => {
+    // The last registry remains usable and the project response also includes its job.
+  });
 
   try {
     const next = await fetchJson(`/api/projects/${id}`);
@@ -1218,8 +1252,6 @@ async function loadCurrentProject({ quiet = false } = {}) {
       /* Preference storage is optional. */
     }
 
-    await loadProjects();
-    if (sequence !== loadSequence || id !== currentRoute().id) return;
     updateHeader();
     if (
       previous?.id === next.id &&
@@ -1257,7 +1289,9 @@ async function loadCurrentProject({ quiet = false } = {}) {
     if (sequence !== loadSequence || id !== currentRoute().id) return;
     showError(error.message);
     if (!data || data.id !== id) selectElement('#view').innerHTML = renderProjectLoadError();
-    if (quiet)
+    await registryUpdate;
+    if (sequence !== loadSequence || id !== currentRoute().id) return;
+    if (quiet || ['queued', 'running'].includes(currentJobProject()?.job?.status))
       pollTimer = setTimeout(
         // Retry a failed background poll after a short delay.
         () => loadCurrentProject({ quiet: true }),
@@ -1495,19 +1529,21 @@ async function runAnalysisAction(action, kind, id) {
 
 // Confirm, submit, or retry a project job and refresh its state.
 async function runAction(action) {
-  if (!data || deletingProject || analysisActionPending) return;
-  const projectId = data.id;
+  const project = ['retry', 'cancel'].includes(action) ? currentJobProject() : data;
+  if (!project || project.id !== currentRoute().id || deletingProject || analysisActionPending)
+    return;
+  const projectId = project.id;
 
   try {
     if (action === 'delete' && !(await confirmProjectDeletion())) return;
-    if (data?.id !== projectId || blockDemoAction()) return;
+    if (currentRoute().id !== projectId || blockDemoAction()) return;
     if (action === 'delete') {
       await deleteCurrentProject(projectId);
 
       return;
     }
     if (action === 'retry') {
-      const job = data.job;
+      const job = project.job;
       await postJson(
         job.analysisId
           ? analysisActionUrl(
@@ -1525,6 +1561,7 @@ async function runAction(action) {
                     .includes(job.kind)
                     ? job.kind
                     : 'analysis',
+              projectId,
             ),
         job.modificationPrompt
           ? { prompt: job.modificationPrompt }
@@ -1537,7 +1574,7 @@ async function runAction(action) {
                 : {},
       );
     } else {
-      const result = await postJson(projectApiUrl(action));
+      const result = await postJson(projectApiUrl(action, projectId));
       if (['directories', 'endpoints'].includes(action) && data?.id === projectId)
         data.job = result;
     }

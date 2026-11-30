@@ -246,6 +246,19 @@ test('queued and running jobs expose analysis navigation before completion', () 
   }
 });
 
+// Keep a rerun linked to its saved result while returning to a project with a slow source scan.
+test('active progress links use the same revision target before and after a project loads', () => {
+  const project = {
+    id: 'project-a',
+    job: { kind: 'flow', status: 'running', analysisId: 'revised-flow' },
+  };
+  const expected = [{ tab: 'flows', selection: 'revised-flow', label: 'Open analysis' }];
+  assert.deepEqual(getJobAnalysisTargets(project), expected);
+  assert.deepEqual(getJobAnalysisTargets({
+    ...project, flows: [{ id: 'first-flow' }, { id: 'revised-flow' }],
+  }), expected);
+});
+
 // Endpoint discovery always opens the single inventory rather than a numbered result URL.
 test('endpoint jobs open the project-wide inventory during and after discovery', () => {
   const expected = [{ tab: 'endpoints', selection: '', label: 'Open analysis' }];
