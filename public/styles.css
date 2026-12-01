@@ -1245,6 +1245,16 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 
 /* Keep the menu by the picker, with room to open on narrow screens. */
 .project-actions .actions-menu { left: 0; right: auto; }
+.project-actions-heading {
+  margin: 0;
+  padding: 9px 11px 2px;
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.project-actions-heading:has(span:empty) { display: none; }
+.project-actions-heading span { color: var(--text); font-weight: 650; }
 .project-actions-trigger {
   display: flex;
   align-items: center;

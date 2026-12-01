@@ -1240,6 +1240,7 @@ function updateHeader() {
   const busy = ['queued', 'running'].includes(data.job?.status);
   document.title = `${data.name} · CodeScope`;
   selectElement('#project-info-title').textContent = data.name;
+  selectElement('#project-actions-name').textContent = data.name;
   selectElement('#project-path').textContent = data.root || '';
   selectElement('#project-path').title = data.root || '';
   selectElement('#stack').innerHTML =
@@ -1740,6 +1741,7 @@ function renderEmptyWorkspace() {
   selectElement('#project-info-dialog').close();
   selectElement('#last-analysis-dialog').close();
   selectElement('#project-info-title').textContent = '';
+  selectElement('#project-actions-name').textContent = '';
   selectElement('#project-path').textContent = '';
   selectElement('#project-path').title = '';
   selectElement('#stack').innerHTML = '';
