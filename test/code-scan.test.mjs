@@ -131,7 +131,7 @@ test('Code Scan shows subtree counts, child folders, and direct files with their
   // Give each file a unique function so the test can identify which folder owns it.
   const source = (path, name) => ({
     path, name: path.split('/').at(-1), type: 'file', readable: true,
-    codeScan: scanCodeFile(path, 'function ' + name + '() {}'),
+    codeScan: scanCodeFile(path, 'function ' + name + '() {\n}'),
   });
 
   const tree = folder('', [
@@ -155,6 +155,9 @@ test('Code Scan shows subtree counts, child folders, and direct files with their
   // Inspect the content pane separately from the tree, where ancestor links also appear.
   const content = (path) => renderFolder(project, path).split('<article class="scan-content">')[1];
 
+  assert.match(content(''), /<p class="lead">5 source files · 10 lines<\/p>/);
+  assert.match(content('src'), /class="file-count">\s*3 source files · 6 lines/);
+  assert.match(content('empty'), /0 source files · 0 lines/);
   assert.match(content('removed'), /<h2>Demo<\/h2>/);
   assert.match(content(''), /data-symbol="main"/);
   assert.match(content(''), /class="folder-card" href="docs"/);
@@ -172,6 +175,10 @@ test('Code Scan shows subtree counts, child folders, and direct files with their
   assert.match(content('src'), /class="folder-card" href="src\/lib"/);
   assert.doesNotMatch(content('src'), /data-symbol=/);
   const lib = content('src/lib');
+  const breadcrumb = lib.match(/<nav class="directory-breadcrumb"[^>]*>([\s\S]*?)<\/nav>/)[1];
+  assert.match(breadcrumb, /href="">Demo<\/a>/);
+  assert.match(breadcrumb, /href="src">src<\/a>/);
+  assert.match(breadcrumb, /href="src\/lib" aria-current="page">lib<\/a>/);
   assert.match(lib, /class="folder-card" href="src\/lib\/nested"/);
   assert.match(lib, /data-symbol="first"/);
   assert.match(lib, /data-symbol="second"/);
