@@ -64,9 +64,8 @@ npm ci
 npm start
 ```
 
-Open [127.0.0.1:4310](http://127.0.0.1:4310) and choose **Add project**. Select
-the `codescope` folder you just cloned, or paste the absolute path to another
-project. It opens in **Code Scan**, which reads source locally without using AI.
+Open [127.0.0.1:4310](http://127.0.0.1:4310) and choose **Add project**. Enter
+the absolute path to the `codescope` folder you just cloned or to another project. It opens in **Code Scan**, which reads source locally without using AI.
 In **Directories**, choose **Run directory analysis** for AI-generated explanations.
 In **Architecture**, choose **New architecture diagram** to request a diagram.
 

@@ -498,6 +498,14 @@ dialog[open] { display: flex; flex-direction: column; }
 dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
 .source-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 25px 14px; }
 .source-heading h2 { margin: 6px 0 0; font: 0.9375rem/1.5 ui-monospace, SFMono-Regular, monospace; overflow-wrap: anywhere; }
+#add-project-title {
+  margin: 0;
+  font-family: inherit;
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
 #close-source { flex-shrink: 0; font-size: 1.4375rem; }
 .source-context {
   display: flex;
@@ -756,13 +764,11 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
 #project-form, #rename-project-form, #new-analysis-form { margin: 0; }
 #new-analysis-form .source-heading { padding: 20px 25px 0; overflow-wrap: anywhere; }
 .project-form-body { padding: 0 25px 26px; }
+#submit-project:disabled { opacity: .45; cursor: not-allowed; }
 .project-form-body > p { color: var(--muted); font-size: 1rem; line-height: 1.7; }
 .project-form-body label { display: block; margin: 21px 0 8px; font-size: 1rem; font-weight: 500; }
 .project-form-body label > span { color: var(--faint); font-size: 0.875rem; font-weight: 400; }
 .project-form-body input { width: 100%; padding: 12px; border: 1px solid var(--border); background: var(--input); color: var(--text); border-radius: 5px; font-size: 1rem; }
-.directory-picker-field { display: flex; align-items: stretch; gap: 10px; }
-.directory-picker-field input { flex: 1; min-width: 0; width: auto; }
-.directory-picker-field .button { flex-shrink: 0; }
 .project-form-body .form-note { font-size: 0.875rem; color: var(--faint); }
 #project-form-error, #rename-project-error, #new-analysis-error { color: var(--amber); }
 #new-analysis-error:empty { margin: 0; }

@@ -4,7 +4,6 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { ProjectStore } from './storage.mjs';
 import { readSource, fail } from './analysis.mjs';
-import { createDirectoryPicker } from './native-dialog.mjs';
 import { AskService } from './ask.mjs';
 import { renderPresentationDocument } from '../public/views/presentations.js';
 import { ASSETS } from './browser-assets.mjs';
@@ -52,26 +51,6 @@ function validateRequest(request, response) {
   const url = new URL(request.url, origin);
 
   return url;
-}
-
-// Open the native folder picker while the client connection remains active.
-async function chooseProjectDirectory(request, response, chooseDirectory) {
-  if (request.method !== 'POST') throw fail('Use POST to open the folder picker.', 405);
-  await readJsonBody(request);
-  const controller = new AbortController();
-
-  // Dismiss the picker if the client disconnects before receiving its result.
-  const abortDirectoryPicker = () => {
-    if (!response.writableEnded) controller.abort();
-  };
-
-  response.once('close', abortDirectoryPicker);
-
-  try {
-    return await chooseDirectory({ signal: controller.signal });
-  } finally {
-    response.off('close', abortDirectoryPicker);
-  }
 }
 
 // Handle project reads and mutations using their registered project ID.
@@ -129,7 +108,6 @@ async function handleProjectRequest(request, url, match, store, json) {
 export function createApp({
   store = new ProjectStore(),
   runnerStatus = store.assistantStatus.bind(store),
-  chooseDirectory = createDirectoryPicker(),
 } = {}) {
   const questions = new AskService(store);
   const server = createServer(
@@ -154,10 +132,6 @@ export function createApp({
 
       try {
         const url = validateRequest(request, response);
-        if (url.pathname === '/api/choose-directory') {
-          return json(await chooseProjectDirectory(request, response, chooseDirectory));
-        }
-
         if (url.pathname === '/api/projects') {
           if (request.method === 'POST')
             return json(await store.add(await readJsonBody(request)), 201);

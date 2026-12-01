@@ -64,7 +64,7 @@ let jobPromptFiles = [];
 let jobInputKind = 'prompt';
 const jobDismissals = createJobDismissals();
 let loadSequence = 0;
-let directoryPickerRequest;
+let isAddingProject = false;
 let settingsRequest = 0;
 let deletingNode = false;
 let deletingProject = false;
@@ -1834,6 +1834,7 @@ async function saveProjectName(event) {
 
 // Open the form for a new local project.
 function showAddProject() {
+  updateAddProjectButton();
   selectElement('#project-form-error').textContent = '';
   selectElement('#project-dialog').showModal();
 }
@@ -1892,39 +1893,22 @@ async function loadAssistantPicker(dialog) {
   };
 }
 
-// Open the native folder picker while preserving cancellation and manual entry.
-async function browseProjectDirectory() {
-  if (directoryPickerRequest || blockDemoAction()) return;
-  const controller = new AbortController();
-  directoryPickerRequest = controller;
-  const button = selectElement('#browse-directory');
-  button.disabled = true;
-  button.textContent = 'Choosing…';
-  selectElement('#submit-project').disabled = true;
-  selectElement('#project-form-error').textContent = '';
+// Enable registration when a name is present and the form is ready.
+function updateAddProjectButton() {
+  const name = selectElement('#new-project-name').value.trim();
+  selectElement('#submit-project').disabled = !name || isAddingProject;
+}
 
-  try {
-    const selection = await fetchJson('/api/choose-directory', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-      signal: controller.signal,
-    });
-    if (!selection.cancelled && selectElement('#project-dialog').open) {
-      selectElement('#project-directory').value = selection.path;
-      selectElement('#project-directory').focus();
-    }
-  } catch (error) {
-    if (!controller.signal.aborted)
-      selectElement('#project-form-error').textContent = error.message;
-  } finally {
-    if (directoryPickerRequest === controller) {
-      directoryPickerRequest = undefined;
-      button.disabled = false;
-      button.textContent = 'Browse…';
-      selectElement('#submit-project').disabled = false;
-    }
-  }
+// Follow the folder name until the user enters a custom project name.
+function syncProjectNameFromDirectory() {
+  const name = selectElement('#new-project-name');
+  if (name.value && name.value !== name.dataset.folderName) return;
+
+  const path = selectElement('#project-directory').value.trim();
+  const folderName = path.split(/[/\\]+/).filter(Boolean).at(-1) || '';
+  name.value = folderName === '.' || folderName === '..' ? '' : folderName;
+  name.dataset.folderName = name.value;
+  updateAddProjectButton();
 }
 
 // Load projects and restore a saved project or legacy route on startup.
@@ -2466,9 +2450,8 @@ selectElement('#rename-project-dialog').addEventListener('click', (event) => {
 });
 
 selectElement('#add-project').addEventListener('click', showAddProject);
-selectElement('#browse-directory').addEventListener('click', browseProjectDirectory);
-// Abort an outstanding folder selection when registration closes.
-selectElement('#project-dialog').addEventListener('close', () => directoryPickerRequest?.abort());
+selectElement('#project-directory').addEventListener('input', syncProjectNameFromDirectory);
+selectElement('#new-project-name').addEventListener('input', updateAddProjectButton);
 // Close project registration from its close button.
 selectElement('#close-project').addEventListener('click', () =>
   selectElement('#project-dialog').close(),
@@ -2484,15 +2467,17 @@ selectElement('#project-picker').addEventListener('change', (event) =>
 // Register the project and open Code Scan without requiring an assistant.
 selectElement('#project-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (directoryPickerRequest || blockDemoAction()) return;
-  const button = selectElement('#submit-project');
-  button.disabled = true;
+  const name = selectElement('#new-project-name').value.trim();
+  if (!name || isAddingProject || blockDemoAction()) return;
+
+  isAddingProject = true;
+  updateAddProjectButton();
   selectElement('#project-form-error').textContent = '';
 
   try {
     const project = await postJson('/api/projects', {
       path: selectElement('#project-directory').value.trim(),
-      name: selectElement('#new-project-name').value.trim(),
+      name,
     });
     selectElement('#project-dialog').close();
     selectElement('#project-form').reset();
@@ -2500,7 +2485,8 @@ selectElement('#project-form').addEventListener('submit', async (event) => {
   } catch (error) {
     selectElement('#project-form-error').textContent = error.message;
   } finally {
-    button.disabled = false;
+    isAddingProject = false;
+    updateAddProjectButton();
   }
 });
 

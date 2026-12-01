@@ -2794,19 +2794,11 @@ test('HTTP enqueue rejects a missing project without creating a job', async (con
 test('HTTP project APIs, direct routes, method rules, and origin boundaries work', async (context) => {
   const setup = await createProjectFixture(context);
   const store = new ProjectStore({ ...setup, run: runFakeAnalysis });
-  let pickerCalls = 0;
-  let selection = { cancelled: false, path: setup.root };
   const app = createApp({
     store,
 
     // Provide authenticated runner status without contacting the real CLI.
     runnerStatus: async () => ({ available: true, authenticated: true, message: 'Test runner' }),
-
-    // Count native picker calls and return the current simulated selection.
-    chooseDirectory: async () => {
-      pickerCalls++;
-      return selection;
-    },
   });
   app.listen(0, '127.0.0.1');
   await once(app, 'listening');
@@ -2839,7 +2831,6 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
     403,
   );
 
-  assert.equal((await fetch(`${base}/api/choose-directory`)).status, 405);
   const routerAsset = await fetch(`${base}/graph-routing.js`);
   assert.equal(routerAsset.status, 200);
   assert.match(routerAsset.headers.get('content-type'), /text\/javascript/);
@@ -2864,16 +2855,6 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
       moduleUrls.add(new URL(specifier, `${base}${path}`).pathname);
   }
 
-  assert.equal(
-    (await post('/api/choose-directory', {}, { Origin: 'https://untrusted.example' })).status,
-    403,
-  );
-  assert.equal((await fetch(`${base}/api/choose-directory`, { method: 'POST' })).status, 415);
-  assert.equal(pickerCalls, 0);
-  assert.deepEqual(await (await post('/api/choose-directory', {})).json(), selection);
-  selection = { cancelled: true, path: null };
-  assert.deepEqual(await (await post('/api/choose-directory', {})).json(), selection);
-  assert.equal(pickerCalls, 2);
   assert.equal((await (await fetch(`${base}/api/projects`)).json()).projects.length, 0);
   assert.equal(
     (await post('/api/projects', { path: setup.root }, { Origin: 'https://untrusted.example' }))

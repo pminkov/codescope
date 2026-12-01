@@ -145,11 +145,11 @@
               </button>
             </div>
           </details>
+          <button id="add-project" class="button" type="button">
+            <span class="project-add-mark" aria-hidden="true">+</span> Add project
+          </button>
         </div>
         <span class="demo-label" hidden>Read-only demo</span>
-        <button id="add-project" class="button" type="button">
-          <span class="project-add-mark" aria-hidden="true">+</span> Add project
-        </button>
       </div>
       <nav class="tabs" aria-label="Project views">
         <a href="/code-scan" id="tab-code-scan"><span data-icon="scan"></span>Code Scan</a>
@@ -387,10 +387,7 @@
     <dialog id="project-dialog" aria-labelledby="add-project-title">
       <form id="project-form">
         <div class="source-heading">
-          <div>
-            <span class="eyebrow">LOCAL WORKSPACE</span>
-            <h2 id="add-project-title">Add a project</h2>
-          </div>
+          <h2 id="add-project-title">Add a project</h2>
           <button
             type="button"
             id="close-project"
@@ -399,25 +396,22 @@
           >×</button>
         </div>
         <div class="project-form-body">
-          <p>Choose a local repository or directory to open in Code Scan.</p>
+          <p>Open a local repository or directory in Code Scan.</p>
           <label for="project-directory">Directory path</label>
-          <div class="directory-picker-field">
-            <input
-              id="project-directory"
-              name="path"
-              required
-              placeholder="Choose a folder or paste a path"
-              autocomplete="off"
-              spellcheck="false"
-            >
-            <button id="browse-directory" class="button" type="button">Browse…</button>
-          </div>
-          <label for="new-project-name">Project name <span>(optional)</span></label>
+          <input
+            id="project-directory"
+            name="path"
+            required
+            placeholder="Enter an absolute directory path"
+            autocomplete="off"
+            spellcheck="false"
+          >
+          <label for="new-project-name">Project name</label>
           <input
             id="new-project-name"
             name="name"
+            required
             maxlength="100"
-            placeholder="Defaults to the folder name"
             autocomplete="off"
           >
           <p class="form-note">
@@ -425,7 +419,9 @@
             provider only when you start one.
           </p>
           <p id="project-form-error" role="alert"></p>
-          <button id="submit-project" class="button primary" type="submit">Add project</button>
+          <button id="submit-project" class="button primary" type="submit" disabled>
+            Add project
+          </button>
         </div>
       </form>
     </dialog>
