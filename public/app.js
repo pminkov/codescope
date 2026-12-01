@@ -1307,7 +1307,7 @@ function renderProjectPicker() {
       `;
   selectElement('#project-picker').disabled = IS_DEMO || !projects.length;
   const { id } = currentRoute();
-  if (id) selectElement('#project-picker').value = id;
+  if (projects.length && id) selectElement('#project-picker').value = id;
 }
 
 // Open a newly finished analysis and keep the chooser reachable through browser Back.

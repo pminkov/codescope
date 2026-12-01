@@ -763,6 +763,8 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
   justify-content: space-between;
   gap: 12px;
   padding-block: var(--project-layout-gap);
+}
+.project-bar:has(+ .tabs:not([hidden])) {
   border-bottom: 1px solid var(--border);
 }
 .project-selection {
