@@ -2096,6 +2096,18 @@ function isProjectViewUrl(pathname) {
   return Boolean(match && PROJECT_TABS.includes(match[1]));
 }
 
+// Bring the saved analysis into view even when completion already opened its route.
+async function openCompletedAnalysis(url) {
+  if (url !== currentRouteLocation()) await navigate(url);
+  if (url !== currentRouteLocation()) return;
+
+  const heading = selectElement('#view .content-heading h2');
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: 'start' });
+}
+
 // Handle internal navigation, project actions, source links, and tree expansion.
 document.addEventListener('click', (event) => {
   // Dismiss navigation and action disclosures before dispatching an outside click.
@@ -2175,7 +2187,9 @@ document.addEventListener('click', (event) => {
     if (url.origin === location.origin && internal) {
       event.preventDefault();
       if (tabOverflow.contains(link)) moreTrigger.focus({ preventScroll: true });
-      navigate(IS_DEMO ? url.hash : url.pathname);
+      const destination = IS_DEMO ? url.hash : url.pathname;
+      if (link.matches('#job-panel .job-status')) openCompletedAnalysis(destination);
+      else navigate(destination);
 
       return;
     }
