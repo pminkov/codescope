@@ -127,11 +127,12 @@ main { padding-bottom: 32px; }
 .stack-label { display: inline-block; padding: 3px 8px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); background: var(--panel); font-size: 0.875rem; line-height: 1.5; }
 .mono, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .tabs {
+  --tab-gap: 6px;
   position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--tab-gap);
   padding-block: var(--project-layout-gap);
   font-size: .875rem;
 }
@@ -147,6 +148,19 @@ main { padding-bottom: 32px; }
   white-space: nowrap;
 }
 .tabs .icon { width: 15px; height: 15px; }
+#tab-code-scan { position: relative; }
+#tab-code-scan:has(+ #tab-new-analysis:not([hidden])) {
+  --separator-width: 2px;
+  margin-inline-end: calc(var(--tab-gap) + var(--separator-width));
+}
+#tab-code-scan:has(+ #tab-new-analysis:not([hidden]))::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(100% + var(--tab-gap));
+  height: 1.25em;
+  border-inline-end: var(--separator-width) solid var(--border);
+  pointer-events: none;
+}
 .tabs [data-icon] { display: inline-flex; }
 .tabs[hidden], .tabs [hidden] { display: none; }
 /* Keep overflowed labels measurable at their full row width as counts and fonts change. */
@@ -759,7 +773,7 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
   min-width: 0;
 }
 .project-picker-field { position: relative; min-width: 0; width: 184px; }
-.project-bar select, .project-bar .button {
+.project-bar select, .project-bar .button, .tabs .button {
   min-height: 36px;
   border-radius: 8px;
   font-size: .875rem;
@@ -797,12 +811,18 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.project-bar .button { flex: 0 0 auto; padding: 5px 12px; white-space: nowrap; }
+.project-bar .button, .tabs .button {
+  flex: 0 0 auto;
+  gap: 8px;
+  padding: 5px 12px;
+  color: var(--text);
+  white-space: nowrap;
+}
 [data-theme='light'] .project-add-mark { color: #000; }
 
 @media (max-width: 800px) {
   :root { --page-gutter: 16px; }
-  .tabs { gap: 8px; }
+  .tabs { --tab-gap: 8px; }
 }
 
 @media (max-width: 600px) {

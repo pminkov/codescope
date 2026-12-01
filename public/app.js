@@ -853,7 +853,8 @@ function measureTabOverflow() {
   let used = -gap;
   for (const item of projectTabItems) {
     if (item.link.hidden) continue;
-    const width = item.link.getBoundingClientRect().width + gap;
+    const endMargin = parseFloat(getComputedStyle(item.link).marginInlineEnd);
+    const width = item.link.getBoundingClientRect().width + endMargin + gap;
     used += width;
     if (item.menuLink) saved.push({ item, width });
   }
