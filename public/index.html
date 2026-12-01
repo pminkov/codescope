@@ -94,7 +94,7 @@
               <path d="m4 6 4 4 4-4"/>
             </svg>
           </div>
-          <details id="project-actions" class="project-actions actions-dropdown" hidden>
+          <details id="project-actions" class="project-actions actions-dropdown">
             <summary
               class="project-actions-trigger"
               aria-label="Project actions"
@@ -103,6 +103,16 @@
               <span data-icon="more"></span>
             </summary>
             <div class="actions-menu" role="group" aria-label="Project actions">
+              <button
+                type="button"
+                id="add-project"
+                aria-haspopup="dialog"
+                aria-controls="project-dialog"
+              >
+                <span data-icon="plus"></span>
+                <span><strong>Add project</strong></span>
+              </button>
+              <div class="actions-divider" role="separator"></div>
               <button
                 type="button"
                 id="project-info"
@@ -129,7 +139,6 @@
                 <span data-icon="rename"></span>
                 <span><strong>Rename</strong><small>Change the project name</small></span>
               </button>
-              <div class="actions-divider"></div>
               <button
                 type="button"
                 id="delete-project"
@@ -145,9 +154,6 @@
               </button>
             </div>
           </details>
-          <button id="add-project" class="button" type="button">
-            <span class="project-add-mark" aria-hidden="true">+</span> Add project
-          </button>
         </div>
         <span class="demo-label" hidden>Read-only demo</span>
       </div>

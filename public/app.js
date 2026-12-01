@@ -1254,7 +1254,6 @@ function updateHeader() {
     /* HTML */ `
       <span class="stack-empty">No stack tags yet.</span>
     `;
-  selectElement('#project-actions').hidden = false;
   selectElement('#project-info').disabled = deletingProject;
   selectElement('#delete-project').disabled = deletingProject;
   selectElement('#rename-project').disabled = deletingProject || renamingProject;
@@ -1737,7 +1736,6 @@ function renderEmptyWorkspace() {
   diagramObserver = undefined;
   document.title = 'CodeScope · Understand your projects';
   selectElement('#project-actions').open = false;
-  selectElement('#project-actions').hidden = true;
   selectElement('#project-info-dialog').close();
   selectElement('#last-analysis-dialog').close();
   selectElement('#project-info-title').textContent = '';
@@ -2507,7 +2505,13 @@ selectElement('#rename-project-dialog').addEventListener('click', (event) => {
     event.currentTarget.close();
 });
 
-selectElement('#add-project').addEventListener('click', showAddProject);
+// Return focus to the menu trigger when the registration dialog closes.
+selectElement('#add-project').addEventListener('click', () => {
+  selectElement('#project-actions').open = false;
+  selectElement('#project-actions > summary').focus();
+  showAddProject();
+});
+
 selectElement('#project-directory').addEventListener('input', syncProjectNameFromDirectory);
 selectElement('#new-project-name').addEventListener('input', updateAddProjectButton);
 // Close project registration from its close button.

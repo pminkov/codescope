@@ -1245,7 +1245,6 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 
 /* Keep the menu by the picker, with room to open on narrow screens. */
 .project-actions .actions-menu { left: 0; right: auto; }
-.project-actions[hidden] { display: none; }
 .project-actions-trigger {
   display: flex;
   align-items: center;
