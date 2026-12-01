@@ -98,6 +98,46 @@ test('static export selects one project, preserves the registry, and replaces op
     assert.equal(await readFile(snapshotPath, 'utf8'), second);
   });
 
+// Keep project choices, snapshots, and full-source previews consistent across repeat exports.
+test('multi-project demo publishes the selected projects and removes stale snapshots', async (t) => {
+  const { root, site, storage, registryPath, runExport } = await createExportFixture(t);
+  const otherRoot = join(storage, 'other-repo');
+  const otherName = 'Other $& </script> project';
+  await mkdir(otherRoot);
+  await mkdir(join(storage, 'projects', 'other'));
+  for (const id of ['example', 'other']) {
+    await writeFile(join(storage, 'projects', id, 'understanding.json'), '{}');
+  }
+  await writeFile(join(root, 'README.md'), 'First project');
+  await writeFile(join(otherRoot, 'README.md'), 'Second project');
+  await writeFile(registryPath, JSON.stringify([
+    { id: 'other', name: otherName, root: otherRoot },
+    { id: 'example', name: 'Example', root },
+    { id: 'excluded', name: 'Excluded', root },
+  ]));
+
+  await runExport('--project', 'other', '--full-source');
+  const html = await readFile(join(site, 'index.html'), 'utf8');
+  const catalog = html.match(/<script id="demo-projects" type="application\/json">(.*?)<\/script>/);
+  assert.deepEqual(JSON.parse(catalog[1]), [
+    { id: 'example', name: 'Example' }, { id: 'other', name: otherName },
+  ]);
+  const snapshots = ['project.json', 'project-other.json'];
+  for (const [index, filename] of snapshots.entries()) {
+    const { project, sourceFiles } = JSON.parse(await readFile(join(site, filename), 'utf8'));
+    assert.equal(project.id, ['example', 'other'][index]);
+    const preview = join(site, 'sources', `${sourceFiles['README.md']}.json`);
+    assert.equal(JSON.parse(await readFile(preview)).content,
+      ['First project', 'Second project'][index]);
+  }
+
+  await assert.rejects(runExport('--project', 'missing'), /No saved project/);
+  assert.equal(await readFile(join(site, 'index.html'), 'utf8'), html);
+  await runExport();
+  assert.ok(!(await readdir(site)).includes('project-other.json'));
+  assert.ok(!(await readdir(site)).includes('sources'));
+});
+
 // Exercise analytics opt-in, validation, and removal through the publishing command.
 test('static export embeds Google Analytics only when requested with a valid ID', async (t) => {
   const { root, saved, site, registryPath, runExport, exportEnv } = await createExportFixture(t);

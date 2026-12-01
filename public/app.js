@@ -46,8 +46,8 @@ document.querySelectorAll('[data-icon]').forEach((element) => {
 });
 
 const IS_DEMO = document.documentElement.hasAttribute('data-demo');
-// Request the snapshot paired with this exported copy of the app.
-const DEMO_SNAPSHOT_URL = `./project.json${new URL(import.meta.url).search}`;
+const DEMO_PROJECTS = JSON.parse(selectElement('#demo-projects')?.textContent || '[]');
+const DEMO_SNAPSHOT_URL = getDemoSnapshotUrl();
 let demoCitations;
 let demoSourceFiles;
 let data;
@@ -1293,7 +1293,7 @@ function renderProjectPicker() {
     : /* HTML */ `
         <option value="">No projects yet</option>
       `;
-  selectElement('#project-picker').disabled = IS_DEMO || !projects.length;
+  selectElement('#project-picker').disabled = projects.length < (IS_DEMO ? 2 : 1);
   selectElement('#project-actions').hidden = !projects.length;
   const { id } = currentRoute();
   if (projects.length && id) selectElement('#project-picker').value = id;
@@ -1705,7 +1705,7 @@ async function deleteCurrentProject(id) {
     deletingProject = false;
     selectElement('#delete-project-label').textContent = 'Delete';
     selectElement('#delete-project').disabled = !data;
-    selectElement('#project-picker').disabled = IS_DEMO || !projects.length;
+    selectElement('#project-picker').disabled = !projects.length;
     if (projects.length) await loadCurrentProject();
     else renderEmptyWorkspace();
   }
@@ -1998,13 +1998,22 @@ async function initializeApp() {
   }
 }
 
+// Resolve a shared demo link against the published catalog before fetching its snapshot.
+function getDemoSnapshotUrl() {
+  const id = new URLSearchParams(location.search).get('project');
+  // The first project also serves earlier links that only specify a tab.
+  const index = DEMO_PROJECTS.findIndex((project) => project.id === id);
+  const file = index > 0 ? `project-${id}.json` : 'project.json';
+  return `./${file}${new URL(import.meta.url).search}`;
+}
+
 // Load the exported display data once, including on a direct link to a saved result.
 async function initializeDemo() {
   const snapshot = await fetchJson(DEMO_SNAPSHOT_URL);
   data = snapshot.project;
   demoCitations = snapshot.citations || {};
   demoSourceFiles = new Map(Object.entries(snapshot.sourceFiles || {}));
-  projects = [data];
+  projects = DEMO_PROJECTS.length ? DEMO_PROJECTS : [data];
   renderProjectPicker();
   selectElement('.demo-label').hidden = false;
   if (!location.hash.startsWith('#/'))
@@ -2512,10 +2521,20 @@ selectElement('#close-project').addEventListener('click', () =>
 selectElement('#project-dialog').addEventListener('click', (event) => {
   if (event.target === selectElement('#project-dialog')) selectElement('#project-dialog').close();
 });
-// Open each selected project on its local source inventory.
-selectElement('#project-picker').addEventListener('change', (event) =>
-  navigate(projectUrl(DEFAULT_PROJECT_TAB, '', event.target.value)),
-);
+// Open the selected source inventory, retaining its project in shareable demo links.
+selectElement('#project-picker').addEventListener('change', (event) => {
+  const id = event.target.value;
+  const route = projectUrl(DEFAULT_PROJECT_TAB, '', id);
+  if (!IS_DEMO) return navigate(route);
+
+  const url = new URL(location.href);
+  if (id === projects[0].id) url.searchParams.delete('project');
+  else url.searchParams.set('project', id);
+  url.hash = route;
+  // Back/forward cache restores this document and its form controls together.
+  event.target.value = data.id;
+  location.assign(url);
+});
 // Register the project and open Code Scan without requiring an assistant.
 selectElement('#project-form').addEventListener('submit', async (event) => {
   event.preventDefault();

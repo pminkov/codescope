@@ -1,11 +1,20 @@
 # Export a static demo
 
-From the repository root, export one saved project by its ID (the segment after
+From the repository root, select a saved project by its ID (the segment after
 `/projects/` in its local URL). Include `--full-source` to let visitors open
 every readable file and jump from a Code Scan symbol to its declaration.
 
 ```sh
 npm run export-demo -- --project codescope --out ./drafts/demo --full-source
+```
+
+Repeat `--project` to include several projects in the same picker. The first
+project opens by default and keeps existing fragment links. Selecting another
+project adds its ID to the URL, for example `?project=typesense#/architecture`.
+The browser downloads only the selected project's snapshot.
+
+```sh
+npm run export-demo -- --project codescope --project typesense --out ./drafts/demo --full-source
 ```
 
 Upload the contents of the output directory to a static host, or preview it with
@@ -20,7 +29,8 @@ under `sources/`. The browser loads each file when a visitor opens it. The
 project's ignore rules and the app's 1 MB per-file preview limit apply.
 
 For a smaller export, omit `--full-source`. You can repeat `--source` with a
-project-relative path to include the saved citation excerpts from that file.
+project-relative path to include saved citation excerpts for that path in each
+selected project where it occurs.
 Visitors can open those excerpts from analysis citations. A `--full-source`
 export also includes full-file and Code Scan previews.
 
