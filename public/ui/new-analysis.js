@@ -24,7 +24,7 @@ const ANALYSIS_REQUESTS = {
   nouns: {
     title: 'New noun analysis',
     field: 'scope',
-    placeholder: 'Job processing in src/storage.mjs',
+    placeholder: '',
     submit: 'Analyze nouns',
   },
   sequences: {
