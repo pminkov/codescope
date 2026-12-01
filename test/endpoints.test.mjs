@@ -273,9 +273,5 @@ test('endpoints view renders grouped routes, safe details, and honest empty stat
     /No REST endpoints were identified/);
   const introduction = renderEndpointsView(project, undefined, options);
   assert.match(introduction, /Find the REST endpoints in API &lt;demo&gt;/);
-  assert.match(introduction, /Discover endpoints/);
-  assert.match(introduction, /data-action="endpoints"/);
-  assert.doesNotMatch(introduction, /<textarea|Scope \(optional\)|endpoints-form/);
-  const busy = renderEndpointsView(project, undefined, { ...options, actionsBusy: true });
-  assert.match(busy, /data-action="endpoints"[\s\S]*?disabled/);
+  assert.doesNotMatch(introduction, /<textarea|data-action="endpoints"|data-analysis-action="run"/);
 });

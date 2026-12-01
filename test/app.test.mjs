@@ -13,6 +13,7 @@ import { scanDirectory, flattenTree, readSource, indexProject, fingerprint, proj
 import { runCodex, createSnapshot, validateAnalysis, analysisPrompt } from '../src/runner.mjs';
 import { SCHEMAS, validateSchema, stackLabels } from '../src/schemas.mjs';
 import { createEndpointsResult } from './endpoint-fixtures.mjs';
+import { PROJECT_TABS } from '../public/analysis-types.js';
 
 // Create an isolated project directory and storage location for a test.
 async function createProjectFixture(context) {
@@ -2964,6 +2965,7 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
     '/nouns',
     '/sequences',
     '/code-scan',
+    '/new-analysis',
     '/all',
     `/projects/${project.id}`,
     `/projects/${project.id}/directories`,
@@ -2973,6 +2975,7 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
     `/projects/${project.id}/sequences`,
     `/projects/${project.id}/sequences/saved-diagram`,
     `/projects/${project.id}/code-scan`,
+    `/projects/${project.id}/new-analysis`,
     `/projects/${project.id}/code-scan/src`,
     `/projects/${project.id}/all`,
   ]) {
@@ -2980,7 +2983,13 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
     assert.equal(page.status, 200, path);
     const pageText = await page.text();
     assert.match(pageText, /CodeScope/);
-    assert.match(pageText, /id="tab-sequences"[\s\S]*id="tab-all"/);
+    const nav = pageText.match(/<nav class="tabs"[^>]*>([\s\S]*?)<\/nav>/)[1];
+    const [row, overflow] = nav.split('<details id="tab-overflow"');
+    const destinations = Array.from(row.matchAll(/id="tab-([a-z-]+)"/g),
+      // Preserve the reading order across the row and its trailing overflow destinations.
+      (match) => match[1]);
+    assert.deepEqual(destinations, PROJECT_TABS);
+    assert.match(overflow, /<summary aria-controls="tab-overflow-menu">More/);
     assert.doesNotMatch(pageText, /Refresh index|Analyze project|id="refresh"|id="analyze-project"/);
     assert.equal((await fetch(`${base}${path}`, { method: 'HEAD' })).status, 200);
   }

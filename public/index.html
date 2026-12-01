@@ -151,8 +151,11 @@
         </div>
         <span class="demo-label" hidden>Read-only demo</span>
       </div>
-      <nav class="tabs" aria-label="Project views">
+      <nav class="tabs" aria-label="Project views" hidden>
         <a href="/code-scan" id="tab-code-scan"><span data-icon="scan"></span>Code Scan</a>
+        <a href="/new-analysis" id="tab-new-analysis">
+          <span data-icon="plus"></span>New Analysis
+        </a>
         <a href="/areas" id="tab-areas">
           <span data-icon="areas"></span>Areas<span class="count" id="areas-count">0</span>
         </a>
@@ -181,8 +184,13 @@
           <span data-icon="folder"></span>Directories
         </a>
         <a href="/all" id="tab-all">
-          <span data-icon="all"></span>All<span class="count" id="all-count">0</span>
+          <span data-icon="all"></span>All analyses
+          <span class="count" id="all-count">0</span>
         </a>
+        <details id="tab-overflow" class="actions-dropdown" hidden>
+          <summary aria-controls="tab-overflow-menu">More <span data-icon="down"></span></summary>
+          <div id="tab-overflow-menu"></div>
+        </details>
       </nav>
       <div id="job-panel" aria-live="polite"></div><div id="notice" role="status" aria-live="polite"></div>
       <section id="view"><div class="loading"><span class="loading-dot"></span>Loading local projects…</div></section>

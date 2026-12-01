@@ -4,11 +4,8 @@ import { join } from 'node:path';
 import { assistantName, createSnapshot } from './runner.mjs';
 import { fail, flattenTree } from './analysis.mjs';
 import { validateSchema } from './schemas.mjs';
+import { PROJECT_TABS } from '../public/analysis-types.js';
 
-const VIEWS = [
-  'directories', 'code-scan', 'architecture', 'flows', 'nouns', 'sequences', 'endpoints',
-  'presentations', 'areas', 'all',
-];
 export const ANSWER_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['answer', 'references'],
   properties: {
@@ -55,7 +52,7 @@ export function validateQuestion(body) {
   if (typeof body.question !== 'string' || !body.question.trim() || body.question.length > 4000)
     throw fail('Enter a question of up to 4,000 characters.');
   const context = body.context;
-  if (!context || !VIEWS.includes(context.view) ||
+  if (!context || !PROJECT_TABS.includes(context.view) ||
       typeof context.selection !== 'string' || context.selection.length > 1000 ||
       typeof context.label !== 'string' || context.label.length > 500 ||
       typeof context.excerpt !== 'string' || context.excerpt.length > 12000)

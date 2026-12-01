@@ -215,14 +215,16 @@ test('completed job targets omit unavailable results and unsuccessful jobs', () 
   assert.deepEqual(getJobAnalysisTargets(null), []);
 });
 
-// Active runs open their view immediately and retain exact saved targets for reruns.
-test('queued and running jobs expose analysis navigation before completion', () => {
+// Active runs link only to available tabs and retain exact saved targets for reruns.
+test('queued and running jobs expose navigation once a result is saved', () => {
   for (const status of ['queued', 'running']) {
     for (const [kind, collection, tab] of [
       ['architecture', 'architectures', 'architecture'], ['flow', 'flows', 'flows'],
       ['nouns', 'nounAnalyses', 'nouns'], ['sequence', 'sequences', 'sequences'],
     ]) {
-      const project = { job: { kind, status }, [collection]: [{ id: 'other-result' }] };
+      const project = { job: { kind, status }, [collection]: [] };
+      assert.deepEqual(getJobAnalysisTargets(project), []);
+      project[collection].push({ id: 'other-result' });
       assert.deepEqual(getJobAnalysisTargets(project), [{
         tab, selection: '', label: 'Open analysis',
       }]);
@@ -238,8 +240,12 @@ test('queued and running jobs expose analysis navigation before completion', () 
     }
     const project = { job: { kind: 'initial', status } };
     const directories = { tab: 'directories', selection: '', label: 'Open directories' };
+    assert.deepEqual(getJobAnalysisTargets(project), []);
+    project.hasDirectoryAnalysis = true;
+    assert.deepEqual(getJobAnalysisTargets(project), [directories]);
+    project.architectures = [{ id: 'overview' }];
     assert.deepEqual(getJobAnalysisTargets(project), [directories, {
-      tab: 'architecture', selection: '', label: 'Open architecture',
+      tab: 'architecture', selection: 'overview', label: 'Open architecture',
     }]);
     project.job.kind = 'directories';
     assert.deepEqual(getJobAnalysisTargets(project), [directories]);
@@ -269,6 +275,6 @@ test('endpoint jobs open the project-wide inventory during and after discovery',
     };
     assert.deepEqual(getJobAnalysisTargets(project), expected);
     project.endpointAnalyses = [];
-    assert.deepEqual(getJobAnalysisTargets(project), status === 'completed' ? [] : expected);
+    assert.deepEqual(getJobAnalysisTargets(project), []);
   }
 });

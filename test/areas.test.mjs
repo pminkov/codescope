@@ -262,13 +262,13 @@ test('areas view renders immediate children, breadcrumbs, leaves, and empty stat
   const safe = renderAreasView(project, selected, options);
   assert.doesNotMatch(safe, /<img|<script/);
   assert.match(safe, /&lt;img/);
-  assert.match(safe, /data-new-analysis="areas"/);
+  assert.doesNotMatch(safe, /data-new-analysis/);
   const empty = renderAreasView(project, { ...selected, areas: [] }, options);
   assert.match(empty, /No areas were identified/);
   const introduction = renderAreasView(project, undefined, { ...options, actionsBusy: true });
   assert.match(introduction, /App &lt;demo&gt;/);
   assert.match(introduction, /backend services and infrastructure/);
-  assert.match(introduction, /data-new-analysis="areas"[^>]*\bdisabled/);
+  assert.doesNotMatch(introduction, /data-new-analysis/);
 });
 
 // Keep each map's original wording in its own disclosure, including on nested area pages.

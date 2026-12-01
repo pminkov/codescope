@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { escapeHtml } from '../public/content.js';
 import { renderAnalysisMenu } from '../public/ui/analysis-controls.js';
 import { renderNewAnalysisFormContent } from '../public/ui/new-analysis.js';
+import { renderNewAnalysisView } from '../public/views/new-analysis.js';
+import { getProjectTabCounts } from '../public/analysis-types.js';
 import { renderSourceButton, renderSourceDisclosure } from '../public/ui/source-links.js';
 import { renderSourcePreview } from '../public/ui/source-preview.js';
 import { renderDirectoriesView } from '../public/views/directories.js';
@@ -74,8 +76,60 @@ function createViewOptions() {
   };
 }
 
-// Each repeatable analysis opens one dialog with its own request field and scope rules.
-test('analysis views share a creation dialog and gate its trigger while busy', () => {
+// Keep every type available in tab order and disable its action during a run.
+test('New Analysis lists all eight types with descriptions and type-specific actions', () => {
+  const expected = [
+    'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'endpoints',
+    'flows', 'directories',
+  ];
+  for (const busy of [false, true]) {
+    const html = renderNewAnalysisView(getProjectTabCounts({}), busy);
+    const choices = [...html.matchAll(/<li class="analysis-choice">([\s\S]*?)<\/li>/g)];
+    const kinds = [];
+    for (const [, choice] of choices) {
+      assert.match(choice, /<h3>[^<]+<\/h3>/);
+      assert.match(choice, /<p>[^<]+<\/p>/);
+      const button = choice.match(/<button\b[^>]*>/)[0];
+      const kind = button.match(/data-(?:new-analysis|analysis-kind)="([^"]+)"/)[1];
+      kinds.push(kind);
+      assert.equal(/\bdisabled\b/.test(button), busy);
+      if (['endpoints', 'directories'].includes(kind))
+        assert.match(button, /data-analysis-action="run"/);
+      else assert.match(button, /aria-controls="new-analysis-dialog"/);
+    }
+    assert.deepEqual(kinds, expected);
+    assert.match(html, /Run directory analysis/);
+    assert.match(html, /Discover endpoints/);
+  }
+
+  const existing = renderNewAnalysisView({ nouns: 2, directories: 1, endpoints: 1 }, false);
+  assert.match(existing, /New noun analysis/);
+  assert.match(existing, /Rediscover endpoints/);
+  assert.match(existing, /Rerun directory analysis/);
+});
+
+// Saved types and All appear only when their project has at least one result.
+test('project tab counts follow saved results across creation and deletion', () => {
+  const base = { 'code-scan': 0, 'new-analysis': 0 };
+  const project = { tree: {}, job: { kind: 'nouns', status: 'running' } };
+  assert.deepEqual(getProjectTabCounts(project), base);
+  project.nounAnalyses = [{ id: 'first' }];
+  assert.deepEqual(getProjectTabCounts(project), { ...base, nouns: 1, all: 1 });
+  project.nounAnalyses.push({ id: 'second' });
+  project.hasDirectoryAnalysis = true;
+  project.endpointAnalyses = [{ id: 'old-inventory' }, { id: 'current-inventory' }];
+  assert.deepEqual(getProjectTabCounts(project), {
+    ...base, nouns: 2, endpoints: 1, directories: 1, all: 4,
+  });
+  project.nounAnalyses = [];
+  assert.deepEqual(getProjectTabCounts(project), { ...base, endpoints: 1, directories: 1, all: 2 });
+  project.hasDirectoryAnalysis = false;
+  project.endpointAnalyses = [];
+  assert.deepEqual(getProjectTabCounts(project), base);
+});
+
+// Preserve each dialog's request format while keeping creation out of individual result views.
+test('analysis forms retain their own request fields and scope rules', () => {
   const project = createViewProject();
   for (const [kind, renderView, field] of [
     ['architecture', renderArchitectureView, 'question'],
@@ -85,16 +139,8 @@ test('analysis views share a creation dialog and gate its trigger while busy', (
     ['sequences', renderSequencesView, 'question'],
     ['presentations', renderPresentationsView, 'topic'],
   ]) {
-    for (const actionsBusy of [false, true]) {
-      const html = renderView(project, undefined, { ...createViewOptions(), actionsBusy });
-      assert.doesNotMatch(html, /<textarea|<form/);
-      const triggers = html.match(/<button\b[^>]*data-new-analysis=[^>]*>/g) || [];
-      assert.equal(triggers.length, 1);
-      const [trigger] = triggers;
-      assert.ok(trigger.includes(`data-new-analysis="${kind}"`));
-      assert.match(trigger, /aria-controls="new-analysis-dialog"/);
-      assert.equal(/\bdisabled\b/.test(trigger), actionsBusy);
-    }
+    const html = renderView(project, undefined, createViewOptions());
+    assert.doesNotMatch(html, /<textarea|<form|data-new-analysis/);
 
     const form = renderNewAnalysisFormContent(kind, project.name);
     assert.ok(form.includes(escapeHtml(project.name)));
@@ -115,6 +161,7 @@ test('directory views retain root labels, nested kinds, filtering, and expansion
   const child = renderDirectoriesView(project, project.tree.children[0], options);
   assert.doesNotMatch(root, /Repository structure|\bDIRS\b/);
   assert.match(root, /<h2 class="directory-overview-title">Directory overview<\/h2>/);
+  assert.doesNotMatch(root, /data-analysis-action="run"/);
   assert.match(child.match(/class="eyebrow">([\s\S]*?)<\/div>/)[1], /server/);
   assert.match(child, /<h2>Runtime source<\/h2>/);
   assert.match(root, /Demo &lt;&amp;&gt;/);
@@ -148,17 +195,9 @@ test('shared controls escape saved citations and gate actions', () => {
   }
   const sameLine = renderSourceDisclosure([REFERENCE, { ...REFERENCE, citationId: 'other' }]);
   assert.equal((sameLine.match(/class="line-reference/g) || []).length, 2);
-  const directoryMenu = renderAnalysisMenu('directories', 'directories', {
-    busy: false,
-    hasDirectoryAnalysis: false,
-  });
-  assert.match(directoryMenu, /Run directory analysis/);
-  assert.doesNotMatch(directoryMenu, /data-analysis-action="(?:rerun|delete|modify)"/);
-  assert.match(renderAnalysisMenu('directories', 'directories', {
-    busy: true, hasDirectoryAnalysis: false,
-  }), /data-analysis-action="run"[\s\S]*?disabled/);
-  assert.match(renderAnalysisMenu('directories', 'directories', { busy: false }),
-    /data-analysis-action="rerun"/);
+  const directoryMenu = renderAnalysisMenu('directories', 'directories', { busy: false });
+  assert.doesNotMatch(directoryMenu, /data-analysis-action="(?:run|duplicate|modify)"/);
+  assert.match(directoryMenu, /data-analysis-action="rerun"/);
   const flowMenu = renderAnalysisMenu('flows', 'flow', { busy: true });
   assert.equal((flowMenu.match(/\bdisabled\b/g) || []).length, 4);
 });
@@ -192,10 +231,10 @@ test('flow templates keep numbered phases, collapsed steps, and encoded related 
   const options = createViewOptions();
   options.detailState.set('flow:first', false);
   const html = renderFlowsView(project, flow, options);
-  const newButton = html.indexOf('data-new-analysis="flows"');
+  assert.doesNotMatch(html, /data-new-analysis/);
   const savedCount = html.indexOf('1 SAVED');
   const firstEntry = html.indexOf('class="flow-option active"');
-  assert.ok(newButton >= 0 && newButton < savedCount && savedCount < firstEntry);
+  assert.ok(savedCount >= 0 && savedCount < firstEntry);
 
   assert.match(html, /class="step-number">01<\/span>/);
   assert.match(html, /class="step-number">02<\/span>/);

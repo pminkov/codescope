@@ -7,11 +7,11 @@ import { readSource, fail } from './analysis.mjs';
 import { AskService } from './ask.mjs';
 import { renderPresentationDocument } from '../public/views/presentations.js';
 import { ASSETS } from './browser-assets.mjs';
+import { PROJECT_TABS } from '../public/analysis-types.js';
 
 const PAGE_ROUTE = new RegExp(
   '^/(?:projects/[a-zA-Z0-9_-]+/?$|(?:projects/[a-zA-Z0-9_-]+/)?' +
-  '(?:flows|directories|architecture|areas|nouns|sequences|endpoints|' +
-  'presentations|code-scan|all)(?:/|$))',
+  `(?:${PROJECT_TABS.join('|')})(?:/|$))`,
 );
 
 // Read a bounded JSON object from a mutation request.

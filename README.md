@@ -49,7 +49,8 @@
 | [Endpoints][endpoints] | Look up REST routes by server, HTTP method, and path, then inspect each route's handler, request, and response. |
 | [Presentation][presentations] | Turn a topic into a slide deck with diagrams, speaker notes, and references to the code. |
 
-Open [All][all] to revisit saved analyses, newest first. In the local app, use
+Choose a saved type to open its results, or [All analyses][all] to browse newest first.
+When the tabs fill the row, **More** lists the remaining views. In the local app, use
 **Ask** for follow-up questions about the current view, such as “Where is a
 completed analysis saved?” Answers link to the relevant lines of code.
 
@@ -66,8 +67,9 @@ npm start
 
 Open [127.0.0.1:4310](http://127.0.0.1:4310) and choose **Add project**. Enter
 the absolute path to the `codescope` folder you just cloned or to another project. It opens in **Code Scan**, which reads source locally without using AI.
-In **Directories**, choose **Run directory analysis** for AI-generated explanations.
-In **Architecture**, choose **New architecture diagram** to request a diagram.
+Open **New Analysis** beside **Code Scan** to choose an analysis type. For example,
+choose **Run directory analysis** for folder explanations or **New architecture diagram**
+to diagram a subsystem. Each type appears in the navigation when it has a saved result.
 
 For AI analyses and **Ask**, install the [Codex CLI](https://developers.openai.com/codex/cli/) or
 [Claude Code](https://code.claude.com/docs/en/overview) with support for `--restricted`.
@@ -85,11 +87,11 @@ Each project keeps the excerpts in `citations.json`, alongside `understanding.js
 Analyses share identical excerpts by ID. Each successful analysis job removes
 excerpts that no saved analysis still references.
 
-In **Areas**, choose **New area map**, enter a feature or subsystem (or leave the
+In **New Analysis**, choose **New area map**, enter a feature or subsystem (or leave the
 scope blank for the whole project), and choose **Map areas**. Open an area to
 explore up to three levels of detail. Use the breadcrumb to return to its parent.
 
-In **Presentation**, choose **New presentation** and enter a topic. Use the arrow
+In **New Analysis**, choose **New presentation** and enter a topic. Use the arrow
 keys to advance slides, **F** to present fullscreen, and **Escape** to exit.
 Download a deck as versioned JSON or as standalone HTML with embedded diagrams,
 speaker notes, and source references. The HTML deck works offline and prints one
