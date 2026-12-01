@@ -68,7 +68,7 @@ export const ANALYSIS_TYPES = {
 
 export const DEFAULT_PROJECT_TAB = 'code-scan';
 export const PROJECT_TABS = [
-  DEFAULT_PROJECT_TAB, 'new-analysis', ...Object.keys(ANALYSIS_TYPES), 'all',
+  'new-analysis', DEFAULT_PROJECT_TAB, ...Object.keys(ANALYSIS_TYPES), 'all',
 ];
 
 // Include the two permanent views and count only saved results for every other tab.

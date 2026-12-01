@@ -146,19 +146,6 @@ main { padding-bottom: 32px; }
   white-space: nowrap;
 }
 .tabs .icon { width: 15px; height: 15px; }
-#tab-code-scan { position: relative; }
-#tab-code-scan:has(+ #tab-new-analysis:not([hidden])) {
-  --separator-width: 2px;
-  margin-inline-end: calc(var(--tab-gap) + var(--separator-width));
-}
-#tab-code-scan:has(+ #tab-new-analysis:not([hidden]))::after {
-  content: '';
-  position: absolute;
-  inset-inline-start: calc(100% + var(--tab-gap));
-  height: 1.25em;
-  border-inline-end: var(--separator-width) solid var(--border);
-  pointer-events: none;
-}
 .tabs [data-icon] { display: inline-flex; }
 .tabs[hidden], .tabs [hidden] { display: none; }
 /* Keep overflowed labels measurable at their full row width as counts and fonts change. */
