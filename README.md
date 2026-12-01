@@ -10,6 +10,11 @@
   Follow a request across components, then open the source lines behind each step in your browser.
 </p>
 
+**[Explore the CodeScope demo][codescope-demo]**
+
+See how CodeScope analyzes the open-source [Typesense search engine][typesense-repo] in the
+[Typesense demo][typesense-demo], or jump to the [showcase](#typesense-showcase) for individual analyses.
+
 <p align="center">
   <a href="package.json">
     <img
@@ -30,19 +35,6 @@
     >
   </a>
 </p>
-
-**[Explore the Typesense demo][typesense-demo] · [Explore the CodeScope demo][codescope-demo]**
-
-## Typesense showcase
-
-| Saved analysis | What to explore |
-| --- | --- |
-| [Life of a search query][typesense-query-deck] | Follow a keyword query from the HTTP route to ranked JSON results in seven slides. |
-| [Single-collection search query execution][typesense-query-sequence] | Trace the calls between the HTTP event loop, a worker, and the collection index in a sequence diagram. |
-| [Typesense server startup][typesense-startup-deck] | See how HTTP and Raft start up and when the server is ready to accept requests. |
-| [Typesense responsibility map][typesense-areas] | Explore the code behind indexing, search, storage, and replication. |
-| [Typesense domain concepts][typesense-nouns] | See how collections, documents, field schemas, and indexes fit together. |
-| [Typesense HTTP endpoint inventory][typesense-endpoints] | Browse the server’s 102 application routes and open the C++ handlers behind them. |
 
 ## Analyses
 
@@ -148,7 +140,19 @@ npm run check  # Syntax checks
 npm test       # Tests use a simulated Codex CLI
 ```
 
+## Typesense showcase
+
+| Saved analysis | What to explore |
+| --- | --- |
+| [Life of a search query][typesense-query-deck] | Follow a keyword query from the HTTP route to ranked JSON results in seven slides. |
+| [Single-collection search query execution][typesense-query-sequence] | Trace the calls between the HTTP event loop, a worker, and the collection index in a sequence diagram. |
+| [Typesense server startup][typesense-startup-deck] | See how HTTP and Raft start up and when the server is ready to accept requests. |
+| [Typesense responsibility map][typesense-areas] | Explore the code behind indexing, search, storage, and replication. |
+| [Typesense domain concepts][typesense-nouns] | See how collections, documents, field schemas, and indexes fit together. |
+| [Typesense HTTP endpoint inventory][typesense-endpoints] | Browse the server’s 102 application routes and open the C++ handlers behind them. |
+
 [ui]: docs/images/codescope-architecture.png
+[typesense-repo]: https://github.com/typesense/typesense
 [typesense-demo]: https://pminkov.github.io/codescope-demo/?project=typesense#/all
 [codescope-demo]: https://pminkov.github.io/codescope-demo/?project=codescope#/code-scan
 [typesense-query-deck]: https://pminkov.github.io/codescope-demo/?project=typesense#/presentations/b11ac462-1812-4a9e-bdbc-8ef4b35b69d8
