@@ -395,7 +395,13 @@ test('progress dropdowns expose escaped result links and state-appropriate contr
     assert.match(dropdown[0], /data-action="view-prompt"/);
     assert.match(dropdown[0], status === 'completed'
       ? /data-action="dismiss-job"/ : /data-action="cancel"/);
-    assert.doesNotMatch(html.replace(dropdown[0], ''), /href=|data-action=/);
+    const card = html.replace(dropdown[0], '');
+    if (status === 'completed') {
+      assert.match(card, /<a class="job-status" href="[^"]+">[\s\S]*?Analysis complete<\/a>/);
+      assert.match(card, /href="\/projects\/demo\/sequences\/result\?x=1&amp;y=2"/);
+    } else {
+      assert.doesNotMatch(card, /href=|data-action=/);
+    }
   }
   for (const status of ['failed', 'cancelled', 'interrupted']) {
     const html = renderJobProgress({ kind: 'sequence', status }, {
