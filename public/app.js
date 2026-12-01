@@ -70,6 +70,7 @@ let jobInputKind = 'prompt';
 const jobDismissals = createJobDismissals();
 let loadSequence = 0;
 let projectRequest;
+const SCAN_PROGRESS_DELAY_MS = 1000;
 const SCAN_PROGRESS_INTERVAL_MS = 500;
 let isAddingProject = false;
 let settingsRequest = 0;
@@ -1318,13 +1319,9 @@ function selectCompletedAnalysis(previous, project) {
   else if (tab === target.tab) history.replaceState(null, '', url);
 }
 
-// Poll a lightweight counter while the separate inventory request is in flight.
-function showScanProgress(id, initial, signal) {
+// Show and poll scan progress only if the inventory is still loading after one second.
+function scheduleScanProgress(id, initial, signal) {
   const panel = selectElement('#scan-panel');
-  const name = currentJobProject()?.name || id;
-  panel.innerHTML = renderScanProgress(name, initial);
-  const bar = panel.querySelector('progress');
-  const label = panel.querySelector('[role="status"]');
 
   // Keep the last known count if a progress request fails while the inventory is loading.
   async function pollScanProgress() {
@@ -1332,6 +1329,8 @@ function showScanProgress(id, initial, signal) {
       const { progress } = await fetchJson(projectApiUrl('scan-progress', id), { signal });
       if (!signal.aborted && progress) {
         const { processed, total } = progress;
+        const bar = panel.querySelector('progress');
+        const label = panel.querySelector('[role="status"]');
         bar.max = total || 1;
         bar.value = processed;
         const count = `${processed.toLocaleString()} of ${total.toLocaleString()} files scanned`;
@@ -1343,7 +1342,12 @@ function showScanProgress(id, initial, signal) {
     if (!signal.aborted) timer = setTimeout(pollScanProgress, SCAN_PROGRESS_INTERVAL_MS);
   }
 
-  let timer = setTimeout(pollScanProgress, SCAN_PROGRESS_INTERVAL_MS);
+  // Fast scans finish before either the panel or a progress request is needed.
+  let timer = setTimeout(() => {
+    panel.innerHTML = renderScanProgress(currentJobProject()?.name || id, initial);
+    pollScanProgress();
+  }, SCAN_PROGRESS_DELAY_MS);
+
   // Remove this project's indicator before a newer request takes over the panel.
   signal.addEventListener('abort', () => {
     clearTimeout(timer);
@@ -1399,7 +1403,7 @@ async function loadCurrentProject({
   const cachedRoute = showCachedRoute && !opening &&
     Object.hasOwn(getProjectTabCounts(data), currentRoute().tab);
   if (opening) clearPreviousProject(id);
-  if (opening || rescan) showScanProgress(id, initial, request.signal);
+  if (opening || rescan) scheduleScanProgress(id, initial, request.signal);
   if (cachedRoute) render();
   if (!quiet) {
     selectElement('#project-picker').value = id;
@@ -1411,7 +1415,10 @@ async function loadCurrentProject({
   });
 
   try {
-    const next = await fetchJson(projectApiUrl('', id), { signal: request.signal });
+    const next = await fetchJson(projectApiUrl('', id), { signal: request.signal }).finally(
+      // Stop progress as soon as the inventory settles, including before error recovery.
+      () => request.abort(),
+    );
     if (sequence !== loadSequence || id !== currentRoute().id) return;
     const previous = data;
     const changed =
@@ -1450,8 +1457,6 @@ async function loadCurrentProject({
         () => loadCurrentProject({ quiet: true }),
         4000,
       );
-  } finally {
-    request.abort();
   }
 }
 
@@ -2282,11 +2287,9 @@ document.addEventListener('click', (event) => {
     if (blockDemoAction()) return;
     const button = event.target.closest('[data-scan-refresh]');
     button.disabled = true;
-    button.textContent = 'Scanning…';
     // Always restore the control after a failed or successful source reload.
     loadCurrentProject({ rescan: true }).finally(() => {
       button.disabled = false;
-      button.textContent = 'Rescan';
     });
   }
 
