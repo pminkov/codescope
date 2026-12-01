@@ -1305,6 +1305,7 @@ function renderProjectPicker() {
         <option value="">No projects yet</option>
       `;
   selectElement('#project-picker').disabled = IS_DEMO || !projects.length;
+  selectElement('#project-actions').hidden = !projects.length;
   const { id } = currentRoute();
   if (projects.length && id) selectElement('#project-picker').value = id;
 }
