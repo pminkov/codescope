@@ -2,7 +2,9 @@ import { renderIcon } from './ui/icons.js';
 import { renderAnalysisChanges, formatAnalysisDate } from './ui/analysis-controls.js';
 import { renderNewAnalysisFormContent } from './ui/new-analysis.js';
 import { renderSourcePreview } from './ui/source-preview.js';
-import { renderEmptyProjectWorkspace, renderProjectLoadError } from './views/workspace.js';
+import {
+  renderEmptyProjectWorkspace, renderProjectLoadError, renderScanProgress,
+} from './views/workspace.js';
 import { renderDirectoriesView } from './views/directories.js';
 import { renderDirectoryTree, renderDirectorySearchResults } from './ui/directory-navigation.js';
 import { renderFlowsView } from './views/flows.js';
@@ -67,6 +69,8 @@ let jobPromptFiles = [];
 let jobInputKind = 'prompt';
 const jobDismissals = createJobDismissals();
 let loadSequence = 0;
+let projectRequest;
+const SCAN_PROGRESS_INTERVAL_MS = 500;
 let isAddingProject = false;
 let settingsRequest = 0;
 let deletingNode = false;
@@ -193,7 +197,7 @@ function currentRoute() {
 async function navigate(url, replace = false) {
   if (replace) history.replaceState(null, '', url);
   else if (url !== currentRouteLocation()) history.pushState(null, '', url);
-  await loadCurrentProject();
+  await loadCurrentProject({ showCachedRoute: true });
   if (currentRoute().tab === 'areas' && document.activeElement !== moreTrigger)
     selectElement('.area-breadcrumb [aria-current="page"]')?.focus({ preventScroll: true });
 }
@@ -795,7 +799,7 @@ async function deleteCurrentNode() {
   if (
     !confirmed ||
     !details.open ||
-    data.id !== projectId ||
+    data?.id !== projectId ||
     details.dataset.graph !== diagramId ||
     details.dataset.nodeId !== node.id
   )
@@ -810,7 +814,7 @@ async function deleteCurrentNode() {
   try {
     const graphUrl = `/api/projects/${projectId}/architecture/${encodeURIComponent(diagramId)}`;
     await postJson(`${graphUrl}/nodes/${encodeURIComponent(node.id)}/delete`);
-    if (data.id === projectId) {
+    if (data?.id === projectId) {
       details.close();
       await loadCurrentProject();
     }
@@ -820,7 +824,7 @@ async function deleteCurrentNode() {
     else showError(error.message);
   } finally {
     deletingNode = false;
-    selectElement('#delete-node').disabled = ['queued', 'running'].includes(data.job?.status);
+    selectElement('#delete-node').disabled = ['queued', 'running'].includes(data?.job?.status);
     selectElement('#delete-node').textContent = 'Delete node';
 
     for (const link of details.querySelectorAll('.node-connection')) link.disabled = false;
@@ -1314,8 +1318,68 @@ function selectCompletedAnalysis(previous, project) {
   else if (tab === target.tab) history.replaceState(null, '', url);
 }
 
+// Poll a lightweight counter while the separate inventory request is in flight.
+function showScanProgress(id, initial, signal) {
+  const panel = selectElement('#scan-panel');
+  const name = currentJobProject()?.name || id;
+  panel.innerHTML = renderScanProgress(name, initial);
+  const bar = panel.querySelector('progress');
+  const label = panel.querySelector('[role="status"]');
+
+  // Keep the last known count if a progress request fails while the inventory is loading.
+  async function pollScanProgress() {
+    try {
+      const { progress } = await fetchJson(projectApiUrl('scan-progress', id), { signal });
+      if (!signal.aborted && progress) {
+        const { processed, total } = progress;
+        bar.max = total || 1;
+        bar.value = processed;
+        const count = `${processed.toLocaleString()} of ${total.toLocaleString()} files scanned`;
+        if (label.textContent !== count) label.textContent = count;
+      }
+    } catch {
+      // The inventory request reports any terminal scan error.
+    }
+    if (!signal.aborted) timer = setTimeout(pollScanProgress, SCAN_PROGRESS_INTERVAL_MS);
+  }
+
+  let timer = setTimeout(pollScanProgress, SCAN_PROGRESS_INTERVAL_MS);
+  // Remove this project's indicator before a newer request takes over the panel.
+  signal.addEventListener('abort', () => {
+    clearTimeout(timer);
+    panel.replaceChildren();
+  }, { once: true });
+}
+
+// Remove stale content and actions before displaying a different project's first scan.
+function clearPreviousProject(id) {
+  data = undefined;
+  const name = currentJobProject()?.name || id;
+  directoryNavigation = { expanded: new Set(['']), query: '' };
+  scanNavigation = { expanded: new Set(['']), query: '' };
+  detailState.clear();
+  ++sourceRequest;
+  for (const dialog of [
+    'source', 'action', 'modify-analysis', 'rename-project', 'project-info', 'delete-node',
+    'node', 'noun-details', 'sequence-details', 'analysis-changes',
+  ]) selectElement(`#${dialog}-dialog`).close('cancel');
+
+  projectTabBar.hidden = true;
+  selectElement('#view').replaceChildren();
+  selectElement('#notice').replaceChildren();
+  selectElement('#project-actions').open = false;
+  selectElement('#project-actions-name').textContent = name;
+  selectElement('.brand').href = projectUrl(DEFAULT_PROJECT_TAB, '', id);
+  document.title = `${name} · CodeScope`;
+  for (const button of ['project-info', 'rename-project', 'delete-project'])
+    selectElement(`#${button}`).disabled = true;
+  ask.refresh();
+}
+
 // Render the static snapshot or load the current local project and poll active jobs.
-async function loadCurrentProject({ quiet = false } = {}) {
+async function loadCurrentProject({
+  quiet = false, initial = false, rescan = false, showCachedRoute = false,
+} = {}) {
   if (deletingProject) return;
   if (!quiet) tabOverflow.open = false;
   if (scanLanguagesDialog.open && scanLanguagesDialog.dataset.route !== currentRouteLocation())
@@ -1324,12 +1388,20 @@ async function loadCurrentProject({ quiet = false } = {}) {
     newAnalysisDialog.close();
   if (IS_DEMO) return render();
   clearTimeout(pollTimer);
+  projectRequest?.abort();
+  const request = new AbortController();
+  projectRequest = request;
   const sequence = ++loadSequence;
   const id = currentRoute().id;
   if (!id) return;
 
+  const opening = id !== data?.id;
+  const cachedRoute = showCachedRoute && !opening &&
+    Object.hasOwn(getProjectTabCounts(data), currentRoute().tab);
+  if (opening) clearPreviousProject(id);
+  if (opening || rescan) showScanProgress(id, initial, request.signal);
+  if (cachedRoute) render();
   if (!quiet) {
-    if (id !== data?.id) projectTabBar.hidden = true;
     selectElement('#project-picker').value = id;
     renderJob();
   }
@@ -1339,7 +1411,7 @@ async function loadCurrentProject({ quiet = false } = {}) {
   });
 
   try {
-    const next = await fetchJson(`/api/projects/${id}`);
+    const next = await fetchJson(projectApiUrl('', id), { signal: request.signal });
     if (sequence !== loadSequence || id !== currentRoute().id) return;
     const previous = data;
     const changed =
@@ -1348,17 +1420,6 @@ async function loadCurrentProject({ quiet = false } = {}) {
       previous?.version !== next.version ||
       previous?.sourceVersion !== next.sourceVersion ||
       previous?.job?.status !== next.job?.status;
-    if (previous?.id !== next.id) {
-      directoryNavigation = { expanded: new Set(['']), query: '' };
-      scanNavigation = { expanded: new Set(['']), query: '' };
-      detailState.clear();
-      selectElement('#source-dialog').close();
-      selectElement('#action-dialog').close('no');
-      selectElement('#modify-analysis-dialog').close('cancel');
-      selectElement('#rename-project-dialog').close();
-      selectElement('#project-info-dialog').close();
-      selectElement('#project-actions').open = false;
-    }
 
     data = next;
 
@@ -1370,7 +1431,7 @@ async function loadCurrentProject({ quiet = false } = {}) {
 
     updateHeader();
     selectCompletedAnalysis(previous, next);
-    if (!quiet || changed) render();
+    if ((!quiet && !cachedRoute) || changed) render();
     if (['queued', 'running'].includes(data.job?.status))
       pollTimer = setTimeout(
         // Poll an active job without rebuilding an unchanged view.
@@ -1389,6 +1450,8 @@ async function loadCurrentProject({ quiet = false } = {}) {
         () => loadCurrentProject({ quiet: true }),
         4000,
       );
+  } finally {
+    request.abort();
   }
 }
 
@@ -1673,6 +1736,7 @@ async function runAction(action) {
 // Delete saved project data and select a remaining project or the empty workspace.
 async function deleteCurrentProject(id) {
   deletingProject = true;
+  projectRequest?.abort();
   selectElement('#project-info').disabled = true;
   selectElement('#last-analysis').disabled = true;
   clearTimeout(pollTimer);
@@ -1713,6 +1777,7 @@ async function deleteCurrentProject(id) {
 
 // Clear project-specific UI when the workspace has no registered projects.
 function renderEmptyWorkspace() {
+  projectRequest?.abort();
   clearInterval(jobElapsedTimer);
   clearTimeout(jobDismissalTimer);
   disposeSequenceZoom?.();
@@ -1927,7 +1992,9 @@ async function loadAssistantPicker(dialog) {
 // Enable registration when a name is present and the form is ready.
 function updateAddProjectButton() {
   const name = selectElement('#new-project-name').value.trim();
-  selectElement('#submit-project').disabled = !name || isAddingProject;
+  const button = selectElement('#submit-project');
+  button.disabled = !name || isAddingProject;
+  button.textContent = isAddingProject ? 'Adding project…' : 'Add project';
 }
 
 // Follow the folder name until the user enters a custom project name.
@@ -2197,6 +2264,7 @@ document.addEventListener('click', (event) => {
   if (action) {
     action.closest('.job-actions')?.removeAttribute('open');
     if (action.dataset.action === 'add') showAddProject();
+    else if (action.dataset.action === 'retry-load') loadCurrentProject();
     else if (action.dataset.action === 'view-prompt') openJobPrompts();
     else if (action.dataset.action === 'dismiss-job') dismissJobProgress();
     else runAction(action.dataset.action);
@@ -2216,7 +2284,7 @@ document.addEventListener('click', (event) => {
     button.disabled = true;
     button.textContent = 'Scanning…';
     // Always restore the control after a failed or successful source reload.
-    loadCurrentProject().finally(() => {
+    loadCurrentProject({ rescan: true }).finally(() => {
       button.disabled = false;
       button.textContent = 'Rescan';
     });
@@ -2552,7 +2620,10 @@ selectElement('#project-form').addEventListener('submit', async (event) => {
     });
     selectElement('#project-dialog').close();
     selectElement('#project-form').reset();
-    await navigate(projectUrl(DEFAULT_PROJECT_TAB, '', project.id));
+    projects.push(project);
+    history.pushState(null, '', projectUrl(DEFAULT_PROJECT_TAB, '', project.id));
+    renderProjectPicker();
+    loadCurrentProject({ initial: true });
   } catch (error) {
     selectElement('#project-form-error').textContent = error.message;
   } finally {
@@ -2591,7 +2662,7 @@ scanLanguagesDialog.addEventListener('close', () => {
 });
 
 // Restore the current project view after browser history navigation.
-window.addEventListener('popstate', () => loadCurrentProject());
+window.addEventListener('popstate', () => loadCurrentProject({ showCachedRoute: true }));
 
 // Refit when the workspace, a label, or a count changes width.
 const tabSizes = new ResizeObserver(fitProjectTabs);

@@ -1,7 +1,8 @@
 import { mkdir, readFile, writeFile, rename, readdir, rm } from 'node:fs/promises';
 import { resolve, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { validateRoot, indexProject, projectView, fail } from './analysis.mjs';
+import { validateRoot, projectView, fail } from './analysis.mjs';
+import { ProjectScanner } from './project-scanner.mjs';
 import {
   createSnapshot, analyzeStage, checkAssistants, assistantName, runClaude, runCodex,
 } from './runner.mjs';
@@ -246,6 +247,7 @@ export class ProjectStore {
     this.closed = false;
     this.writes = Promise.resolve();
     this.edits = new Map();
+    this.scanner = new ProjectScanner();
     this.initializing = this.initialize();
   }
 
@@ -485,7 +487,10 @@ export class ProjectStore {
   // Scan current files and compare them with the baselines owned by saved analyses.
   async view(id) {
     const project = await this.get(id);
-    const index = await indexProject(project.root, project.name);
+    // A reader arriving during deletion must not restart the scan being drained.
+    while (this.edits.has(id)) await Promise.allSettled([this.edits.get(id)]);
+    if (!this.projects.includes(project)) throw fail('Project not found.', 404);
+    const index = await this.scanner.scan(project);
     const { understanding, citations } = await this.loadProjectAnalyses(project);
 
     return projectView(project, index, understanding, project.job || null, citations);
@@ -568,6 +573,7 @@ export class ProjectStore {
           await this.running.promise;
         }
 
+        await this.scanner.cancel(id);
         await rm(this.path(id, '.'), { recursive: true, force: true });
         this.projects = this.projects.filter(
           // Preserve every other project's registration.
@@ -810,7 +816,7 @@ export class ProjectStore {
       // A missing assistant still leaves a dated job record that can be retried.
       const run = await this.resolveAssistantRunner();
       await this.updateJob(job, { assistant: assistantName(run) });
-      const index = await indexProject(project.root, project.name, signal);
+      const index = await this.scanner.scanForJob(project, job.id, signal);
       signal.throwIfAborted();
       await writeJson(resolve(directory, 'index.json'), index);
       const snapshot = await createSnapshot(
@@ -957,6 +963,7 @@ export class ProjectStore {
       await this.running.promise;
     }
 
+    this.scanner.close();
     await Promise.allSettled(this.edits.values());
     await this.writes;
   }

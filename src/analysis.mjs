@@ -192,10 +192,16 @@ export async function readSource(root, path, tree) {
   );
   if (!node || typeof path !== 'string') throw fail('Source file is not available.', 404);
   const canonicalRoot = await realpath(root);
+
+  return readIndexedSource(canonicalRoot, path);
+}
+
+// Read an eligible tree entry while rechecking its current location and preview limits.
+async function readIndexedSource(canonicalRoot, path) {
   let canonicalFile;
 
   try {
-    canonicalFile = await realpath(resolve(root, path));
+    canonicalFile = await realpath(resolve(canonicalRoot, path));
   } catch {
     throw fail('Source file no longer exists. Reopen the project.', 404);
   }
@@ -223,14 +229,18 @@ async function fingerprintFile(root, path, signal) {
 }
 
 // Build an in-memory tree and hash every eligible file, including binary files.
-export async function indexProject(root, name, signal, { excludeDirectory, onSourceFile } = {}) {
+export async function indexProject(root, name, signal, options = {}) {
+  const { excludeDirectory, onSourceFile, onProgress } = options;
   const tree = await scanDirectory(root, { name, signal, excludeDirectory });
   const files = {};
   const canonicalRoot = await realpath(root);
+  let processed = 0;
 
   for (const node of flattenTree(tree)) {
     signal?.throwIfAborted();
     if (node.type !== 'file') continue;
+    onProgress?.({ processed, total: tree.fileCount });
+    processed++;
 
     try {
       files[node.path] = await fingerprintFile(canonicalRoot, node.path, signal);
@@ -245,7 +255,7 @@ export async function indexProject(root, name, signal, { excludeDirectory, onSou
     if (node.readable) {
       let source;
       try {
-        source = await readSource(root, node.path, tree);
+        source = await readIndexedSource(canonicalRoot, node.path);
         node.bytes = Buffer.byteLength(source.content);
         if (isCodeFile(node.path)) node.codeScan = scanCodeFile(node.path, source.content);
       } catch (error) {
@@ -259,6 +269,7 @@ export async function indexProject(root, name, signal, { excludeDirectory, onSou
     }
   }
 
+  onProgress?.({ processed, total: tree.fileCount });
   return { tree, files, indexedAt: new Date().toISOString(), warnings: tree.warnings || [] };
 }
 

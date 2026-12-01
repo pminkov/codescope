@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { isCodeFile, scanCodeFile, buildCodeScan } from '../src/code-scan.mjs';
 import { indexProject } from '../src/analysis.mjs';
+import { ProjectScanner } from '../src/project-scanner.mjs';
 import { buildScanDirectoryView, renderCodeScan } from '../public/code-scan.js';
 import { renderScanLanguageRows, summarizeScanLanguages } from '../public/views/scan-languages.js';
 
@@ -124,6 +125,56 @@ test('Code Scan lists only direct source directories and updates without model a
   scan = buildCodeScan((await indexProject(root, 'Demo')).tree);
   assert.equal(scan.directories[0].files[0].lines, 3);
   assert.equal(scan.directories[0].files[0].symbols[0].name, 'Store');
+});
+
+// Count every eligible file once, including unreadable files, and finish empty scans.
+test('scan progress covers the entire filtered inventory', async (context) => {
+  const root = await mkdtemp(join(tmpdir(), 'codescope-count-'));
+  // Remove all source fixtures once the scanner has finished.
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const updates = [];
+  // Record counts in order as the live indexer finishes each file.
+  const onProgress = (counts) => updates.push(counts);
+  await indexProject(root, 'Empty', undefined, { onProgress });
+  assert.deepEqual(updates, [{ processed: 0, total: 0 }]);
+
+  await writeFile(join(root, 'a.ts'), 'export const name = "example"');
+  await writeFile(join(root, 'b.txt'), Buffer.from([0]));
+  await writeFile(join(root, '.hidden'), 'ignored');
+  updates.length = 0;
+  const index = await indexProject(root, 'Demo', undefined, { onProgress });
+  assert.equal(index.tree.fileCount, 2);
+  assert.deepEqual(updates, [
+    { processed: 0, total: 2 }, { processed: 1, total: 2 }, { processed: 2, total: 2 },
+  ]);
+});
+
+// Multiple readers join one scan and a failed read releases its slot for a fresh retry.
+test('background project scans share work, recover, and pick up edits', async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), 'codescope-worker-'));
+  const project = { id: 'demo', name: 'Demo', root: join(directory, 'src') };
+  const scanner = new ProjectScanner();
+  // Stop the worker before disposing of its project.
+  context.after(async () => {
+    scanner.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  const missing = scanner.scan(project);
+  assert.equal(scanner.scan(project), missing);
+  await assert.rejects(missing);
+  assert.equal(scanner.progress(project.id), null);
+
+  await mkdir(project.root);
+  const source = join(project.root, 'main.js');
+  await writeFile(source, 'function first() {}');
+  const pending = scanner.scan(project);
+  assert.equal(scanner.scan(project), pending);
+  const first = await pending;
+  assert.equal(first.tree.children[0].codeScan.symbols[0].name, 'first');
+  await writeFile(source, 'function second() {}');
+  const second = await scanner.scan(project);
+  assert.equal(second.tree.children[0].codeScan.symbols[0].name, 'second');
 });
 
 // Keep parent folders navigable and count all descendants without mixing their file lists.

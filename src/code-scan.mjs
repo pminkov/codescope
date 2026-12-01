@@ -55,7 +55,10 @@ const FUNCTION_KINDS = new Set([
   'local_function_statement', 'secondary_constructor',
 ]);
 const FUNCTION_VALUES = new Set(['arrow_function', 'function_expression', 'generator_function']);
+const MAX_CACHED_FILES = 4096;
+const MAX_CACHED_SOURCE_CHARS = 32 * 1024 * 1024;
 const cachedScans = new Map();
+let cachedSourceChars = 0;
 
 // Identify executable and declarative source files, excluding HTML and configuration.
 export function isCodeFile(path) {
@@ -166,7 +169,7 @@ export function scanCodeFile(path, content) {
   const extension = extname(path).toLowerCase();
   const language = LANGUAGES.get(extension);
   const key = `${extension}:${createHash('sha256').update(content).digest('hex')}`;
-  if (cachedScans.has(key)) return cachedScans.get(key);
+  if (cachedScans.has(key)) return cachedScans.get(key).result;
   const lines = content ? content.replace(/\r?\n$/, '').split(/\r?\n/) : [];
   const result = { language: language?.name || extension.slice(1).toUpperCase(),
     lines: lines.length, nonBlankLines: lines.filter(
@@ -184,8 +187,17 @@ export function scanCodeFile(path, content) {
       result.status = 'unavailable';
     }
   }
-  if (cachedScans.size >= 500) cachedScans.delete(cachedScans.keys().next().value);
-  cachedScans.set(key, result);
+  // Retain large projects between visits while bounding both entry count and source volume.
+  if (content.length <= MAX_CACHED_SOURCE_CHARS) {
+    while (cachedScans.size >= MAX_CACHED_FILES ||
+      cachedSourceChars + content.length > MAX_CACHED_SOURCE_CHARS) {
+      const oldest = cachedScans.keys().next().value;
+      cachedSourceChars -= cachedScans.get(oldest).size;
+      cachedScans.delete(oldest);
+    }
+    cachedScans.set(key, { result, size: content.length });
+    cachedSourceChars += content.length;
+  }
 
   return result;
 }

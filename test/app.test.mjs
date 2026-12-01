@@ -2853,6 +2853,10 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   const project = await response.json();
   assert.equal(project.id, 'demo-project');
   assert.equal(project.job, undefined);
+  const progressUrl = `/api/projects/${project.id}/scan-progress`;
+  assert.deepEqual(await (await fetch(base + progressUrl)).json(), { progress: null });
+  assert.equal((await fetch(`${base}/api/projects/missing/scan-progress`)).status, 404);
+  assert.equal((await post(progressUrl, {})).status, 405);
   const initialView = await (await fetch(`${base}/api/projects/${project.id}`)).json();
   assert.equal(initialView.job, null);
   assert.equal(initialView.hasDirectoryAnalysis, false);

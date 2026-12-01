@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { ProjectStore } from './storage.mjs';
-import { readSource, fail } from './analysis.mjs';
+import { readSource, scanDirectory, fail } from './analysis.mjs';
 import { AskService } from './ask.mjs';
 import { renderPresentationDocument } from '../public/views/presentations.js';
 import { ASSETS } from './browser-assets.mjs';
@@ -95,13 +95,18 @@ async function handleProjectRequest(request, url, match, store, json) {
   }
 
   if (request.method === 'POST') throw fail('Method not allowed.', 405);
+  if (action === 'scan-progress') {
+    await store.get(id);
+    return json({ progress: store.scanner.progress(id) });
+  }
   if (action === 'source' && url.searchParams.has('citationId'))
     return json(await store.citation(id, url.searchParams.get('citationId')));
-  const view = await store.view(id);
-  if (action === 'source')
-    return json(await readSource(view.root, url.searchParams.get('path'), view.tree));
+  if (action === 'source') {
+    const { root } = await store.get(id);
+    return json(await readSource(root, url.searchParams.get('path'), await scanDirectory(root)));
+  }
 
-  return json(view);
+  return json(await store.view(id));
 }
 
 // Create the local HTTP server with injectable storage and integrations.
@@ -127,8 +132,10 @@ export function createApp({
         response.end(request.method === 'HEAD' ? undefined : body);
       };
 
-      // Serialize an API result with its response status.
-      const json = (value, status = 200) => send(status, JSON.stringify(value));
+      // Skip serializing large inventories for browsers that have already navigated away.
+      const json = (value, status = 200) => {
+        if (!response.destroyed) send(status, JSON.stringify(value));
+      };
 
       try {
         const url = validateRequest(request, response);
@@ -216,7 +223,8 @@ export function createApp({
         const match = url.pathname.match(
           new RegExp(
             '^/api/projects/([a-zA-Z0-9_-]+)(?:/' +
-            '(source|analysis|directories|flows|architecture|areas|nouns|sequences|endpoints|' +
+            '(scan-progress|source|analysis|directories|flows|architecture|areas|nouns|' +
+            'sequences|endpoints|' +
             'presentations|cancel|delete|rename))?$',
           ),
         );
