@@ -3,7 +3,6 @@ import { resolve, relative, extname, sep, basename, isAbsolute } from 'node:path
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import ignore from 'ignore';
-import { stackLabels } from './schemas.mjs';
 import { buildCodeScan, isCodeFile, scanCodeFile } from './code-scan.mjs';
 import { expandCitationReferences } from './citation-store.mjs';
 
@@ -358,7 +357,6 @@ export function projectView(project, index, understanding, job, citations = {}) 
     description: directoryData?.summary ||
       'Browse the project’s directories and source files.',
     descriptionSources: directoryData?.sources || [],
-    stack: stackLabels(directoryData?.stack),
     appName: project.name,
     scope: directoryData?.scope || `Analysis of ${project.name}.`,
     tree,

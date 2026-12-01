@@ -80,7 +80,6 @@ a directory analysis. Its summary cites the return statement in `main.js`.
     "sources": [
       { "citationId": "cit_02990d56a139073e390a1585d0d5425a931e50f099a7bfa014facae787138242" }
     ],
-    "stack": ["JavaScript"],
     "directories": [
       {
         "path": "",
@@ -148,8 +147,7 @@ In the field lists, `[]` means an array. Scalar text fields are strings.
 #### `directoryAnalysis`
 
 One directory guide, replaced on each directory analysis. Its action ID is
-`directories`. It contains `summary`, `sources[]`, `stack[]` (up to six technology
-labels), `directories[]`, and `files[]`.
+`directories`. It contains `summary`, `sources[]`, `directories[]`, and `files[]`.
 
 - Each directory has `path`, `title`, `kind`, `description`, `detail`, `entry`
   (a project-relative file path or `null`), `highlights[]` (strings), and `sources[]`.

@@ -40,9 +40,9 @@ async function loadExportProject(id, output, onSourceFile) {
 
 // Select display fields explicitly so saved prompts and local job metadata stay private.
 function selectDemoProject(view) {
-  const { id, name, description, scope, stack, tree, codeScan, hasDirectoryAnalysis,
+  const { id, name, description, scope, tree, codeScan, hasDirectoryAnalysis,
     directoryReview, descriptionSources } = view;
-  const project = { id, name, description, scope, stack, tree, codeScan, hasDirectoryAnalysis,
+  const project = { id, name, description, scope, tree, codeScan, hasDirectoryAnalysis,
     directoryReview, descriptionSources };
 
   for (const [collection, schema] of Object.entries(COLLECTIONS)) {

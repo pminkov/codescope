@@ -25,14 +25,6 @@ const NODE = objectSchema({
   tags: arraySchema(STRING, 12),
   sources: arraySchema(SOURCE, 12),
 });
-const STACK_LABEL = {
-  type: 'string',
-  minLength: 1,
-  maxLength: 32,
-  pattern: '^[^\\[\\]`\\r\\n]+$',
-  description:
-    'A technology name only, such as Node.js or TypeScript. No explanation, Markdown, or citations.',
-};
 const NEXT_PROMPT = {
   type: 'string',
   minLength: 1,
@@ -46,34 +38,6 @@ const NEXT_PROMPTS = objectSchema({
   flows: NEXT_PROMPT,
   sequences: NEXT_PROMPT,
 });
-
-// Older saved analyses may contain prose here; omit it instead of truncating claims.
-// Keep only valid, unique technology labels from saved metadata.
-export function stackLabels(value) {
-  if (!Array.isArray(value)) return [];
-  const labels = [];
-
-  for (const item of value) {
-    if (typeof item !== 'string') continue;
-    const label = item.trim();
-
-    try {
-      validateSchema(label, STACK_LABEL);
-    } catch {
-      continue;
-    }
-
-    if (
-      !labels.some(
-        // Compare technology labels without regard to letter case.
-        (entry) => entry.toLowerCase() === label.toLowerCase(),
-      )
-    )
-      labels.push(label);
-  }
-
-  return labels.slice(0, 6);
-}
 
 export const SCHEMAS = {
   areas: objectSchema({
@@ -206,7 +170,6 @@ export const SCHEMAS = {
     nextPrompts: NEXT_PROMPTS,
     summary: { ...TEXT, maxLength: 1200 },
     sources: arraySchema(SOURCE, 16),
-    stack: arraySchema(STACK_LABEL, 6),
     directories: arraySchema(
       objectSchema({
         path: STRING,

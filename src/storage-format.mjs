@@ -47,6 +47,9 @@ async function readUnderstandingDocument(path, fallback) {
     understanding.schemaVersion = 3;
   checkDocumentVersion(understanding, path, UNDERSTANDING_SCHEMA_VERSION);
 
+  // Drop obsolete project tags before reusing or saving an older directory guide.
+  delete understanding.directoryAnalysis?.stack;
+
   const citationIds = referencedCitationIds(understanding);
   return { understanding, citationIds, migrated: storedVersion !== understanding.schemaVersion };
 }

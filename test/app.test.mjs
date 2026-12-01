@@ -11,7 +11,7 @@ import { ProjectStore, writeJson } from '../src/storage.mjs';
 import { captureCitations, expandCitationReferences } from '../src/citation-store.mjs';
 import { scanDirectory, flattenTree, readSource, indexProject, fingerprint, projectView } from '../src/analysis.mjs';
 import { runCodex, createSnapshot, validateAnalysis, analysisPrompt } from '../src/runner.mjs';
-import { SCHEMAS, validateSchema, stackLabels } from '../src/schemas.mjs';
+import { SCHEMAS, validateSchema } from '../src/schemas.mjs';
 import { createEndpointsResult } from './endpoint-fixtures.mjs';
 import { PROJECT_TABS } from '../public/analysis-types.js';
 
@@ -79,7 +79,6 @@ const OUTPUTS = {
     },
     summary: 'A small CLI.',
     sources: [createSourceCitation()],
-    stack: ['TypeScript'],
     directories: [
       {
         path: '',
@@ -242,34 +241,6 @@ function createConnectedArchitecture() {
 
   return graph;
 }
-
-// Verify that stack metadata accepts technology labels and rejects prose.
-test('stack metadata is short labels, not analysis prose or raw citations', () => {
-  const value = OUTPUTS.directories();
-  value.stack = ['Node.js', 'TypeScript', 'HTML/CSS', 'esbuild', 'Pino', 'Vercel'];
-  validateSchema(value, SCHEMAS.directories);
-
-  for (const stack of [
-    ['Node.js HTTP server with native node:http and node:fs, plus startup logging.'],
-    ['Node.js [src/main.ts:1]'],
-    ['`TypeScript`'],
-    ['Node.js\nTypeScript'],
-    ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
-  ])
-    // Verify that an invalid stack label fails schema validation.
-    assert.throws(() => validateSchema({ ...value, stack }, SCHEMAS.directories));
-
-  assert.deepEqual(
-    stackLabels([
-      'Node.js',
-      'Node.js',
-      'TypeScript [src/main.ts:1]',
-      'A long description that does not belong in a header',
-      'TypeScript',
-    ]),
-    ['Node.js', 'TypeScript'],
-  );
-});
 
 // Verify nested ignore rules and source traversal restrictions.
 test('indexing respects nested ignore rules, omits secrets and symlinks, and rejects source traversal', async (context) => {
@@ -718,12 +689,10 @@ test('projects persist, deduplicate canonical paths, analyze in stages, trace fl
   assert.equal(Object.hasOwn(view, 'architecture'), false);
   assert.equal(view.flows.length, 0);
   const saved = JSON.parse(await readFile(store.path(project.id, 'understanding.json'), 'utf8'));
-  saved.directoryAnalysis.stack = [
-    'Node.js server with a very long implementation explanation. [src/main.ts:1]',
-    'TypeScript',
-  ];
+  // Older directory guides still load after removing technology tags.
+  saved.directoryAnalysis.stack = ['TypeScript'];
   await writeJson(store.path(project.id, 'understanding.json'), saved);
-  assert.deepEqual((await store.view(project.id)).stack, ['TypeScript']);
+  assert.equal(Object.hasOwn(await store.view(project.id), 'stack'), false);
   await assert.rejects(store.add({ path: `${setup.root}/../demo project` }), { status: 409 });
   await assert.rejects(store.add({ path: join(setup.root, 'README.md') }), { status: 400 });
   await assert.rejects(store.add({ path: 'relative/path' }), { status: 400 });

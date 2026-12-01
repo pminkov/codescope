@@ -1243,18 +1243,6 @@ function updateHeader() {
   selectElement('#project-actions-name').textContent = data.name;
   selectElement('#project-path').textContent = data.root || '';
   selectElement('#project-path').title = data.root || '';
-  selectElement('#stack').innerHTML =
-    data.stack
-      .map(
-        // Render a technology label in the project Info dialog.
-        (label) => /* HTML */ `
-          <span class="stack-label">${escape(label)}</span>
-        `,
-      )
-      .join('') ||
-    /* HTML */ `
-      <span class="stack-empty">No stack tags yet.</span>
-    `;
   selectElement('#project-info').disabled = deletingProject;
   selectElement('#delete-project').disabled = deletingProject;
   selectElement('#rename-project').disabled = deletingProject || renamingProject;
@@ -1744,7 +1732,6 @@ function renderEmptyWorkspace() {
   selectElement('#project-actions-name').textContent = '';
   selectElement('#project-path').textContent = '';
   selectElement('#project-path').title = '';
-  selectElement('#stack').innerHTML = '';
   selectElement('#notice').innerHTML = '';
   selectElement('#job-panel').innerHTML = '';
   selectElement('.brand').href = '/';
@@ -1798,7 +1785,7 @@ async function copyDataDirectory() {
     selectElement('#settings-status').textContent = message;
 }
 
-// Show the current project's directory and stack without crowding its page header.
+// Show the current project's directory in the Info dialog.
 function showProjectInfo() {
   if (!data || deletingProject) return;
   selectElement('#project-actions').open = false;

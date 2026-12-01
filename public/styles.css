@@ -123,8 +123,6 @@ main { padding-bottom: 32px; }
   border-color: color-mix(in srgb, var(--danger-line) 55%, var(--border));
 }
 .button > span { font-size: 1.1875rem; line-height: 1; }
-#stack { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.stack-label { display: inline-block; padding: 3px 8px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); background: var(--panel); font-size: 0.875rem; line-height: 1.5; }
 .mono, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .tabs {
   --tab-gap: 6px;
@@ -1299,7 +1297,6 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 .project-info-fields dt { color: var(--muted); font-size: .875rem; font-weight: 500; }
 .project-info-fields dd { margin: 8px 0 0; }
 #project-path { padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); font-size: .875rem; line-height: 1.7; overflow-wrap: anywhere; }
-.stack-empty { color: var(--faint); font-size: .875rem; }
 
 .last-analysis-fields { display: grid; gap: 10px; margin: 0; }
 .last-analysis-fields > div { display: grid; grid-template-columns: 30% 1fr; gap: 12px; }
@@ -1364,7 +1361,7 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 
 /* These details and downloads need files that are absent from the exported snapshot. */
 html[data-demo] :is(
-  #app-settings, #runner-status, #last-analysis, .project-info-fields > div:has(#project-path),
+  #app-settings, #runner-status, #last-analysis, #project-info,
   .presentation-toolbar [download]
 ) {
   display: none;

@@ -23,7 +23,6 @@ const PROTECTED_FIELDS = new Set([
   'requestedFeature',
   'requestedQuestion',
   'requestedScope',
-  'stack',
   'baseline',
   'coverage',
   'modificationPrompts',
