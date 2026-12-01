@@ -142,14 +142,14 @@ npm test       # Tests use a simulated Codex CLI
 
 ## Typesense showcase
 
-| Saved analysis | What to explore |
-| --- | --- |
-| [Life of a search query][typesense-query-deck] | Follow a keyword query from the HTTP route to ranked JSON results in seven slides. |
-| [Single-collection search query execution][typesense-query-sequence] | Trace the calls between the HTTP event loop, a worker, and the collection index in a sequence diagram. |
-| [Typesense server startup][typesense-startup-deck] | See how HTTP and Raft start up and when the server is ready to accept requests. |
-| [Typesense responsibility map][typesense-areas] | Explore the code behind indexing, search, storage, and replication. |
-| [Typesense domain concepts][typesense-nouns] | See how collections, documents, field schemas, and indexes fit together. |
-| [Typesense HTTP endpoint inventory][typesense-endpoints] | Browse the server’s 102 application routes and open the C++ handlers behind them. |
+| Saved analysis | Type of analysis | What to explore |
+| --- | --- | --- |
+| [Life of a search query][typesense-query-deck] | Presentation | Follow a keyword query from the HTTP route to ranked JSON results in seven slides. |
+| [Single-collection search query execution][typesense-query-sequence] | Sequence diagram | Trace the calls between the HTTP event loop, a worker, and the collection index in a sequence diagram. |
+| [Typesense server startup][typesense-startup-deck] | Presentation | See how HTTP and Raft start up and when the server is ready to accept requests. |
+| [Typesense responsibility map][typesense-areas] | Areas | Explore the code behind indexing, search, storage, and replication. |
+| [Typesense domain concepts][typesense-nouns] | Nouns | See how collections, documents, field schemas, and indexes fit together. |
+| [Typesense HTTP endpoint inventory][typesense-endpoints] | Endpoints | Browse the server’s 102 application routes and open the C++ handlers behind them. |
 
 [ui]: docs/images/codescope-architecture.png
 [typesense-repo]: https://github.com/typesense/typesense
