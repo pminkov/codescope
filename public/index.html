@@ -287,6 +287,34 @@
             ></button>
           </div>
         </fieldset>
+        <section class="notification-settings" aria-labelledby="notification-settings-title">
+          <h3 class="settings-heading" id="notification-settings-title">Desktop notifications</h3>
+          <label class="notification-choice">
+            <input
+              type="checkbox"
+              id="analysis-notifications-enabled"
+              aria-describedby="analysis-notification-description"
+            >
+            <span>Notify me when an analysis finishes</span>
+          </label>
+          <div class="notification-details">
+            <p class="settings-description" id="analysis-notification-description">
+              Leave a CodeScope tab open while you work in another tab or app.
+            </p>
+            <div class="notification-actions">
+              <button class="button" id="send-test-notification" type="button" disabled>
+                Send test notification
+              </button>
+              <a
+                href="#notification-help-dialog"
+                id="open-notification-help"
+                aria-haspopup="dialog"
+                aria-controls="notification-help-dialog"
+              >Notification help</a>
+            </div>
+            <p class="settings-status" id="analysis-notification-status" role="status"></p>
+          </div>
+        </section>
         <h3 class="settings-heading">Data folder</h3>
         <p class="settings-description">CodeScope stores saved analyses and job history here.</p>
         <div id="settings-storage" hidden>
@@ -300,6 +328,57 @@
           </p>
         </div>
         <p class="settings-status" id="settings-status" role="status"></p>
+      </div>
+    </dialog>
+    <dialog id="notification-help-dialog" aria-labelledby="notification-help-title">
+      <form class="source-heading" method="dialog">
+        <h2 id="notification-help-title">Desktop notification help</h2>
+        <button
+          class="icon-button settings-close"
+          aria-label="Close notification help"
+          autofocus
+        >×</button>
+      </form>
+      <div class="node-dialog-body notification-help">
+        <section>
+          <h3 class="settings-heading">Allow CodeScope in your browser</h3>
+          <p>
+            Check <strong>Notify me when an analysis finishes</strong> in CodeScope and choose
+            <strong>Allow</strong> when your browser asks. If you previously blocked notifications,
+            allow them in your browser’s site permissions for this CodeScope address. In Chrome,
+            open <strong>View site information</strong> beside the address bar and turn on
+            <strong>Notifications</strong>.
+          </p>
+        </section>
+        <section>
+          <h3 class="settings-heading">Show banners on your desktop</h3>
+          <ul>
+            <li>
+              <strong>macOS.</strong> Open <strong>System Settings → Notifications</strong>,
+              select your browser, and turn on <strong>Allow notifications</strong>.
+              Enable <strong>Desktop</strong> under Alert Style, or choose <strong>Banners</strong>
+              or <strong>Alerts</strong> if those options appear. If Google Chrome is listed twice,
+              check the settings for both entries.
+            </li>
+            <li>
+              <strong>Windows.</strong> Open <strong>Settings → System → Notifications</strong>
+              (<strong>Notifications &amp; actions</strong> on Windows 10). Turn on notifications,
+              select your browser, and enable <strong>Show notification banners</strong>.
+            </li>
+          </ul>
+          <p>
+            If Focus or Do Not Disturb is on, allow your browser through it
+            or pause it for the test.
+          </p>
+        </section>
+        <section>
+          <h3 class="settings-heading">Send another test</h3>
+          <p>
+            Close this dialog and select <strong>Send test notification</strong>.
+            For analysis alerts, leave the CodeScope tab open while you switch to another tab
+            or app.
+          </p>
+        </section>
       </div>
     </dialog>
     <dialog id="assistant-checks-dialog" aria-labelledby="assistant-checks-title">

@@ -2,6 +2,7 @@
 export const ASSETS = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
+  '/analysis-notification-worker.js': ['analysis-notification-worker.js', 'text/javascript'],
   '/content.js': ['content.js', 'text/javascript'],
   '/job-progress.js': ['job-progress.js', 'text/javascript'],
   '/sequence-diagram.js': ['sequence-diagram.js', 'text/javascript'],

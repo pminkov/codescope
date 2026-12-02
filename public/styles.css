@@ -1291,7 +1291,7 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 
 /* Keep metadata readable in compact dialogs with scrollable bodies. */
 #project-info-dialog, #last-analysis-dialog, #settings-dialog, #assistant-checks-dialog,
-#analysis-prompts-dialog, #scan-languages-dialog {
+#analysis-prompts-dialog, #scan-languages-dialog, #notification-help-dialog {
   width: min(620px, calc(100vw - 32px));
   height: fit-content;
   max-height: calc(100dvh - 48px);
@@ -1299,11 +1299,13 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 }
 #project-info-dialog .source-heading, #settings-dialog .source-heading,
 #last-analysis-dialog .source-heading, #scan-languages-dialog .source-heading,
-#analysis-prompts-dialog .source-heading { flex-shrink: 0; }
+#analysis-prompts-dialog .source-heading, #notification-help-dialog .source-heading {
+  flex-shrink: 0;
+}
 #project-info-dialog .source-heading { align-items: flex-start; }
 #project-info-dialog .source-heading > div { min-width: 0; }
 #project-info-title, #last-analysis-title, #settings-title, #new-analysis-title, #demo-notice-title,
-#analysis-prompts-title, #scan-languages-title {
+#analysis-prompts-title, #scan-languages-title, #notification-help-title {
   font: 550 1.4rem/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
@@ -1355,11 +1357,49 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 #last-analysis-body h3 { margin: 20px 0 8px; font-size: 1rem; }
 #last-analysis-body .job-messages { min-height: 0; margin: 0; }
 
-#settings-title { margin: 0; }
+#settings-title, #notification-help-title { margin: 0; }
 .settings-heading { margin: 3px 0 6px; font-weight: 600; }
 .settings-heading, #settings-dialog .assistant-field legend { font-size: 1rem; }
 .settings-description, .settings-note, .settings-status { color: var(--muted); font-size: .875rem; }
 .settings-description { margin: 0 0 12px; }
+.notification-settings { margin: 0 0 18px; }
+.notification-choice {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: .625rem;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.notification-choice input {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  margin: .2em 0 0;
+  accent-color: var(--accent);
+}
+.notification-choice:has(input:disabled) { cursor: default; color: var(--muted); }
+.notification-details { padding-inline-start: 1.625rem; }
+.notification-details .settings-description { margin: 3px 0 12px; }
+.notification-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.notification-actions .button { font-size: .875rem; }
+.notification-actions .button:disabled { cursor: default; }
+#open-notification-help {
+  color: var(--accent);
+  font-size: .875rem;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.notification-help {
+  display: grid;
+  gap: 14px;
+  color: var(--muted);
+  font-size: .9375rem;
+  line-height: 1.55;
+}
+.notification-help :is(h3, strong) { color: var(--text); }
+.notification-help p { margin: 0; }
+.notification-help ul { margin: 0 0 8px; padding-inline-start: 22px; }
+.notification-help li + li { margin-top: 8px; }
 .settings-location {
   display: flex;
   flex-wrap: wrap;

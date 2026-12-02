@@ -75,6 +75,12 @@ For AI analyses and **Ask**, install the [Codex CLI](https://developers.openai.c
 Put the CLI on your `PATH` and sign in with `codex login` or `claude auth login`.
 If both CLIs are signed in, choose an **AI assistant** in **Settings**.
 
+To get a desktop alert while working elsewhere, open **Settings → Desktop notifications**
+and check **Notify me when an analysis finishes**. Allow notifications in your browser
+and leave a CodeScope tab open while the analysis runs. Use **Send test notification** to check
+whether a banner appears. Open **Notification help** for browser and desktop settings.
+Click an analysis completion alert to open the result.
+
 ## Configuration
 
 Set environment variables when starting the server.

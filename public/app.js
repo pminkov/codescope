@@ -66,6 +66,16 @@ let disposeSequenceZoom;
 const sequenceZoomPreferences = new Map();
 let projects = [];
 let pollTimer;
+const ANALYSIS_NOTIFICATION_INTERVAL_MS = 2000;
+const ANALYSIS_NOTIFICATION_PREFERENCE = 'codescope-analysis-notifications';
+const ANALYSIS_NOTIFICATION_WORKER = '/analysis-notification-worker.js';
+const notificationJobs = new Map();
+let notificationPollTimer;
+let notificationPollPending = false;
+let desktopNotificationsEnabled = false;
+let notificationRegistration;
+let notificationPermissionPending = false;
+let notificationTestPending = false;
 let jobElapsedTimer;
 let jobDismissalTimer;
 let jobPromptRequest = 0;
@@ -1308,8 +1318,136 @@ async function loadProjects() {
         project.id === projects[index].id && project.name === projects[index].name,
     );
   projects = result.projects;
+  watchActiveAnalysisJobs(projects);
   if (!sameOptions) renderProjectPicker();
   if (currentRoute().id !== data?.id) renderJob();
+}
+
+// Check whether this browser can display a notification from a background tab.
+function supportsDesktopNotifications() {
+  return typeof window.Notification?.requestPermission === 'function';
+}
+
+// Respect the browser's current permission as well as the CodeScope preference.
+function canSendAnalysisNotifications() {
+  return desktopNotificationsEnabled && supportsDesktopNotifications() &&
+    Notification.permission === 'granted';
+}
+
+// Follow running jobs from the project picker, even after navigating to another project.
+function watchActiveAnalysisJobs(registry) {
+  if (!canSendAnalysisNotifications()) return;
+  for (const { id, job } of registry) {
+    if (['queued', 'running'].includes(job?.status)) watchAnalysisJob(id, job);
+  }
+}
+
+// Track a job as soon as the server accepts it, including runs that finish between polls.
+function watchAnalysisJob(projectId, job) {
+  if (!canSendAnalysisNotifications() || !job?.id || job.kind === 'index') return;
+  notificationJobs.set(job.id, projectId);
+  scheduleAnalysisNotificationPoll();
+}
+
+// Check the lightweight registry only while there are analysis jobs to follow.
+function scheduleAnalysisNotificationPoll() {
+  if (notificationPollPending || notificationPollTimer || !notificationJobs.size ||
+    !canSendAnalysisNotifications()) return;
+  notificationPollTimer = setTimeout(pollAnalysisNotifications, ANALYSIS_NOTIFICATION_INTERVAL_MS);
+}
+
+// Match each watched job by ID and alert once when it completes or fails in the background.
+async function pollAnalysisNotifications() {
+  notificationPollTimer = undefined;
+  if (!canSendAnalysisNotifications()) return;
+  notificationPollPending = true;
+  const watched = new Map(notificationJobs);
+
+  try {
+    const { projects: registry } = await fetchJson('/api/projects');
+    for (const [jobId, id] of watched) {
+      if (!notificationJobs.has(jobId)) continue;
+      const project = registry.find(
+        // A removed project or a replacement job ends this watch.
+        (entry) => entry.id === id && entry.job?.id === jobId,
+      );
+      if (['queued', 'running'].includes(project?.job.status)) continue;
+      notificationJobs.delete(jobId);
+      if (['completed', 'failed'].includes(project?.job.status) && !document.hasFocus())
+        void showAnalysisNotification(project);
+    }
+    watchActiveAnalysisJobs(registry);
+  } catch {
+    // Keep pending watches for the next check if the server is temporarily unavailable.
+  } finally {
+    notificationPollPending = false;
+    scheduleAnalysisNotificationPoll();
+  }
+}
+
+// Prepare persistent notifications when the server and browser can serve the worker.
+function getAnalysisNotificationRegistration() {
+  const worker = navigator.serviceWorker;
+  if (!worker || !window.ServiceWorkerRegistration?.prototype.showNotification) return;
+
+  notificationRegistration ??= worker.register(ANALYSIS_NOTIFICATION_WORKER)
+    .then(
+      // Wait for the worker to activate before sending an alert.
+      () => worker.ready,
+    )
+    .catch(
+      // A server started before the asset was added can still serve page-based alerts.
+      (error) => console.info('Using browser notifications:', error.message),
+    );
+  return notificationRegistration;
+}
+
+// Alert the user about a finished analysis and link to its saved result.
+async function showAnalysisNotification({ id, name, job }) {
+  const completed = job.status === 'completed';
+  const tab = completed
+    ? job.kind === 'initial' ? 'architecture' : JOB_TABS[job.kind] || job.kind
+    : 'new-analysis';
+  const selection = completed && !['directories', 'endpoints'].includes(job.kind)
+    ? job.kind === 'initial' ? 'overview' : job.resultId || job.analysisId || ''
+    : '';
+  const title = completed ? 'Analysis ready' : 'Analysis failed';
+  const href = projectUrl(tab, selection, id);
+  try {
+    await deliverDesktopNotification(title, {
+      body: `${name} · ${JOB_TYPE_LABELS[job.kind] || 'Analysis'}`,
+      tag: `codescope-analysis-${job.id}`,
+    }, href, { backgroundOnly: true });
+  } catch (error) {
+    console.warn('Could not show the desktop notification:', error.message);
+  }
+}
+
+// Try the service worker first and fall back to a notification from the open tab.
+async function deliverDesktopNotification(title, options, href, { backgroundOnly = false } = {}) {
+  const registration = await getAnalysisNotificationRegistration();
+  if (registration) {
+    try {
+      // Tabs watching the same job share a tag, so the browser can reuse its alert.
+      if (backgroundOnly && (await registration.getNotifications({ tag: options.tag })).length)
+        return true;
+      if (!canSendAnalysisNotifications() || (backgroundOnly && document.hasFocus())) return false;
+      await registration.showNotification(title, { ...options, data: { href } });
+      return true;
+    } catch (error) {
+      console.info('Using browser notifications:', error.message);
+    }
+  }
+
+  if (!canSendAnalysisNotifications() || (backgroundOnly && document.hasFocus())) return false;
+  const alert = new Notification(title, { ...options, requireInteraction: true });
+  // Bring the existing tab forward and open the result when the alert has one.
+  alert.addEventListener('click', () => {
+    window.focus();
+    alert.close();
+    if (href !== currentRouteLocation()) void navigate(href);
+  });
+  return true;
 }
 
 // Populate the project picker from the current registry or the exported project.
@@ -1707,6 +1845,7 @@ async function submitNewAnalysis(event) {
 
   try {
     const job = await postJson(projectApiUrl(kind, id), input ? { [input.name]: prompt } : {});
+    watchAnalysisJob(id, job);
     analysisDrafts.get(id)?.delete(kind);
     if (data?.id !== id || currentRoute().id !== id) return;
     data.job = job;
@@ -1781,9 +1920,11 @@ async function runAnalysisAction(action, kind, id) {
     const url = action === 'run' ? projectApiUrl(kind, projectId)
       : analysisActionUrl(projectId, kind, id, action);
     const result = await postJson(url, action === 'modify' ? { prompt } : {});
+    const startsJob = ['run', 'rerun', 'modify'].includes(action);
+    if (startsJob) watchAnalysisJob(projectId, result);
     if (action === 'modify') modificationDrafts.delete(`${projectId}:${kind}:${id}`);
     if (data?.id !== projectId || currentRoute().id !== projectId) return;
-    if (['run', 'rerun', 'modify'].includes(action)) data.job = result;
+    if (startsJob) data.job = result;
     else if (currentRouteLocation() === pathname)
       history.replaceState(
         null,
@@ -1825,7 +1966,7 @@ async function runAction(action) {
     }
     if (action === 'retry') {
       const job = project.job;
-      await postJson(
+      const retry = await postJson(
         job.analysisId
           ? analysisActionUrl(
               projectId,
@@ -1854,6 +1995,7 @@ async function runAction(action) {
                 ? { scope: job.feature || '' }
                 : {},
       );
+      watchAnalysisJob(projectId, retry);
     } else await postJson(projectApiUrl(action, projectId));
 
     await loadCurrentProject();
@@ -1935,7 +2077,94 @@ function renderEmptyWorkspace() {
   selectElement('#view').innerHTML = renderEmptyProjectWorkspace();
 }
 
-// Load application settings each time the storage dialog opens.
+// Reflect the saved preference and the browser's current notification permission.
+function renderAnalysisNotificationSettings(message = '') {
+  const checkbox = selectElement('#analysis-notifications-enabled');
+  const supported = supportsDesktopNotifications();
+  const blocked = supported && Notification.permission === 'denied';
+  const enabled = canSendAnalysisNotifications();
+  checkbox.checked = enabled;
+  checkbox.disabled = !supported || blocked || notificationPermissionPending;
+  selectElement('#send-test-notification').disabled = !enabled || notificationTestPending;
+  selectElement('#analysis-notification-status').textContent = message ||
+    (!supported ? 'Desktop notifications are unavailable in this browser.' :
+      blocked ? 'Allow notifications for CodeScope in your browser’s site settings.' : '');
+}
+
+// Start or stop watching jobs when the browser-wide CodeScope preference changes.
+function applyAnalysisNotificationPreference(enabled) {
+  desktopNotificationsEnabled = enabled;
+  if (enabled) {
+    watchActiveAnalysisJobs(projects);
+    if (data) watchActiveAnalysisJobs([data]);
+  } else {
+    clearTimeout(notificationPollTimer);
+    notificationPollTimer = undefined;
+    notificationJobs.clear();
+  }
+  renderAnalysisNotificationSettings();
+}
+
+// Ask for permission when checked, then persist the choice across visits.
+async function changeAnalysisNotificationPreference(event) {
+  const checkbox = event.currentTarget;
+  const enabled = checkbox.checked;
+  if (enabled && Notification.permission !== 'granted') {
+    notificationPermissionPending = true;
+    checkbox.disabled = true;
+    let permission;
+    let message = '';
+
+    try {
+      permission = await Notification.requestPermission();
+      if (permission === 'default')
+        message = 'Choose Allow in the browser prompt to enable notifications.';
+    } catch (error) {
+      console.warn('Could not request notification permission:', error.message);
+      message = 'Could not open the permission prompt. Check your browser’s site settings.';
+    } finally {
+      notificationPermissionPending = false;
+    }
+
+    if (permission !== 'granted') {
+      renderAnalysisNotificationSettings(message);
+      return;
+    }
+  }
+
+  try {
+    localStorage.setItem(ANALYSIS_NOTIFICATION_PREFERENCE, enabled ? 'on' : 'off');
+  } catch {
+    // Keep the preference for this tab when the browser blocks local storage.
+  }
+  applyAnalysisNotificationPreference(enabled);
+  if (enabled) void getAnalysisNotificationRegistration();
+}
+
+// Check the same delivery path as finished analyses, even while CodeScope has focus.
+async function sendTestNotification() {
+  if (notificationTestPending || !canSendAnalysisNotifications()) return;
+  notificationTestPending = true;
+  renderAnalysisNotificationSettings('Sending test notification…');
+  let message = '';
+
+  try {
+    const sent = await deliverDesktopNotification('CodeScope test notification', {
+      body: 'This is how CodeScope will alert you when an analysis finishes.',
+      tag: 'codescope-notification-test',
+      renotify: true,
+    }, currentRouteLocation());
+    if (sent) message = 'Test sent to your browser. Look for a desktop banner.';
+  } catch (error) {
+    console.warn('Could not send the test notification:', error.message);
+    message = 'Could not send the test. Check notification permissions in your browser.';
+  } finally {
+    notificationTestPending = false;
+    renderAnalysisNotificationSettings(message);
+  }
+}
+
+// Load application settings and the browser permission when the dialog opens.
 async function showAppSettings() {
   const dialog = selectElement('#settings-dialog');
   if (dialog.open) return;
@@ -1945,6 +2174,7 @@ async function showAppSettings() {
   const status = selectElement('#settings-status');
   storage.hidden = true;
   status.textContent = 'Loading storage location…';
+  renderAnalysisNotificationSettings();
   dialog.showModal();
   void loadAssistantPicker(dialog);
 
@@ -2145,6 +2375,12 @@ async function initializeApp() {
       await initializeDemo();
       return;
     }
+    try {
+      desktopNotificationsEnabled = localStorage.getItem(ANALYSIS_NOTIFICATION_PREFERENCE) === 'on';
+    } catch {
+      // Keep notifications off until enabled in this tab.
+    }
+
     await loadProjects();
     if (!projects.length) {
       renderEmptyWorkspace();
@@ -2364,6 +2600,7 @@ document.addEventListener('click', (event) => {
   const link = event.target.closest('a[href]');
   if (
     link &&
+    !event.defaultPrevented &&
     event.button === 0 &&
     !event.metaKey &&
     !event.ctrlKey &&
@@ -2643,6 +2880,26 @@ selectElement('#assistant-checks-info').addEventListener('click', () => {
 });
 
 selectElement('#app-settings').addEventListener('click', showAppSettings);
+
+// Save the opt-in when the desktop notifications checkbox changes.
+selectElement('#analysis-notifications-enabled')
+  .addEventListener('change', changeAnalysisNotificationPreference);
+
+// Send a desktop alert without starting or waiting for an analysis.
+selectElement('#send-test-notification').addEventListener('click', sendTestNotification);
+
+// Open notification troubleshooting above Settings, even if alerts are disabled.
+selectElement('#open-notification-help').addEventListener('click', (event) => {
+  event.preventDefault();
+  selectElement('#notification-help-dialog').showModal();
+});
+
+// Keep the notification preference in sync across open CodeScope tabs.
+window.addEventListener('storage', (event) => {
+  if (!IS_DEMO && event.key === ANALYSIS_NOTIFICATION_PREFERENCE)
+    applyAnalysisNotificationPreference(event.newValue === 'on');
+});
+
 // Copy the exact storage path shown in Settings.
 selectElement('#copy-data-directory').addEventListener('click', copyDataDirectory);
 
