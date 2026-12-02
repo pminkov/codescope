@@ -123,22 +123,13 @@ function renderJobActions(job, { busy, resultLinks, actionsOpen }) {
             <span><strong>Retry</strong><small>Run this analysis again</small></span>
           </button>
         ` : ''}
-        <div class="actions-divider"></div>
         ${busy ? /* HTML */ `
+          <div class="actions-divider"></div>
           <button type="button" data-action="cancel">
             ${renderIcon('close')}
             <span><strong>Cancel</strong><small>Stop the current analysis</small></span>
           </button>
-        ` : /* HTML */ `
-          <button
-            type="button"
-            data-action="dismiss-job"
-            aria-label="Close analysis progress"
-          >
-            ${renderIcon('close')}
-            <span><strong>Close</strong><small>Hide this progress card</small></span>
-          </button>
-        `}
+        ` : ''}
       </div>
     </details>
   `;
@@ -205,6 +196,17 @@ export function renderJobProgress(job, {
       </div>
       <div class="job-controls">
         ${renderJobActions(job, { busy, resultLinks, actionsOpen })}
+        ${!busy ? /* HTML */ `
+          <button
+            type="button"
+            class="job-close"
+            data-action="dismiss-job"
+            aria-label="Close analysis progress"
+            title="Close analysis progress"
+          >
+            ${renderIcon('close')}
+          </button>
+        ` : ''}
       </div>
     </div>
   `;

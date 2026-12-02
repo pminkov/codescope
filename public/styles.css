@@ -1269,7 +1269,7 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 }
 .project-actions-heading:has(span:empty) { display: none; }
 .project-actions-heading span { color: var(--text); font-weight: 650; }
-.overflow-trigger {
+.overflow-trigger, .job-close {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1281,9 +1281,11 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   border-radius: 8px;
   background: var(--input);
 }
-.overflow-trigger:hover, [open] > .overflow-trigger { background: var(--hover); }
+.overflow-trigger:hover, [open] > .overflow-trigger, .job-close:hover {
+  background: var(--hover);
+}
 .project-actions > summary > [data-icon] { display: inline-flex; }
-.actions-dropdown > .overflow-trigger .icon { width: 18px; height: 18px; }
+.actions-dropdown > .overflow-trigger .icon, .job-close .icon { width: 18px; height: 18px; }
 @media (max-width: 600px) {
   .project-actions { position: static; }
   .project-actions .actions-menu { max-width: calc(100vw - 64px); }
@@ -1418,7 +1420,9 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 .settings-note code { overflow-wrap: anywhere; }
 .settings-status:empty { margin: 0; }
 
-/* Keep progress menus inside the viewport when their trigger sits on the right. */
+/* Align the progress menu with the right edge of the control group. */
+.job-controls { position: relative; }
+.job-actions { position: static; }
 .job-actions .actions-menu { left: auto; right: 0; }
 
 /* Group HTTP API routes by server while keeping long route patterns readable. */

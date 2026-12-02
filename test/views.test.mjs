@@ -498,13 +498,18 @@ test('progress dropdowns expose escaped result links and state-appropriate contr
     assert.match(dropdown[0], /href="\/projects\/demo\/sequences\/result\?x=1&amp;y=2"/);
     assert.match(dropdown[0], /Open &lt;analysis&gt;/);
     assert.match(dropdown[0], /data-action="view-prompt"/);
-    assert.match(dropdown[0], status === 'completed'
-      ? /data-action="dismiss-job"/ : /data-action="cancel"/);
+    assert.doesNotMatch(dropdown[0], /data-action="dismiss-job"/);
     const card = html.replace(dropdown[0], '');
     if (status === 'completed') {
+      assert.doesNotMatch(dropdown[0], /data-action="cancel"|class="actions-divider"/);
+      assert.match(
+        card,
+        /<button\s+type="button"\s+class="job-close"\s+data-action="dismiss-job"/,
+      );
       assert.match(card, /<a class="job-status" href="[^"]+">[\s\S]*?Analysis complete<\/a>/);
       assert.match(card, /href="\/projects\/demo\/sequences\/result\?x=1&amp;y=2"/);
     } else {
+      assert.match(dropdown[0], /data-action="cancel"/);
       assert.doesNotMatch(card, /href=|data-action=/);
     }
   }
@@ -514,7 +519,7 @@ test('progress dropdowns expose escaped result links and state-appropriate contr
     });
     assert.doesNotMatch(html, /href=/);
     assert.match(html, /data-action="retry"/);
-    assert.match(html, /data-action="dismiss-job"/);
+    assert.match(html, /<\/details>\s*<button[^>]+data-action="dismiss-job"/);
   }
   const refreshed = renderJobProgress({ kind: 'sequence', status: 'running' }, {
     ...options, busy: true, completed: false, actionsOpen: true,
