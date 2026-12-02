@@ -3,17 +3,15 @@ import { resolve, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { validateRoot, projectView, scanDirectory, fail } from './analysis.mjs';
 import { AnalysisJobQueue } from './analysis-job-queue.mjs';
+import { AssistantSelection } from './assistant-selection.mjs';
 import { ProjectScanner } from './project-scanner.mjs';
-import {
-  createSnapshot, analyzeStage, buildAnalysisTask, checkAssistants, assistantName, runClaude,
-  runCodex,
-} from './runner.mjs';
+import { createSnapshot, analyzeStage, buildAnalysisTask, assistantName } from './runner.mjs';
 import { prepareJobHistory, pruneJobHistory } from './job-history.mjs';
 import {
   captureCitations, expandCitationReferences, referencedCitationIds,
 } from './citation-store.mjs';
 import {
-  readJson, writeJson, readRegistry, readUnderstanding, readAnalysisFiles, readCitations,
+  writeJson, readRegistry, readUnderstanding, readAnalysisFiles, readCitations,
   REGISTRY_SCHEMA_VERSION, UNDERSTANDING_SCHEMA_VERSION, CITATIONS_SCHEMA_VERSION,
 } from './storage-format.mjs';
 
@@ -236,6 +234,8 @@ function mergeStageResult(understanding, result, stage, job, index, snapshot) {
 
 // Coordinate registered projects, saved analyses, background jobs, and serialized edits.
 export class ProjectStore {
+  #assistantSelection;
+
   // Initialize storage paths, background services, and asynchronous registry loading.
   constructor({
     dataDirectory = process.env.CODESCOPE_DATA_DIR || resolve(import.meta.dirname, '../.codescope'),
@@ -247,6 +247,7 @@ export class ProjectStore {
     this.closed = false;
     this.writes = Promise.resolve();
     this.edits = new Map();
+    this.#assistantSelection = new AssistantSelection(this.directory);
     this.analysisJobs = new AnalysisJobQueue(this.executeJob.bind(this));
     this.scanner = new ProjectScanner(
       // Store derived outlines with their project so deletion also releases the cache.
@@ -255,39 +256,27 @@ export class ProjectStore {
     this.initializing = this.initialize();
   }
 
-  // Resolve the saved preference against the currently signed-in CLIs.
+  // Report assistant readiness and the current selection to Settings.
   async assistantStatus() {
-    const [checks, saved] = await Promise.all([
-      checkAssistants(),
-      readJson(resolve(this.directory, 'assistant.json'), null),
-    ]);
-    const ready = [];
-    for (const check of checks) {
-      if (check.ready) ready.push(check.id);
-    }
-    const selected = ready.length === 1 ? ready[0] : ready.includes(saved) ? saved : null;
-    const message = selected ? 'Assistant ready.' : ready.length
-      ? 'Choose an AI assistant for analyses and Ask.'
-      : 'Install and sign in to Codex or Claude Code.';
-
-    return { ready, selected, message, checks };
+    return this.#assistantSelection.getAssistantStatus();
   }
 
   // Persist an explicit choice shared by all projects and chats.
   async selectAssistant(id) {
-    const status = await this.assistantStatus();
-    if (!status.ready.includes(id)) throw fail('Assistant is unavailable.');
-    await writeJson(resolve(this.directory, 'assistant.json'), id);
-    return { ...status, selected: id, message: 'Assistant ready.' };
+    return this.#assistantSelection.selectAssistant(
+      id,
+      // Honor overrides of the store's status check.
+      () => this.assistantStatus(),
+    );
   }
 
   // Dispatch analyses and Ask through the same resolved preference.
   async resolveAssistantRunner() {
-    if (this.run) return this.run;
-
-    const { selected, message } = await this.assistantStatus();
-    if (!selected) throw fail(message + ' Open Settings to choose an assistant.');
-    return selected === 'claude' ? runClaude : runCodex;
+    return this.#assistantSelection.resolveRunner(
+      this.run,
+      // Check readiness only when the runner is selected from the available CLIs.
+      () => this.assistantStatus(),
+    );
   }
 
   // Resolve a project-owned storage path after validating its identifier.
