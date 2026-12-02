@@ -1,4 +1,5 @@
 // Strict output contracts shared by the Codex CLI and server-side validation.
+export const MAX_PROJECT_FILES = 40_000;
 const STRING = { type: 'string', maxLength: 12000 };
 const TEXT = { ...STRING, minLength: 1 };
 
@@ -189,7 +190,7 @@ export const SCHEMAS = {
         description: { ...TEXT, maxLength: 600 },
         sources: arraySchema(SOURCE, 12),
       }),
-      20000,
+      MAX_PROJECT_FILES,
     ),
   }),
   architecture: objectSchema({

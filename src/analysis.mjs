@@ -5,6 +5,7 @@ import { createReadStream } from 'node:fs';
 import ignore from 'ignore';
 import { buildCodeScan, isCodeFile, scanCodeFile } from './code-scan.mjs';
 import { expandCitationReferences } from './citation-store.mjs';
+import { MAX_PROJECT_FILES } from './schemas.mjs';
 
 const OMITTED = new Set([
   'node_modules',
@@ -143,9 +144,10 @@ export async function scanDirectory(root, options = {}) {
         continue;
       if (entry.isDirectory()) children.push(await scanChildren(childPath, rules, depth + 1));
       else if (entry.isFile()) {
-        if (++fileCount > 20000)
+        if (++fileCount > MAX_PROJECT_FILES)
           throw fail(
-            'File limit reached (20,000 files). Choose a smaller root or add .codescopeignore rules.',
+            `File limit reached (${MAX_PROJECT_FILES.toLocaleString('en-US')} files). ` +
+              'Choose a smaller root or add .codescopeignore rules.',
           );
         children.push({
           path: childPath,
