@@ -2,6 +2,7 @@ import { readFile, readdir, rm } from 'node:fs/promises';
 import { resolve, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { validateRoot, projectView, scanDirectory, fail } from './analysis.mjs';
+import { AnalysisJobQueue } from './analysis-job-queue.mjs';
 import { ProjectScanner } from './project-scanner.mjs';
 import {
   createSnapshot, analyzeStage, buildAnalysisTask, checkAssistants, assistantName, runClaude,
@@ -235,7 +236,7 @@ function mergeStageResult(understanding, result, stage, job, index, snapshot) {
 
 // Coordinate registered projects, saved analyses, background jobs, and serialized edits.
 export class ProjectStore {
-  // Initialize storage paths, queue state, and asynchronous registry loading.
+  // Initialize storage paths, background services, and asynchronous registry loading.
   constructor({
     dataDirectory = process.env.CODESCOPE_DATA_DIR || resolve(import.meta.dirname, '../.codescope'),
     run,
@@ -243,11 +244,10 @@ export class ProjectStore {
     this.directory = resolve(dataDirectory);
     this.run = run;
     this.projects = [];
-    this.queue = [];
-    this.running = null;
     this.closed = false;
     this.writes = Promise.resolve();
     this.edits = new Map();
+    this.analysisJobs = new AnalysisJobQueue(this.executeJob.bind(this));
     this.scanner = new ProjectScanner(
       // Store derived outlines with their project so deletion also releases the cache.
       (id) => this.path(id, '.parser-cache.json'),
@@ -575,14 +575,8 @@ export class ProjectStore {
     const removal = (
       // Drain writers before deleting storage so cancelled jobs cannot recreate it.
       async () => {
-        this.queue = this.queue.filter(
-          // Discard only the deleted project's queued work.
-          (entry) => entry.project.id !== id,
-        );
-        if (this.running?.project.id === id) {
-          this.running.controller.abort();
-          await this.running.promise;
-        }
+        const stoppedJob = this.analysisJobs.removeProjectJobs(id);
+        if (stoppedJob) await stoppedJob;
 
         await this.scanner.cancel(id);
         await rm(this.path(id, '.'), { recursive: true, force: true });
@@ -663,9 +657,9 @@ export class ProjectStore {
     };
     recordJobMessage(job, job.message, job.createdAt);
     project.job = job;
-    this.queue.push({ project, job });
+    this.analysisJobs.enqueue(project, job);
     await this.saveRegistry();
-    this.pumpQueue();
+    this.analysisJobs.startNextJob();
 
     return structuredClone(job);
   }
@@ -787,27 +781,6 @@ export class ProjectStore {
     if (typeof changes.message === 'string') recordJobMessage(job, changes.message, updatedAt);
     Object.assign(job, changes, { updatedAt });
     await this.saveRegistry();
-  }
-
-  // Start the next queued job when the worker is idle.
-  pumpQueue() {
-    if (this.running || this.closed) return;
-    let next;
-
-    while ((next = this.queue.shift())) {
-      if (next.job.status === 'queued') break;
-    }
-
-    if (!next) return;
-    const controller = new AbortController();
-    const promise = this.executeJob(next.project, next.job, controller.signal).finally(
-      // Release the worker slot and continue with the next queued job.
-      () => {
-        this.running = null;
-        this.pumpQueue();
-      },
-    );
-    this.running = { ...next, controller, promise };
   }
 
   // Index a project and run its analysis with cancellation and failure recovery.
@@ -953,8 +926,7 @@ export class ProjectStore {
     const project = await this.get(id);
     if (this.edits.has(id)) throw fail('A project change is being saved. Try again shortly.', 409);
     if (!isJobActive(project.job)) throw fail('There is no active analysis to cancel.', 409);
-    if (this.running?.job.id === project.job.id) {
-      this.running.controller.abort();
+    if (this.analysisJobs.abortRunningJob(project.job.id)) {
       await this.updateJob(project.job, { message: 'Stopping the analysis worker…' });
     } else
       await this.updateJob(project.job, {
@@ -969,10 +941,8 @@ export class ProjectStore {
   // Stop accepting work and wait for active jobs, edits, and writes.
   async close() {
     this.closed = true;
-    if (this.running) {
-      this.running.controller.abort();
-      await this.running.promise;
-    }
+    const stoppedJob = this.analysisJobs.close();
+    if (stoppedJob) await stoppedJob;
 
     this.scanner.close();
     await Promise.allSettled(this.edits.values());

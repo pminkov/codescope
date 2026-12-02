@@ -42,7 +42,7 @@ async function createEndpointsFixture(context, run = runEndpointsFixture) {
 // Await worker teardown so assertions observe persisted result and debugging files.
 async function waitForEndpointsJob(store) {
   const deadline = Date.now() + 8000;
-  while (store.running || store.queue.length) {
+  while (store.analysisJobs.isRunning || store.analysisJobs.pendingCount) {
     if (Date.now() > deadline) throw new Error('Endpoint fixture job timed out.');
     await delay(10);
   }

@@ -37,7 +37,7 @@ async function createAreasFixture(context) {
 // Wait for persisted results without depending on a real CLI or model response.
 async function waitForAreasJob(store) {
   const deadline = Date.now() + 8000;
-  while (store.running || store.queue.length) {
+  while (store.analysisJobs.isRunning || store.analysisJobs.pendingCount) {
     if (Date.now() > deadline) throw new Error('Areas fixture job timed out.');
     await delay(10);
   }

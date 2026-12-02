@@ -38,7 +38,7 @@ async function createPresentationFixture(context, run = createPresentationResult
 // Await persisted jobs, bounding the wait so worker regressions fail deterministically.
 async function waitForPresentation(store) {
   const deadline = Date.now() + 8000;
-  while (store.running || store.queue.length) {
+  while (store.analysisJobs.isRunning || store.analysisJobs.pendingCount) {
     if (Date.now() > deadline) throw new Error('Presentation fixture timed out.');
     await delay(10);
   }

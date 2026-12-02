@@ -302,8 +302,8 @@ test('enqueue rejects a missing project without creating a job', async (context)
     await assert.rejects(store.enqueue('missing', kind, 'Explain main()'), expected);
 
   assert.equal(run.mock.callCount(), 0);
-  assert.deepEqual(store.queue, []);
-  assert.equal(store.running, null);
+  assert.equal(store.analysisJobs.pendingCount, 0);
+  assert.equal(store.analysisJobs.isRunning, false);
   assert.deepEqual(await store.list(), projects);
   assert.equal(await readFile(registryPath, 'utf8'), registry);
   assert.deepEqual(await readdir(join(setup.dataDirectory, 'projects')), savedProjects);
@@ -318,7 +318,7 @@ test('analysis actions preserve result identity, requests, baselines, and unrela
   const project = await store.add({ path: setup.root });
   await store.enqueue(project.id, 'initial');
   // Wait for each single-stage job before inspecting the saved document.
-  const finish = () => waitFor(() => !store.running);
+  const finish = () => waitFor(() => !store.analysisJobs.isRunning);
   // Read raw saved results so presentation metadata cannot mask unintended edits.
   const saved = async () => JSON.parse(await readFile(store.path(project.id, 'understanding.json'), 'utf8'));
   await finish();
@@ -442,7 +442,7 @@ test('modification prompts revise selected results and survive later reruns', as
   const project = await store.add({ path: setup.root });
   await store.enqueue(project.id, 'initial');
   // Finish a single queued job before inspecting its saved result.
-  const finish = () => waitFor(() => !store.running);
+  const finish = () => waitFor(() => !store.analysisJobs.isRunning);
   // Inspect storage metadata as well as the browser presentation.
   const saved = () => readFile(store.path(project.id, 'understanding.json'), 'utf8').then(JSON.parse);
   await finish();
@@ -537,7 +537,7 @@ test('modifications preserve results on invalid output, cancellation, and restar
   await store.enqueue(project.id, 'sequence', 'Diagram main');
   await waitFor(
     // Create the sequence that subsequent jobs will revise in place.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const id = (await store.view(project.id)).sequences[0].id;
   const path = store.path(project.id, 'understanding.json');
@@ -550,7 +550,7 @@ test('modifications preserve results on invalid output, cancellation, and restar
   await store.changeAnalysis(project.id, 'sequences', id, 'modify', prompt);
   await waitFor(
     // Allow validation failure and final debugging metadata writes to settle.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.equal((await store.get(project.id)).job.status, 'failed');
   assert.equal((await store.get(project.id)).job.modificationPrompt, prompt);
@@ -578,7 +578,7 @@ test('modifications preserve results on invalid output, cancellation, and restar
   await store.cancel(project.id);
   await waitFor(
     // Persist cancellation before reopening the store.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.equal(await readFile(path, 'utf8'), original);
   await store.close();
@@ -591,7 +591,7 @@ test('modifications preserve results on invalid output, cancellation, and restar
   await reopened.changeAnalysis(project.id, 'sequences', id, 'modify', priorJob.modificationPrompt);
   await waitFor(
     // Retry must update the original result and record the prompt once.
-    () => !reopened.running,
+    () => !reopened.analysisJobs.isRunning,
   );
   const revised = (await reopened.view(project.id)).sequences;
   assert.equal((await reopened.get(project.id)).job.status, 'completed');
@@ -610,7 +610,7 @@ test('targeted reruns retain results through failure, cancellation, and restart'
   await store.enqueue(project.id, 'sequence', 'Diagram main');
   await waitFor(
     // Finish the initial sequence so reruns have an existing target.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const id = (await store.view(project.id)).sequences[0].id;
   const path = store.path(project.id, 'understanding.json');
@@ -620,7 +620,7 @@ test('targeted reruns retain results through failure, cancellation, and restart'
   await store.changeAnalysis(project.id, 'sequences', id, 'rerun');
   await waitFor(
     // Wait for the failed rerun's status to persist.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.equal((await store.get(project.id)).job.status, 'failed');
   assert.equal((await store.get(project.id)).job.analysisId, id);
@@ -647,7 +647,7 @@ test('targeted reruns retain results through failure, cancellation, and restart'
   await store.cancel(project.id);
   await waitFor(
     // Drain cancellation and final job metadata writes.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.equal(await readFile(path, 'utf8'), original);
   store.edits.set(project.id, Promise.resolve());
@@ -661,7 +661,7 @@ test('targeted reruns retain results through failure, cancellation, and restart'
   await reopened.changeAnalysis(project.id, 'sequences', id, 'rerun');
   await waitFor(
     // Retrying after restart must replace the same result rather than append one.
-    () => !reopened.running,
+    () => !reopened.analysisJobs.isRunning,
   );
   assert.equal((await reopened.view(project.id)).sequences.length, 1);
   assert.equal((await reopened.view(project.id)).sequences[0].id, id);
@@ -738,13 +738,13 @@ test('directory-only reruns re-index source and preserve other analyses through 
   await store.enqueue(project.id, 'initial');
   await waitFor(
     // Finish initial directory and architecture analysis before seeding other results.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   for (const kind of ['flow', 'nouns', 'sequence']) {
     await store.enqueue(project.id, kind, 'Run main');
     await waitFor(
       // Save each independent result before the directories-only rerun.
-      () => !store.running,
+      () => !store.analysisJobs.isRunning,
     );
   }
   const file = store.path(project.id, 'understanding.json');
@@ -767,7 +767,7 @@ test('directory-only reruns re-index source and preserve other analyses through 
   assert.equal(job.feature, null);
   await waitFor(
     // Complete the dedicated rerun before comparing saved baselines.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.equal((await store.get(project.id)).job.status, 'completed');
   assert.deepEqual(stages, ['directories.schema.json']);
@@ -793,7 +793,7 @@ test('directory-only reruns re-index source and preserve other analyses through 
   await store.enqueue(project.id, 'directories');
   await waitFor(
     // Allow the failure to release the worker slot.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const failed = (await store.get(project.id)).job;
   assert.equal(failed.status, 'failed');
@@ -802,7 +802,7 @@ test('directory-only reruns re-index source and preserve other analyses through 
   await store.enqueue(project.id, failed.kind, failed.feature);
   await waitFor(
     // Retry only the directories stage using the persisted job kind.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.equal((await store.get(project.id)).job.status, 'completed');
   const beforeCancel = await readFile(file, 'utf8');
@@ -827,7 +827,7 @@ test('directory-only reruns re-index source and preserve other analyses through 
   await store.cancel(project.id);
   await waitFor(
     // Let cancellation finish before comparing the saved understanding byte for byte.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.equal((await store.get(project.id)).job.status, 'cancelled');
   assert.equal(await readFile(file, 'utf8'), beforeCancel);
@@ -841,7 +841,7 @@ test('jobs persist four distinct messages, recover interrupted history, and rese
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
   // Hold dispatch so multiple progress updates can occur before any browser poll.
-  store.pumpQueue = () => {};
+  store.analysisJobs.startNextJob = () => {};
   const queued = await store.enqueue(project.id, 'directories');
   assert.deepEqual(queued.messages, [{ message: 'Waiting for the analysis worker…', timestamp: queued.createdAt }]);
   const job = (await store.get(project.id)).job;
@@ -868,7 +868,7 @@ test('jobs persist four distinct messages, recover interrupted history, and rese
   assert.equal(interrupted.messages[3].message, 'The server restarted before analysis finished. Retry when ready.');
   assert.ok(Number.isFinite(Date.parse(interrupted.messages[3].timestamp)));
   // Keep the replacement job queued while inspecting its fresh message window.
-  reopened.pumpQueue = () => {};
+  reopened.analysisJobs.startNextJob = () => {};
   const retry = await reopened.enqueue(project.id, interrupted.kind, interrupted.feature);
   assert.notEqual(retry.id, queued.id);
   assert.deepEqual(retry.messages, [{ message: 'Waiting for the analysis worker…', timestamp: retry.createdAt }]);
@@ -901,7 +901,7 @@ test('next prompts are saved once, refreshed with analysis history, and retained
   await store.enqueue(project.id, 'initial');
   await waitFor(
     // Wait for both initial stages and their prompt suggestions to be committed.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const file = store.path(project.id, 'understanding.json');
   let saved = JSON.parse(await readFile(file, 'utf8'));
@@ -919,7 +919,7 @@ test('next prompts are saved once, refreshed with analysis history, and retained
   await store.enqueue(project.id, 'flow', 'Follow main returning the greeting.');
   await waitFor(
     // Wait for the independently requested flow and its next questions.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   saved = JSON.parse(await readFile(file, 'utf8'));
   assert.ok(calls[2].prompt.includes('CLI design'));
@@ -932,7 +932,7 @@ test('next prompts are saved once, refreshed with analysis history, and retained
   await store.enqueue(project.id, 'nouns', 'Greeting concepts');
   await waitFor(
     // Verify the next generation receives the saved flow's original request too.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.ok(calls[3].prompt.includes('Follow main returning the greeting.'));
   const beforeFailure = await readFile(file, 'utf8');
@@ -944,7 +944,7 @@ test('next prompts are saved once, refreshed with analysis history, and retained
   await store.enqueue(project.id, 'architecture', 'Explain the CLI dependencies');
   await waitFor(
     // Wait until schema validation has rejected the blank next prompt.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.equal((await store.get(project.id)).job.status, 'failed');
   assert.equal(await readFile(file, 'utf8'), beforeFailure);
@@ -1012,7 +1012,7 @@ test('analysis freshness preserves each result baseline and lists all changed fi
   // Wait for the worker to release its slot before queuing the next analysis.
   const waitForIdle = () => waitFor(
     // Observe the worker slot after all job metadata has been saved.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   await waitForIdle();
   await store.enqueue(project.id, 'flow', 'Run the CLI');
@@ -1127,7 +1127,7 @@ test('full baselines detect uncited, binary, oversized, and snapshot-omitted fil
   await store.enqueue(project.id, 'initial');
   await waitFor(
     // Wait for both analysis results and debug indexes to finish saving.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const path = store.path(project.id, 'understanding.json');
   const savedText = await readFile(path, 'utf8');
@@ -1170,7 +1170,7 @@ test('analysis baselines and citations retain snapshot hashes when live files ch
   await store.enqueue(project.id, 'initial');
   await waitFor(
     // Wait for both stages to use the captured source version.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const saved = JSON.parse(await readFile(store.path(project.id, 'understanding.json'), 'utf8'));
   for (const analysis of [saved.directoryAnalysis, saved.architectures[0]])
@@ -1195,7 +1195,7 @@ test('completed jobs prune orphan citations across the whole project', async (co
   const project = await store.add({ path: setup.root });
   await store.enqueue(project.id, 'initial');
   // Wait for the worker to release the project between edits.
-  const settled = () => !store.running;
+  const settled = () => !store.analysisJobs.isRunning;
   await waitFor(settled);
   const { citationId } = (await store.view(project.id)).tree.sources[0];
   const copy = await store.changeAnalysis(project.id, 'architecture', 'overview', 'duplicate');
@@ -1322,7 +1322,7 @@ test('project names must be unique regardless of case or surrounding spaces', as
   assert.equal((await store.list()).length, 3);
   await waitFor(
     // Finish registry writes and indexing before fixture teardown removes files.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
 });
 
@@ -1336,7 +1336,7 @@ test('projects can be renamed without moving their root or saved data', async (c
   await store.enqueue(project.id, 'initial');
   await waitFor(
     // Complete analysis before comparing its saved data across a rename.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   await assert.rejects(readFile(store.path(project.id, 'index.json')), { code: 'ENOENT' });
   const savedAnalysis = await readFile(store.path(project.id, 'understanding.json'), 'utf8');
@@ -1386,7 +1386,7 @@ test('projects can be renamed without moving their root or saved data', async (c
   await assert.rejects(store.add({ path: setup.directory, name: 'shared name' }), { status: 409 });
   await waitFor(
     // Finish the second project's index before reopening storage.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const names = (await store.list()).map(
     // Compare the persisted names without depending on concurrent completion order.
@@ -1447,7 +1447,7 @@ test('project IDs use source directory names and avoid normalized and on-disk co
 
   await waitFor(
     // Finish queued index jobs before reopening the registry.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   await store.close();
   const registryPath = join(setup.dataDirectory, 'projects.json');
@@ -1703,7 +1703,7 @@ test('sequences run on demand and preserve diagrams and baselines across job lif
   const job = await store.enqueue(project.id, 'sequence', '  Diagram main()  ');
   await waitFor(
     // Finish the first independent sequence job before inspecting its result.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const first = await store.view(project.id);
   assert.equal(first.job.status, 'completed');
@@ -1723,7 +1723,7 @@ test('sequences run on demand and preserve diagrams and baselines across job lif
   await store.enqueue(project.id, 'sequence', 'Another interaction');
   await waitFor(
     // Allow the failed job to release the shared worker.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const failed = await store.view(project.id);
   assert.equal(failed.job.status, 'failed');
@@ -1733,7 +1733,7 @@ test('sequences run on demand and preserve diagrams and baselines across job lif
   await store.enqueue(project.id, failed.job.kind, failed.job.feature);
   await waitFor(
     // Complete a retry using the original job's requested interaction.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.equal((await store.view(project.id)).sequences.length, 2);
 
@@ -1753,7 +1753,7 @@ test('sequences run on demand and preserve diagrams and baselines across job lif
   await store.cancel(project.id);
   await waitFor(
     // Let cancellation settle before starting a new job.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.equal((await store.get(project.id)).job.status, 'cancelled');
   await writeFile(join(setup.root, 'src/main.ts'), 'export function main() { return "new"; }\n');
@@ -1761,7 +1761,7 @@ test('sequences run on demand and preserve diagrams and baselines across job lif
   await store.enqueue(project.id, 'initial');
   await waitFor(
     // Initial reanalysis must preserve both historical sequence diagrams.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const changed = await store.view(project.id);
   assert.equal(changed.sequences.length, 2);
@@ -1830,7 +1830,7 @@ test('nouns analyses run on demand, retain separate scopes, and survive scans an
   // Wait until the job has saved all of its debugging metadata.
   const waitForIdle = () => waitFor(
     // Observe the worker slot rather than just the public job status.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
 
   await waitForIdle();
@@ -1909,12 +1909,12 @@ test('nouns jobs retain scope for retry and preserve results through failure and
   const project = await store.add({ path: setup.root });
   await waitFor(
     // Wait for the index before scheduling an independent analysis.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   await store.enqueue(project.id, 'nouns', 'src/');
   await waitFor(
     // Wait for the first saved analysis before simulating a provider failure.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const original = (await store.view(project.id)).nounAnalyses;
   store.run =
@@ -1923,7 +1923,7 @@ test('nouns jobs retain scope for retry and preserve results through failure and
   await store.enqueue(project.id, 'nouns', 'job handling');
   await waitFor(
     // Wait until failure and debug metadata have both been saved.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const failed = (await store.get(project.id)).job;
   assert.equal(failed.status, 'failed');
@@ -1933,7 +1933,7 @@ test('nouns jobs retain scope for retry and preserve results through failure and
   await store.enqueue(project.id, failed.kind, failed.feature);
   await waitFor(
     // Wait for the retry to append a new result.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.equal((await store.view(project.id)).nounAnalyses.length, 2);
   let entered = false;
@@ -1956,7 +1956,7 @@ test('nouns jobs retain scope for retry and preserve results through failure and
   await store.cancel(project.id);
   await waitFor(
     // Allow cancelled-job metadata to finish saving.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.equal((await store.get(project.id)).job.status, 'cancelled');
   assert.equal((await store.view(project.id)).nounAnalyses.length, 2);
@@ -2003,7 +2003,7 @@ test('project deletion persists, preserves source, and permits adding the direct
   await store.enqueue(project.id, 'initial');
   await waitFor(
     // Wait for every analysis file to be saved before deleting it.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const otherRoot = join(setup.directory, 'other');
   await mkdir(otherRoot);
@@ -2011,7 +2011,7 @@ test('project deletion persists, preserves source, and permits adding the direct
   const other = await store.add({ path: otherRoot });
   await waitFor(
     // Finish the other project's index before comparing its storage.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const otherAnalysis = await readFile(store.path(other.id, 'understanding.json'), 'utf8');
   assert.deepEqual(await store.deleteProject(project.id), { deletedProjectId: project.id });
@@ -2084,7 +2084,7 @@ test('project deletion stops running and queued jobs and excludes concurrent mut
   const queuedJob = await store.enqueue(queued.id, 'initial');
   assert.equal(queuedJob.status, 'queued');
   await store.deleteProject(queued.id);
-  assert.equal(store.queue.length, 0);
+  assert.equal(store.analysisJobs.pendingCount, 0);
 
   const removal = store.deleteProject(project.id);
   await waitFor(
@@ -2098,7 +2098,7 @@ test('project deletion stops running and queued jobs and excludes concurrent mut
   await assert.rejects(store.renameProject(project.id, 'During deletion'), { status: 409 });
   finishCancellation();
   await removal;
-  assert.equal(store.running, null);
+  assert.equal(store.analysisJobs.isRunning, false);
   await assert.rejects(readdir(store.path(project.id, '.')), { code: 'ENOENT' });
   await assert.rejects(readdir(store.path(queued.id, '.')), { code: 'ENOENT' });
   assert.deepEqual(await store.list(), []);
@@ -2259,6 +2259,52 @@ test('queue permits one worker, supports active cancellation, and marks interrup
   assert.equal(await readFile(join(leftover, 'leftover.txt'), 'utf8'), 'interrupted snapshot');
 });
 
+// Verify shutdown drains active work and leaves queued jobs for restart recovery.
+test('shutdown cancels the active analysis and never dispatches the next queued job', async (context) => {
+  const setup = await createProjectFixture(context);
+  const { promise: finishCancellation, resolve: releaseJob } = Promise.withResolvers();
+  const run = context.mock.fn(
+    // Hold the active job open so shutdown has to wait for cleanup.
+    async (options) => {
+      await finishCancellation;
+      options.signal.throwIfAborted();
+      return runFakeAnalysis(options);
+    },
+  );
+  const store = new ProjectStore({ ...setup, run });
+  // Release any outstanding work if an assertion fails.
+  context.after(async () => {
+    releaseJob();
+    await store.close();
+  });
+  const first = await store.add({ path: setup.root });
+  await store.enqueue(first.id, 'directories');
+  // Wait until the first job has reached the blocked executor.
+  await waitFor(() => run.mock.callCount() === 1);
+
+  const secondRoot = join(setup.directory, 'second');
+  await mkdir(secondRoot);
+  const second = await store.add({ path: secondRoot });
+  await store.enqueue(second.id, 'directories');
+
+  const closing = store.close();
+  assert.equal(run.mock.calls[0].arguments[0].signal.aborted, true);
+  assert.equal(store.analysisJobs.isRunning, true);
+  releaseJob();
+  await closing;
+
+  assert.equal(store.analysisJobs.isRunning, false);
+  assert.equal(run.mock.callCount(), 1);
+  assert.equal((await store.get(first.id)).job.status, 'cancelled');
+  assert.equal((await store.get(second.id)).job.status, 'queued');
+
+  const reopened = new ProjectStore(setup);
+  // Close the registry after checking persisted job state.
+  context.after(() => reopened.close());
+  assert.equal((await reopened.get(first.id)).job.status, 'cancelled');
+  assert.equal((await reopened.get(second.id)).job.status, 'interrupted');
+});
+
 // Verify retention removes whole old jobs while preserving every newer working file.
 test('last_jobs retains three started jobs per project and preserves saved results', async (context) => {
   const setup = await createProjectFixture(context);
@@ -2269,7 +2315,7 @@ test('last_jobs retains three started jobs per project and preserves saved resul
   await store.enqueue(project.id, 'initial');
   await waitFor(
     // Wait for final debug metadata as well as the generated results.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const initialJob = (await store.get(project.id)).job.id;
   const history = store.path(project.id, 'last_jobs');
@@ -2292,20 +2338,20 @@ test('last_jobs retains three started jobs per project and preserves saved resul
   const flowJob = await store.enqueue(project.id, 'flow', 'Run the CLI');
   await waitFor(
     // Finish the flow before requesting a focused architecture.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const flowDirectory = join(history, flowJob.id);
   await writeFile(join(flowDirectory, 'extra-debug.txt'), 'keep this file too');
   const architectureJob = await store.enqueue(project.id, 'architecture', 'Explain the CLI');
   await waitFor(
     // Finish the focused architecture before indexing again.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const savedUnderstanding = await readFile(store.path(project.id, 'understanding.json'), 'utf8');
   const nounsJob = await store.enqueue(project.id, 'nouns');
   await waitFor(
     // Wait until the fourth job has evicted the first job and saved its metadata.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const entries = await readdir(history);
   assert.deepEqual(entries.sort(), ['README.md', flowJob.id, architectureJob.id, nounsJob.id].sort());
@@ -2327,7 +2373,7 @@ test('last_jobs retains three started jobs per project and preserves saved resul
   const other = await store.add({ path: otherRoot });
   await waitFor(
     // Wait for the other project's index-only job to finish.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.deepEqual((await readdir(history)).sort(), entries.sort());
   await assert.rejects(readdir(store.path(other.id, 'last_jobs')), { code: 'ENOENT' });
@@ -2549,7 +2595,7 @@ test('first directory analysis can be retried after configuring an assistant', a
   assert.equal(checks, 0);
 
   await store.enqueue(project.id, 'directories');
-  await waitFor(() => !store.running);
+  await waitFor(() => !store.analysisJobs.isRunning);
   const failed = (await store.get(project.id)).job;
   assert.equal(failed.status, 'failed');
   assert.match(failed.message, /Sign in/);
@@ -2561,7 +2607,7 @@ test('first directory analysis can be retried after configuring an assistant', a
   await writeJson(store.path(project.id, `last_jobs/${failed.id}/job.json`), historical);
   store.run = runFakeAnalysis;
   await store.enqueue(project.id, 'directories');
-  await waitFor(() => !store.running);
+  await waitFor(() => !store.analysisJobs.isRunning);
   const retried = await store.view(project.id);
   assert.equal(retried.job.status, 'completed');
   assert.equal(retried.hasDirectoryAnalysis, true);
@@ -2596,7 +2642,7 @@ test('failed analysis retains completed results and makes the failure retryable'
   assert.deepEqual(view.job.diagnostics, diagnostics);
   await waitFor(
     // Wait for failed-job metadata to finish saving before inspecting its files.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const failedDirectory = store.path(project.id, `last_jobs/${view.job.id}`);
   await readFile(join(failedDirectory, 'source/src/main.ts'));
@@ -2694,7 +2740,7 @@ test('HTTP prompt viewer exposes saved inputs during and after analysis', async 
   await writeFile(join(first.directory, 'private-debug.txt'), 'Unrelated debug data');
   finishStage();
   // Wait for final job metadata as well as the result.
-  await waitFor(() => !store.running);
+  await waitFor(() => !store.analysisJobs.isRunning);
   assert.equal((await store.get(project.id)).job.status, 'completed');
   assert.deepEqual(await (await fetch(`${url}?path=private-debug.txt`)).json(), second);
 
@@ -2753,8 +2799,8 @@ test('HTTP enqueue rejects a missing project without creating a job', async (con
   }
 
   assert.equal(run.mock.callCount(), 0);
-  assert.deepEqual(store.queue, []);
-  assert.equal(store.running, null);
+  assert.equal(store.analysisJobs.pendingCount, 0);
+  assert.equal(store.analysisJobs.isRunning, false);
   assert.deepEqual(await store.list(), projects);
   assert.equal(await readFile(registryPath, 'utf8'), registry);
   assert.deepEqual(await readdir(join(setup.dataDirectory, 'projects')), savedProjects);
@@ -2881,7 +2927,7 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   assert.equal((await directoryResponse.json()).kind, 'directories');
   await waitFor(
     // Wait for the first directory analysis requested over HTTP.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const directoryView = await store.view(project.id);
   assert.equal(directoryView.hasDirectoryAnalysis, true);
@@ -2889,7 +2935,7 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
 
   // Explicitly request the combined analysis for the saved overview actions below.
   assert.equal((await post(`/api/projects/${project.id}/analysis`, {})).status, 202);
-  await waitFor(() => !store.running);
+  await waitFor(() => !store.analysisJobs.isRunning);
 
   const actionsUrl = `/api/projects/${project.id}/analyses/architecture/overview`;
   assert.equal((await fetch(`${base}${actionsUrl}/duplicate`)).status, 405);
@@ -2906,7 +2952,7 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   assert.equal((await rerunResponse.json()).analysisId, copyId);
   await waitFor(
     // Wait for the targeted HTTP rerun before deleting its copy.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.equal((await fetch(`${base}${copyUrl}/modify`)).status, 405);
   assert.equal((await fetch(`${base}${copyUrl}/modify`, { method: 'POST' })).status, 415);
@@ -2921,7 +2967,7 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   assert.equal(modificationJob.modificationPrompt, 'Explain the greeting.');
   await waitFor(
     // Finish the HTTP modification before reading its persisted prompt history.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   assert.deepEqual((await store.view(project.id)).architectures.find(
     // Verify the same saved copy was revised instead of creating another result.
@@ -3055,7 +3101,7 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   assert.equal((await sequenceResponse.json()).kind, 'sequence');
   await waitFor(
     // Wait for the sequence result to be persisted through the HTTP API.
-    () => !store.running,
+    () => !store.analysisJobs.isRunning,
   );
   const sequenceView = await (await fetch(`${base}/api/projects/${project.id}`)).json();
   assert.equal(sequenceView.sequences[0].requestedQuestion, 'Diagram main()');
@@ -3076,7 +3122,7 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
     assert.equal((await response.json()).kind, 'nouns');
     await waitFor(
       // Wait for each HTTP-requested result before starting the next scope.
-      () => !store.running,
+      () => !store.analysisJobs.isRunning,
     );
   }
   const nounsView = await (await fetch(`${base}/api/projects/${project.id}`)).json();
