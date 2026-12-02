@@ -1621,17 +1621,11 @@ function analysisActionUrl(projectId, kind, id, action) {
   return `/api/projects/${projectId}/analyses/${kind}/${encodeURIComponent(id)}/${action}`;
 }
 
-// Restore this project's draft or suggested prompt in the shared creation dialog.
-function openNewAnalysisDialog(kind) {
-  const { id, tab } = currentRoute();
-  if (!data || deletingProject || isAnalysisBusy() || newAnalysisDialog.open ||
-    id !== data.id || tab !== 'new-analysis' || !ANALYSIS_TYPES[kind]?.field) return;
-
+// Restore this project's prompt and keep edits when its dialog is dismissed.
+function restoreAnalysisDraft(input, id, kind) {
   if (!analysisDrafts.has(id)) analysisDrafts.set(id, new Map());
   const drafts = analysisDrafts.get(id);
   const suggestion = data.nextPrompts?.[kind];
-  newAnalysisForm.innerHTML = renderNewAnalysisFormContent(kind, data.name);
-  const input = newAnalysisForm.querySelector('textarea');
   input.value = drafts.get(kind) ?? (typeof suggestion === 'string' ? suggestion : '');
 
   // Keep deliberate edits, including an emptied suggestion, when the dialog is dismissed.
@@ -1640,6 +1634,22 @@ function openNewAnalysisDialog(kind) {
     input.setCustomValidity('');
     selectElement('#new-analysis-error').textContent = '';
   });
+}
+
+// Start the first inventory directly or open its confirmation or the scoped prompt.
+function chooseNewAnalysis(kind) {
+  const { id, tab } = currentRoute();
+  const type = ANALYSIS_TYPES[kind];
+  if (!data || !type || deletingProject || isAnalysisBusy() || newAnalysisDialog.open ||
+    id !== data.id || tab !== 'new-analysis') return;
+
+  if (!type.field && !getProjectTabCounts(data)[kind]) {
+    runAnalysisAction('run', kind);
+    return;
+  }
+
+  newAnalysisForm.innerHTML = renderNewAnalysisFormContent(kind, data.name, projectUrl(kind));
+  if (type.field) restoreAnalysisDraft(newAnalysisForm.querySelector('textarea'), id, kind);
   newAnalysisDialog.dataset.route = currentRouteLocation();
   newAnalysisDialog.dataset.kind = kind;
   newAnalysisDialog.showModal();
@@ -1654,8 +1664,8 @@ async function submitNewAnalysis(event) {
     tab !== 'new-analysis' || data?.id !== id || deletingProject || isAnalysisBusy()) return;
 
   const input = newAnalysisForm.querySelector('textarea');
-  const prompt = input.value.trim();
-  if (input.required && !prompt) {
+  const prompt = input?.value.trim();
+  if (input?.required && !prompt) {
     input.setCustomValidity('Enter a request before starting the analysis.');
     input.reportValidity();
     return;
@@ -1667,12 +1677,12 @@ async function submitNewAnalysis(event) {
   const errorMessage = selectElement('#new-analysis-error');
   errorMessage.textContent = '';
   analysisActionPending = true;
-  input.readOnly = true;
+  if (input) input.readOnly = true;
   button.disabled = true;
   button.textContent = 'Starting…';
 
   try {
-    const job = await postJson(projectApiUrl(kind, id), { [input.name]: prompt });
+    const job = await postJson(projectApiUrl(kind, id), input ? { [input.name]: prompt } : {});
     analysisDrafts.get(id)?.delete(kind);
     if (data?.id !== id || currentRoute().id !== id) return;
     data.job = job;
@@ -1684,7 +1694,7 @@ async function submitNewAnalysis(event) {
     return;
   } finally {
     analysisActionPending = false;
-    input.readOnly = false;
+    if (input) input.readOnly = false;
     button.disabled = false;
     button.textContent = label;
     if (data && data.id === currentRoute().id) render();
@@ -1766,7 +1776,7 @@ async function runAnalysisAction(action, kind, id) {
       if (data.id === projectId && (currentRouteLocation() === pathname ||
         currentRoute().tab === kind)) {
         const trigger = action === 'run'
-          ? `[data-analysis-action="run"][data-analysis-kind="${kind}"]:enabled`
+          ? `[data-new-analysis="${kind}"]:enabled`
           : '.analysis-actions > summary';
         selectElement(trigger)?.focus({ preventScroll: true });
       }
@@ -2307,7 +2317,7 @@ document.addEventListener('click', (event) => {
   }
   const newAnalysis = event.target.closest('[data-new-analysis]');
   if (newAnalysis) {
-    openNewAnalysisDialog(newAnalysis.dataset.newAnalysis);
+    chooseNewAnalysis(newAnalysis.dataset.newAnalysis);
     return;
   }
 

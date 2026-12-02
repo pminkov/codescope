@@ -76,8 +76,8 @@ function createViewOptions() {
   };
 }
 
-// Keep every type available in tab order and disable its action during a run.
-test('New Analysis lists all eight types with descriptions and type-specific actions', () => {
+// Keep the eight actions in reading order, including the two first-run inventories.
+test('New Analysis lists aligned actions with plain New buttons for scoped results', () => {
   const expected = [
     'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'endpoints',
     'flows', 'directories',
@@ -87,15 +87,16 @@ test('New Analysis lists all eight types with descriptions and type-specific act
     const choices = [...html.matchAll(/<li class="analysis-choice">([\s\S]*?)<\/li>/g)];
     const kinds = [];
     for (const [, choice] of choices) {
-      assert.match(choice, /<h3>[^<]+<\/h3>/);
-      assert.match(choice, /<p>[^<]+<\/p>/);
-      const button = choice.match(/<button\b[^>]*>/)[0];
-      const kind = button.match(/data-(?:new-analysis|analysis-kind)="([^"]+)"/)[1];
+      const [, button, label] = choice.match(/(<button\b[^>]*>)\s*([^<]+?)\s*<\/button>/);
+      const kind = button.match(/data-new-analysis="([^"]+)"/)[1];
+      assert.match(choice, /<h3>[^<]+<\/h3>\s*<button/);
+      assert.ok(button.includes(`aria-describedby="choice-description-${kind}"`));
+      assert.ok(choice.includes(`id="choice-description-${kind}"`));
       kinds.push(kind);
       assert.equal(/\bdisabled\b/.test(button), busy);
-      if (['endpoints', 'directories'].includes(kind))
-        assert.match(button, /data-analysis-action="run"/);
-      else assert.match(button, /aria-controls="new-analysis-dialog"/);
+      const direct = ['endpoints', 'directories'].includes(kind);
+      assert.equal(button.includes('aria-controls="new-analysis-dialog"'), !direct);
+      assert.equal(label, direct ? (kind === 'endpoints' ? 'Discover' : 'Run') : 'New');
     }
     assert.deepEqual(kinds, expected);
     assert.match(html, /Run directory analysis/);
@@ -104,8 +105,27 @@ test('New Analysis lists all eight types with descriptions and type-specific act
 
   const existing = renderNewAnalysisView({ nouns: 2, directories: 1, endpoints: 1 }, false);
   assert.match(existing, /New noun analysis/);
-  assert.match(existing, /Rediscover endpoints/);
-  assert.match(existing, /Rerun directory analysis/);
+  for (const kind of ['endpoints', 'directories']) {
+    const pattern = new RegExp(`data-new-analysis="${kind}"[^>]*>\\s*Rerun\\s*</button>`);
+    const button = existing.match(pattern);
+    assert.ok(button);
+    assert.match(button[0], /aria-controls="new-analysis-dialog"/);
+  }
+});
+
+// Keep viewing a saved inventory independent from submitting a rerun.
+test('saved inventories offer their project link and explicit rerun and cancel choices', () => {
+  for (const [kind, name] of [
+    ['endpoints', 'endpoint analysis'], ['directories', 'directory analysis'],
+  ]) {
+    const url = `/projects/demo/${kind}`;
+    const form = renderNewAnalysisFormContent(kind, 'Demo', url);
+    assert.ok(form.includes(`Run the ${name} again?`));
+    assert.ok(form.includes(`href="${url}">View saved ${name}</a>`));
+    assert.match(form, /type="button"[^>]*data-close-new-analysis autofocus>\s*No\s*</);
+    assert.match(form, /type="submit"[^>]*>Yes, run again</);
+    assert.doesNotMatch(form, /<textarea/);
+  }
 });
 
 // Saved types and All appear only when their project has at least one result.

@@ -45,6 +45,7 @@ export const ANALYSIS_TYPES = {
   },
   endpoints: {
     label: 'Endpoints', icon: 'endpoints', collection: 'endpointAnalyses',
+    shortAction: 'Discover', savedName: 'endpoint analysis',
     description: 'Find REST routes by server, with each route’s handler, request, and response.',
     title: 'Discover endpoints',
     rerunTitle: 'Rediscover endpoints',
@@ -60,6 +61,7 @@ export const ANALYSIS_TYPES = {
   },
   directories: {
     label: 'Directories', icon: 'folder',
+    shortAction: 'Run', savedName: 'directory analysis',
     description: 'Explain what each folder contains and which files to read first.',
     title: 'Run directory analysis',
     rerunTitle: 'Rerun directory analysis',
