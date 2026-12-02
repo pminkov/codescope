@@ -11,6 +11,8 @@ import { validatePresentation } from './presentation.mjs';
 const exec = promisify(execFile);
 const DEFAULT_STAGE_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_DIAGNOSTIC_LENGTH = 2500;
+const MAX_PENDING_OUTPUT_LENGTH = 4 * 1024 * 1024;
+const PROCESS_KILL_GRACE_MS = 2000;
 export const DEFAULT_CODEX = process.env.CODESCOPE_CODEX_BIN || 'codex';
 
 export const DEFAULT_CLAUDE = process.env.CODESCOPE_CLAUDE_BIN || 'claude';
@@ -56,7 +58,8 @@ export async function runClaude(options) {
     '--tools', 'Read,Glob,Grep', '--allowedTools', 'Read,Glob,Grep',
     '--output-format', 'json', '--json-schema', schema,
   ];
-  return runAssistantProcess({ ...options, command: DEFAULT_CLAUDE, args, name: 'Claude Code' });
+  return new AssistantProcess({ ...options, command: DEFAULT_CLAUDE, args, name: 'Claude Code' })
+    .run();
 }
 
 // Copy bounded indexed text into a read-only snapshot, prioritizing a requested scope.
@@ -508,200 +511,227 @@ export function validateAnalysis(stage, value, index, snapshot) {
 
 // Run a bounded Codex process and parse its streamed analysis result.
 export function runCodex(options) {
-  return runAssistantProcess(options);
+  return new AssistantProcess(options).run();
 }
 
-// Supervise either CLI with bounded output, cancellation and a deadline.
-function runAssistantProcess({
-  root,
-  schemaPath,
-  prompt,
-  signal,
-  // Allow callers to omit progress reporting.
-  onProgress = () => {},
-  args,
-  name = 'Codex',
-  command = DEFAULT_CODEX,
-  timeoutMs = DEFAULT_STAGE_TIMEOUT_MS,
-}) {
-  return new Promise(
-    // Manage process events until the result resolves or fails.
-    (resolveResult, reject) => {
-      if (signal?.aborted) return reject(new Error('Analysis cancelled.'));
-      const child = spawn(
-        command,
-        args || [
-          'exec',
-          '--cd',
-          root,
-          '--sandbox',
-          'read-only',
-          '--skip-git-repo-check',
-          '--ignore-user-config',
-          '--ephemeral',
-          '--json',
-          '--output-schema',
-          schemaPath,
-          '-',
-        ],
-        { cwd: args ? root : undefined, stdio: 'pipe', detached: process.platform !== 'win32' },
-      );
-      let pending = '';
-      let finalMessage = '';
-      let stderr = '';
-      let eventFailure = '';
-      let lastEvent;
-      let commandsStarted = 0;
-      let commandsCompleted = 0;
-      let stopReason;
-      let killTimer;
-      let finished = false;
+// Supervise one assistant CLI invocation from launch through its final result.
+class AssistantProcess {
+  #options;
+  #child;
+  #result;
+  #deadlineTimer;
+  #pending = '';
+  #finalMessage = '';
+  #stderr = '';
+  #eventFailure = '';
+  #lastEvent;
+  #commandsStarted = 0;
+  #commandsCompleted = 0;
+  #stopReason;
 
-      // Stop the CLI and escalate termination if its process group remains alive.
-      const stopCodex = (reason) => {
-        if (stopReason) return;
-        stopReason = reason;
+  // Capture the CLI configuration and callbacks for this invocation.
+  constructor({
+    root,
+    schemaPath,
+    prompt,
+    signal,
+    // Allow callers to omit progress reporting.
+    onProgress = () => {},
+    args,
+    name = 'Codex',
+    command = DEFAULT_CODEX,
+    timeoutMs = DEFAULT_STAGE_TIMEOUT_MS,
+  }) {
+    this.#options = { root, schemaPath, prompt, signal, onProgress, args, name, command, timeoutMs };
+  }
 
-        // Signal the whole process group where supported.
-        const killCodexProcess = (signalName) => {
-          try {
-            if (process.platform !== 'win32') process.kill(-child.pid, signalName);
-            else child.kill(signalName);
-          } catch {
-            /* The process may have just exited. */
-          }
-        };
+  // Launch the CLI and send the prompt after wiring its result handlers.
+  run() {
+    const { root, schemaPath, prompt, signal, args, command } = this.#options;
 
-        killCodexProcess('SIGTERM');
-        killTimer = setTimeout(
-          // Force termination after the graceful shutdown window.
-          () => killCodexProcess('SIGKILL'),
-          2000,
+    return new Promise(
+      // Reject an aborted or failed launch through the same result promise.
+      (resolveResult, reject) => {
+        if (signal?.aborted) return reject(new Error('Analysis cancelled.'));
+
+        this.#child = spawn(
+          command,
+          args || [
+            'exec',
+            '--cd',
+            root,
+            '--sandbox',
+            'read-only',
+            '--skip-git-repo-check',
+            '--ignore-user-config',
+            '--ephemeral',
+            '--json',
+            '--output-schema',
+            schemaPath,
+            '-',
+          ],
+          { cwd: args ? root : undefined, stdio: 'pipe', detached: process.platform !== 'win32' },
         );
-        killTimer.unref();
-      };
+        this.#result = { resolve: resolveResult, reject };
+        this.#watchProcess();
+        this.#child.stdin.end(prompt);
+      },
+    );
+  }
 
-      // Translate an abort request into process cancellation.
-      const cancelCodex = () => stopCodex('Analysis cancelled.');
+  // Connect process events and start watching for cancellation and timeout.
+  #watchProcess() {
+    const child = this.#child;
+    const { name, signal, timeoutMs } = this.#options;
+    const deadline = timeoutMs % 60_000 === 0
+      ? `${timeoutMs / 60_000} min` : `${timeoutMs / 1000} s`;
+    this.#deadlineTimer = setTimeout(
+      // Stop analysis when the configured deadline expires.
+      () => this.#stopProcess(`${name} timed out after ${deadline} in this stage.`),
+      timeoutMs,
+    );
+    signal?.addEventListener('abort', this.#cancelProcess, { once: true });
 
-      const deadline = timeoutMs % 60_000 === 0
-        ? `${timeoutMs / 60_000} min` : `${timeoutMs / 1000} s`;
-      const timer = setTimeout(
-        // Stop analysis when the configured deadline expires.
-        () => stopCodex(`${name} timed out after ${deadline} in this stage.`),
-        timeoutMs,
-      );
-      signal?.addEventListener('abort', cancelCodex, { once: true });
+    child.stdout.on('data', this.#readOutput.bind(this));
+    // Retain only the most recent stderr for failure messages.
+    child.stderr.on('data', (chunk) => {
+      this.#stderr = (this.#stderr + chunk).slice(-MAX_DIAGNOSTIC_LENGTH);
+    });
+    // Let process close and error events report early stdin termination.
+    child.stdin.on('error', () => {});
 
-      // Read a JSONL event and update the result, error, or progress message.
-      const consumeCodexEvent = (line) => {
-        if (!line.trim()) return;
-        let event;
+    // Report CLI launch failures with a useful installation hint.
+    child.on('error', (error) => {
+      const message = error.code === 'ENOENT'
+        ? `${name} CLI was not found.`
+        : `Could not start ${name}: ${error.message}`;
+      this.#settleResult(new Error(message));
+    });
+    child.on('close', this.#handleClose.bind(this));
+  }
 
-        try {
-          event = JSON.parse(line);
-        } catch {
-          return;
-        }
+  // Translate an abort request into process cancellation.
+  #cancelProcess = () => this.#stopProcess('Analysis cancelled.');
 
-        if (typeof event?.type !== 'string') return;
-        // Retain event names and counts independently of the throttled progress messages.
-        lastEvent = {
-          type: event.type.slice(0, 80),
-          itemType: typeof event.item?.type === 'string' ? event.item.type.slice(0, 80) : undefined,
-          timestamp: new Date().toISOString(),
-        };
-        if (event.type === 'result') {
-          if (event.is_error) eventFailure = event.result || 'Claude Code failed.';
-          else finalMessage = JSON.stringify(event.structured_output);
-        }
-        if (event.type === 'item.completed' && event.item?.type === 'agent_message')
-          finalMessage = event.item.text;
-        if (event.type === 'turn.failed')
-          eventFailure = event.error?.message || 'Codex could not complete this analysis.';
-        if (event.type === 'error')
-          eventFailure = event.message || event.error?.message || 'Codex reported an error.';
-        if (event.type === 'item.completed' && event.item?.type === 'command_execution') {
-          commandsCompleted++;
-          onProgress('Reading and tracing source files…');
-        }
-        if (event.type === 'item.started' && event.item?.type === 'command_execution') {
-          commandsStarted++;
-          onProgress('Inspecting relevant source files…');
-        }
-        if (event.type === 'turn.started') onProgress('Codex is inspecting the source snapshot…');
-      };
+  // Stop the CLI and give it time to exit before forcing termination.
+  #stopProcess(reason) {
+    if (this.#stopReason) return;
+    this.#stopReason = reason;
+    this.#signalProcess('SIGTERM');
 
-      // Buffer stdout chunks until complete JSONL events are available.
-      child.stdout.on('data', (chunk) => {
-        pending += chunk.toString();
-        if (pending.length > 4 * 1024 * 1024) {
-          stopCodex('Assistant output exceeded the analysis limit.');
-          return;
-        }
+    // Keep this timer after the child exits in case descendants are still alive.
+    setTimeout(() => this.#signalProcess('SIGKILL'), PROCESS_KILL_GRACE_MS).unref();
+  }
 
-        let newline;
+  // Signal the whole process group where supported.
+  #signalProcess(signalName) {
+    try {
+      if (process.platform !== 'win32') process.kill(-this.#child.pid, signalName);
+      else this.#child.kill(signalName);
+    } catch {
+      /* The process may have just exited. */
+    }
+  }
 
-        while ((newline = pending.indexOf('\n')) >= 0) {
-          consumeCodexEvent(pending.slice(0, newline));
-          pending = pending.slice(newline + 1);
-        }
-      });
-      // Retain only the most recent stderr for failure messages.
-      child.stderr.on('data', (chunk) => {
-        stderr = (stderr + chunk).slice(-MAX_DIAGNOSTIC_LENGTH);
-      });
-      // Let process close and error events report early stdin termination.
-      child.stdin.on('error', () => {
-        /* The close/error event reports early CLI termination. */
-      });
+  // Buffer stdout chunks until complete JSONL events are available.
+  #readOutput(chunk) {
+    this.#pending += chunk.toString();
+    if (this.#pending.length > MAX_PENDING_OUTPUT_LENGTH) {
+      this.#stopProcess('Assistant output exceeded the analysis limit.');
+      return;
+    }
 
-      // Settle the result once and release event listeners and timers.
-      const finishCodex = (error, value) => {
-        if (finished) return;
-        finished = true;
-        clearTimeout(timer);
-        // Preserve forced termination if a cancelled child left descendants alive.
-        if (!stopReason) clearTimeout(killTimer);
-        signal?.removeEventListener('abort', cancelCodex);
-        if (error) reject(error);
-        else resolveResult(value);
-      };
+    let newline;
+    while ((newline = this.#pending.indexOf('\n')) >= 0) {
+      this.#consumeEvent(this.#pending.slice(0, newline));
+      this.#pending = this.#pending.slice(newline + 1);
+    }
+  }
 
-      // Report CLI launch failures with a useful installation hint.
-      child.on('error', (error) =>
-        finishCodex(
-          new Error(
-            error.code === 'ENOENT'
-              ? `${name} CLI was not found.`
-              : `Could not start ${name}: ${error.message}`,
-          ),
-        ),
-      );
-      // Validate the final message after process exit.
-      child.on('close', (code, exitSignal) => {
-        consumeCodexEvent(pending);
-        let reason = stopReason || eventFailure || stderr.trim();
-        if (!stopReason && !eventFailure && code === 0) {
-          try {
-            return finishCodex(null, JSON.parse(finalMessage));
-          } catch {
-            reason = `${name} did not return valid analysis JSON. Retry the analysis.`;
-          }
-        }
-        const exit = exitSignal ? `received ${exitSignal}` : `exited with code ${code}`;
-        const error = new Error(String(reason || `${name} ${exit}.`).slice(-MAX_DIAGNOSTIC_LENGTH));
-        error.diagnostics = {
-          timeoutMs, exitCode: code, exitSignal, lastEvent,
-          ...(name === 'Codex' && { commandsStarted, commandsCompleted }),
-          assistantError: String(eventFailure).slice(-MAX_DIAGNOSTIC_LENGTH),
-          stderr: stderr.trim(),
-        };
-        finishCodex(error);
-      });
-      child.stdin.end(prompt);
-    },
-  );
+  // Read a JSONL event and update the result, error, or progress message.
+  #consumeEvent(line) {
+    if (!line.trim()) return;
+    let event;
+
+    try {
+      event = JSON.parse(line);
+    } catch {
+      return;
+    }
+
+    if (typeof event?.type !== 'string') return;
+    const { onProgress } = this.#options;
+
+    // Record event details even when the caller throttles progress messages.
+    this.#lastEvent = {
+      type: event.type.slice(0, 80),
+      itemType: typeof event.item?.type === 'string' ? event.item.type.slice(0, 80) : undefined,
+      timestamp: new Date().toISOString(),
+    };
+    if (event.type === 'result') {
+      if (event.is_error) this.#eventFailure = event.result || 'Claude Code failed.';
+      else this.#finalMessage = JSON.stringify(event.structured_output);
+    }
+    if (event.type === 'item.completed' && event.item?.type === 'agent_message')
+      this.#finalMessage = event.item.text;
+    if (event.type === 'turn.failed')
+      this.#eventFailure = event.error?.message || 'Codex could not complete this analysis.';
+    if (event.type === 'error')
+      this.#eventFailure = event.message || event.error?.message || 'Codex reported an error.';
+    if (event.type === 'item.completed' && event.item?.type === 'command_execution') {
+      this.#commandsCompleted++;
+      onProgress('Reading and tracing source files…');
+    }
+    if (event.type === 'item.started' && event.item?.type === 'command_execution') {
+      this.#commandsStarted++;
+      onProgress('Inspecting relevant source files…');
+    }
+    if (event.type === 'turn.started') onProgress('Codex is inspecting the source snapshot…');
+  }
+
+  // Parse the final result or attach diagnostics to the failure after process exit.
+  #handleClose(code, exitSignal) {
+    this.#consumeEvent(this.#pending);
+
+    const { name, timeoutMs } = this.#options;
+    const stderr = this.#stderr.trim();
+    let reason = this.#stopReason || this.#eventFailure || stderr;
+    if (!this.#stopReason && !this.#eventFailure && code === 0) {
+      try {
+        return this.#settleResult(null, JSON.parse(this.#finalMessage));
+      } catch {
+        reason = `${name} did not return valid analysis JSON. Retry the analysis.`;
+      }
+    }
+
+    const exit = exitSignal ? `received ${exitSignal}` : `exited with code ${code}`;
+    const error = new Error(String(reason || `${name} ${exit}.`).slice(-MAX_DIAGNOSTIC_LENGTH));
+    error.diagnostics = {
+      timeoutMs,
+      exitCode: code,
+      exitSignal,
+      lastEvent: this.#lastEvent,
+      ...(name === 'Codex' && {
+        commandsStarted: this.#commandsStarted,
+        commandsCompleted: this.#commandsCompleted,
+      }),
+      assistantError: String(this.#eventFailure).slice(-MAX_DIAGNOSTIC_LENGTH),
+      stderr,
+    };
+    this.#settleResult(error);
+  }
+
+  // Settle once and release the deadline and cancellation listener.
+  #settleResult(error, value) {
+    if (!this.#result) return;
+    const { resolve: resolveResult, reject } = this.#result;
+    this.#result = undefined;
+
+    clearTimeout(this.#deadlineTimer);
+    this.#options.signal?.removeEventListener('abort', this.#cancelProcess);
+    if (error) reject(error);
+    else resolveResult(value);
+  }
 }
 
 // Write the stage schema, invoke the runner, and validate its result.

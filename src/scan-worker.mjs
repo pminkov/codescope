@@ -2,39 +2,51 @@ import { indexProject } from './analysis.mjs';
 import { loadParserCache, saveParserCache } from './parser-cache.mjs';
 
 const PROGRESS_INTERVAL_MS = 150;
-const controllers = new Map();
 
-// Run filesystem scans independently while retaining parsed symbols across requests.
-process.on('message', async ({ key, root, name, cachePath, cancel }) => {
-  if (cancel) {
-    controllers.get(key)?.abort();
-    return;
+// Run cancellable filesystem scans in the parser process and report over IPC.
+class ScanWorker {
+  #controllers = new Map();
+
+  // Listen for scans and exit when the parent server disconnects.
+  start() {
+    process.on('message', this.#handleMessage.bind(this));
+
+    // Release the parser even if the server exits during an active scan.
+    process.once('disconnect', () => process.exit(0));
   }
-  const controller = new AbortController();
-  controllers.set(key, controller);
-  let lastReport = -Infinity;
 
-  // Bound IPC traffic even when thousands of small files finish in quick succession.
-  const onProgress = (progress) => {
-    const now = performance.now();
-    if (now - lastReport < PROGRESS_INTERVAL_MS && progress.processed !== progress.total) return;
-    lastReport = now;
-    process.send({ key, progress });
-  };
+  // Cancel an active scan or index the requested project using its parser cache.
+  async #handleMessage({ key, root, name, cachePath, cancel }) {
+    if (cancel) {
+      this.#controllers.get(key)?.abort();
+      return;
+    }
 
-  try {
-    const parserCache = await loadParserCache(cachePath);
-    const index = await indexProject(root, name, controller.signal, { onProgress, parserCache });
-    controller.signal.throwIfAborted();
-    await saveParserCache(parserCache);
-    controller.signal.throwIfAborted();
-    process.send({ key, index });
-  } catch (error) {
-    process.send({ key, error: { message: error.message, status: error.status } });
-  } finally {
-    controllers.delete(key);
+    const controller = new AbortController();
+    this.#controllers.set(key, controller);
+    let lastReport = -Infinity;
+
+    // Limit intermediate IPC updates while always sending the final count.
+    const onProgress = (progress) => {
+      const now = performance.now();
+      if (now - lastReport < PROGRESS_INTERVAL_MS && progress.processed !== progress.total) return;
+      lastReport = now;
+      process.send({ key, progress });
+    };
+
+    try {
+      const parserCache = await loadParserCache(cachePath);
+      const index = await indexProject(root, name, controller.signal, { onProgress, parserCache });
+      controller.signal.throwIfAborted();
+      await saveParserCache(parserCache);
+      controller.signal.throwIfAborted();
+      process.send({ key, index });
+    } catch (error) {
+      process.send({ key, error: { message: error.message, status: error.status } });
+    } finally {
+      this.#controllers.delete(key);
+    }
   }
-});
+}
 
-// Release the parser if its server exits before an active scan finishes.
-process.once('disconnect', () => process.exit(0));
+new ScanWorker().start();
