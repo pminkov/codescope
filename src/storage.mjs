@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { validateRoot, projectView, scanDirectory, fail } from './analysis.mjs';
 import { ProjectScanner } from './project-scanner.mjs';
 import {
-  createSnapshot, analyzeStage, checkAssistants, assistantName, runClaude, runCodex,
+  createSnapshot, analyzeStage, buildAnalysisTask, checkAssistants, assistantName, runClaude,
+  runCodex,
 } from './runner.mjs';
 import { prepareJobHistory, pruneJobHistory } from './job-history.mjs';
 import {
@@ -81,7 +82,8 @@ function savedAnalysisRevision(understanding, stage, job, citations) {
   );
   const target = locateSavedAnalysis(understanding, kind, job.analysisId);
   if (!target) throw fail('The selected analysis no longer exists.', 404);
-  const { baseline, coverage, modificationPrompts = [], ...content } = target.analysis;
+  const { baseline, coverage, builtInPrompt, modificationPrompts = [], ...content } =
+    target.analysis;
   if (!job.modificationPrompt && !modificationPrompts.length) return undefined;
 
   return {
@@ -150,8 +152,12 @@ function mergeStageResult(understanding, result, stage, job, index, snapshot) {
     coverage: snapshot.coverage,
   };
   let key = stage;
+
+  // Freeze the built-in wording at creation, even if a future release changes its instructions.
+  if (!job.feature && !job.analysisId) analysis.builtInPrompt = buildAnalysisTask(stage);
   if (stage === 'endpoints') {
     const previous = understanding.endpointAnalyses?.at(-1);
+    if (previous) analysis.builtInPrompt = previous.builtInPrompt;
     key = previous?.id || 'endpoints';
     // Rediscovery replaces the project-wide inventory only after validation succeeds.
     understanding.endpointAnalyses = [{
@@ -170,8 +176,11 @@ function mergeStageResult(understanding, result, stage, job, index, snapshot) {
       target.entries[target.index].modificationPrompts = [
         ...(target.analysis.modificationPrompts || []), job.modificationPrompt,
       ];
-  } else if (stage === 'directories') understanding.directoryAnalysis = analysis;
-  else if (stage === 'architecture') {
+  } else if (stage === 'directories') {
+    if (understanding.directoryAnalysis)
+      analysis.builtInPrompt = understanding.directoryAnalysis.builtInPrompt;
+    understanding.directoryAnalysis = analysis;
+  } else if (stage === 'architecture') {
     const focused = job.kind === 'architecture';
     key = focused ? randomUUID() : 'overview';
     const graph = {

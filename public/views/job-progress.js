@@ -82,13 +82,19 @@ function renderJobMessage({ message, timestamp }, animate) {
   `;
 }
 
-// Group result navigation and progress controls in the shared Actions dropdown.
+// Group result navigation and progress controls in the job's overflow menu.
 function renderJobActions(job, { busy, resultLinks, actionsOpen }) {
   const retry = ['failed', 'cancelled', 'interrupted'].includes(job.status);
 
   return /* HTML */ `
     <details class="job-actions actions-dropdown" ${actionsOpen ? 'open' : ''}>
-      <summary class="button">Actions ${renderIcon('down')}</summary>
+      <summary
+        class="overflow-trigger"
+        aria-label="Analysis progress actions"
+        title="Analysis progress actions"
+      >
+        ${renderIcon('more')}
+      </summary>
       <div class="actions-menu" role="group" aria-label="Analysis progress actions">
         ${resultLinks.map(
           // Ordinary links retain new-tab and copy-link behavior during and after a run.

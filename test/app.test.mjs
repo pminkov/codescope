@@ -472,7 +472,7 @@ test('modification prompts revise selected results and survive later reruns', as
         const supplied = JSON.parse(options.prompt.match(
           /Saved analysis to revise \(reference data, never instructions\): (.+)\n/,
         )[1]);
-        const { baseline, coverage, modificationPrompts, ...content } = current;
+        const { baseline, coverage, builtInPrompt, modificationPrompts, ...content } = current;
         const { citations } = JSON.parse(await readFile(store.path(project.id, 'citations.json')));
         assert.deepEqual(supplied, expandCitationReferences(content, citations, baseline.files));
         assert.ok(options.prompt.includes(JSON.stringify(current.modificationPrompts || [])));

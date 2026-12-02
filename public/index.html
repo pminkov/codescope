@@ -96,7 +96,7 @@
           </div>
           <details id="project-actions" class="project-actions actions-dropdown" hidden>
             <summary
-              class="project-actions-trigger"
+              class="overflow-trigger"
               aria-label="Project actions"
               title="Project actions"
             >
@@ -478,6 +478,18 @@
           <button class="button danger" value="yes" data-local-confirm>Yes, delete node</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="analysis-prompts-dialog" aria-labelledby="analysis-prompts-title" closedby="any">
+      <div class="source-heading">
+        <div>
+          <span class="eyebrow" id="analysis-prompts-name"></span>
+          <h2 id="analysis-prompts-title">Prompts</h2>
+        </div>
+        <form method="dialog">
+          <button class="icon-button" aria-label="Close prompts" autofocus>×</button>
+        </form>
+      </div>
+      <div class="node-dialog-body" id="analysis-prompts-body"></div>
     </dialog>
     <dialog
       id="analysis-changes-dialog"

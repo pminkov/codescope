@@ -344,6 +344,7 @@ export function projectView(project, index, understanding, job, citations = {}) 
     appName: project.name,
     scope: directoryData?.scope || `Analysis of ${project.name}.`,
     directoryReview: directoryData?.review || compareAnalysisSource(null, index.files),
+    directoryBuiltInPrompt: directoryData?.builtInPrompt,
     hasDirectoryAnalysis: Boolean(understanding.directoryAnalysis),
     flows,
     architectures,

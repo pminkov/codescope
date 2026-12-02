@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { escapeHtml } from '../public/content.js';
-import { renderAnalysisMenu } from '../public/ui/analysis-controls.js';
+import { renderAnalysisMenu, renderAnalysisPrompts } from '../public/ui/analysis-controls.js';
 import { renderNewAnalysisFormContent } from '../public/ui/new-analysis.js';
 import { renderNewAnalysisView } from '../public/views/new-analysis.js';
-import { getProjectTabCounts } from '../public/analysis-types.js';
+import { ANALYSIS_TYPES, getProjectTabCounts } from '../public/analysis-types.js';
 import { renderSourceButton, renderSourceDisclosure } from '../public/ui/source-links.js';
 import { renderSourcePreview } from '../public/ui/source-preview.js';
 import { renderDirectoriesView } from '../public/views/directories.js';
@@ -220,6 +220,52 @@ test('shared controls escape saved citations and gate actions', () => {
   assert.match(directoryMenu, /data-analysis-action="rerun"/);
   const flowMenu = renderAnalysisMenu('flows', 'flow', { busy: true });
   assert.equal((flowMenu.match(/\bdisabled\b/g) || []).length, 4);
+});
+
+// Every saved result offers read-only history, including while new changes are pending.
+test('analysis overflow menus show original prompts and applied modifications in order', () => {
+  const original = 'Trace **jobs**\n  <queue> & workers.';
+  const REQUEST_FIELDS = {
+    areas: 'requestedScope', nouns: 'requestedScope', presentations: 'requestedTopic',
+    architecture: 'requestedQuestion', sequences: 'requestedQuestion', flows: 'requestedFeature',
+  };
+  for (const kind of Object.keys(ANALYSIS_TYPES)) {
+    const menu = renderAnalysisMenu(kind, 'selected', { busy: true });
+    assert.match(menu, /<summary[^>]*class="overflow-trigger"[^>]*aria-label="Analysis actions"/);
+    const button = menu.match(/<button\s+[^>]*data-analysis-action="prompts"[^>]*>/)[0];
+    assert.doesNotMatch(button, /disabled/);
+    assert.match(button, /aria-controls="analysis-prompts-dialog"/);
+    const field = REQUEST_FIELDS[kind];
+    const analysis = field ? { [field]: original } : { builtInPrompt: original };
+    analysis.modificationPrompts = ['Explain <scope>.', 'Use fewer words.'];
+    const history = renderAnalysisPrompts(kind, analysis);
+    assert.match(history, /role="tablist" aria-label="Prompt history"/);
+    assert.match(history, /Original prompt[\s\S]*Modification 1[\s\S]*Modification 2/);
+    assert.ok(history.includes('>Trace **jobs**\n  &lt;queue&gt; &amp; workers.</blockquote>'));
+    assert.match(history, /id="prompt-tab-0"[^>]*aria-selected="true"[^>]*tabindex="0"/);
+
+    const revised = renderAnalysisPrompts(kind, analysis, false, 1);
+    const panels = [...revised.matchAll(/<div\s+role="tabpanel"([^>]*)>([\s\S]*?)<\/div>/g)];
+    assert.equal(panels.length, 3);
+    for (const [index, [, attributes, content]] of panels.entries()) {
+      assert.ok(attributes.includes(`aria-labelledby="prompt-tab-${index}"`));
+      assert.equal(attributes.includes('hidden'), index !== 1);
+      assert.match(content, /<blockquote\b/);
+    }
+    assert.match(panels[1][2], />Explain &lt;scope&gt;\.<\/blockquote>/);
+    const activeTab = revised.match(/<button\s+[^>]*aria-selected="true"[^>]*>/)[0];
+    assert.match(activeTab, /id="prompt-tab-1"[^>]*aria-controls="prompt-panel-1"/);
+  }
+  const legacy = renderAnalysisPrompts('flows', {
+    title: 'Generated title', modificationPrompts: ['Clarify the return value.'],
+  });
+  assert.match(legacy, /original prompt is unavailable/);
+  assert.doesNotMatch(legacy, /Generated title/);
+  assert.match(legacy, /Clarify the return value/);
+  const unscoped = renderAnalysisPrompts('areas', { requestedScope: null });
+  assert.match(unscoped, /whole-project default/);
+  assert.doesNotMatch(unscoped, /<blockquote/);
+  assert.match(renderAnalysisPrompts('flows', {}, true), /private to the local project/);
 });
 
 // Preserve continuous step numbering and caller-owned expansion preferences.
@@ -447,7 +493,7 @@ test('progress dropdowns expose escaped result links and state-appropriate contr
     });
     const dropdown = html.match(/<details class="job-actions actions-dropdown"[\s\S]*?<\/details>/);
     assert.ok(dropdown);
-    assert.match(dropdown[0], /<summary class="button">Actions/);
+    assert.match(dropdown[0], /<summary\s+class="overflow-trigger"/);
     assert.match(dropdown[0], /aria-label="Analysis progress actions"/);
     assert.match(dropdown[0], /href="\/projects\/demo\/sequences\/result\?x=1&amp;y=2"/);
     assert.match(dropdown[0], /Open &lt;analysis&gt;/);

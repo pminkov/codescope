@@ -126,12 +126,6 @@ function renderAreasContent(project, selected, { areaId, actionsBusy, projectUrl
         <h2>${escape(selected.title)}</h2>
         <p class="lead">${formatText(selected.description)}</p>
         ${renderSourceDisclosure(selected.sources)}
-        ${selected.requestedScope?.trim() ? /* HTML */ `
-          <details class="analysis-disclosure prompt-disclosure">
-            <summary>${renderIcon('chevron')}Prompt</summary>
-            <p>${escape(selected.requestedScope)}</p>
-          </details>
-        ` : ''}
       </div>
       ${renderAnalysisControls('areas', selected.id, {
         busy: actionsBusy, review: selected.review,

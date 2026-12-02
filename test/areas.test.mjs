@@ -65,6 +65,8 @@ test('areas persist maps and support revisions and current-area Ask', async (con
   }]);
   const inputs = await store.jobPrompts(project.id, job.id);
   assert.equal(inputs.prompts[0].stage, 'areas');
+  assert.match(first.builtInPrompt, /^Partition the whole project/);
+  assert.ok(inputs.prompts[0].content.includes(first.builtInPrompt));
   assert.match(inputs.prompts[0].content, /backend services/);
   assert.match(inputs.prompts[0].schema.content, /parentId/);
   const ask = selectedAskContext(view, { view: 'areas', selection: `${first.id}/jobs` });
@@ -106,6 +108,7 @@ test('areas persist maps and support revisions and current-area Ask', async (con
   await waitForAreasJob(store);
   view = await store.view(project.id);
   assert.deepEqual(view.areaAnalyses[0].modificationPrompts, ['Clarify job ownership.']);
+  assert.equal(view.areaAnalyses[0].builtInPrompt, first.builtInPrompt);
   assert.equal(view.job.status, 'completed');
   const copy = await store.changeAnalysis(project.id, 'areas', first.id, 'duplicate');
   assert.notEqual(copy.analysisId, first.id);
@@ -271,8 +274,8 @@ test('areas view renders immediate children, breadcrumbs, leaves, and empty stat
   assert.doesNotMatch(introduction, /data-new-analysis/);
 });
 
-// Keep each map's original wording in its own disclosure, including on nested area pages.
-test('area maps list titles and disclose only the selected prompt', () => {
+// Nested area pages expose the map's prompt history through its own overflow menu.
+test('area maps list titles and offer prompts only in the selected map menu', () => {
   const jobs = {
     ...createAreasResult(), id: 'jobs-map', title: 'Jobs map',
     requestedScope: 'Trace **jobs**\n  <queue> & workers.',
@@ -289,17 +292,6 @@ test('area maps list titles and disclose only the selected prompt', () => {
   assert.match(sidebar, /Jobs map/);
   assert.match(sidebar, /Storage map/);
   assert.doesNotMatch(sidebar, /Trace \*\*jobs\*\*|Find WAL/);
-  assert.doesNotMatch(content, /Find WAL/);
-  const prompt = content.match(/<details\b([^>]*prompt-disclosure[^>]*)>([\s\S]*?)<\/details>/);
-  assert.ok(prompt);
-  assert.doesNotMatch(prompt[1], /\bopen\b/);
-  assert.match(prompt[2], /Prompt<\/summary>/);
-  assert.ok(prompt[2].includes('<p>Trace **jobs**\n  &lt;queue&gt; &amp; workers.</p>'));
-
-  for (const requestedScope of [undefined, null, ' \n ']) {
-    const wholeProject = { ...jobs, requestedScope };
-    const unscoped = { ...project, areaAnalyses: [wholeProject] };
-    const html = renderAreasView(unscoped, wholeProject, options);
-    assert.doesNotMatch(html, /prompt-disclosure|Entire project/);
-  }
+  assert.doesNotMatch(content, /Trace \*\*jobs\*\*|Find WAL|prompt-disclosure/);
+  assert.match(content, /data-analysis-action="prompts"[^>]*data-analysis-id="jobs-map"/);
 });

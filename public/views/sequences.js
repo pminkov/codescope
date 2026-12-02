@@ -8,7 +8,7 @@ import {
 } from '../ui/analysis-controls.js';
 import { renderSequenceDiagram, renderSequenceZoomControls } from '../sequence-diagram.js';
 
-// Render saved sequence navigation with the original interaction request.
+// Render a saved sequence diagram's navigation entry.
 function renderSequenceOption(analysis, index, selected, projectUrl) {
   return /* HTML */ `
     <a
@@ -17,10 +17,7 @@ function renderSequenceOption(analysis, index, selected, projectUrl) {
       ${analysis.id === selected?.id ? 'aria-current="page"' : ''}
     >
       <span class="flow-option-number">${String(index + 1).padStart(2, '0')}</span>
-      <div>
-        <strong>${escape(analysis.title)}</strong>
-        ${analysis.requestedQuestion ? `<p>${escape(analysis.requestedQuestion)}</p>` : ''}
-      </div>
+      <strong>${escape(analysis.title)}</strong>
       ${renderIcon('arrow')}
     </a>
   `;

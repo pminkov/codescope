@@ -128,7 +128,8 @@ a directory analysis. Its summary cites the return statement in `main.js`.
   timestamp except generated flows, which use `baseline.analyzedAt`. Duplicating
   an analysis assigns a new ID and `createdAt`, including for a flow. A modified
   analysis can also carry `modificationPrompts`, an ordered array of prior
-  modification instructions.
+  modification instructions. A whole-project analysis created without a user
+  request stores the original task text in `builtInPrompt` when available.
 - Source evidence uses `{ "citationId": "…" }`. A reference can also carry a
   string `symbol` to override the excerpt's display label. `sources` and `calls`
   hold arrays of references. A flow step's `source` holds one reference or `null`.

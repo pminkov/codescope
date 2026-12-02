@@ -74,7 +74,7 @@ export function renderFileCheckBadge(review) {
   return '';
 }
 
-// Place the file check immediately before the selected analysis's Actions menu.
+// Place the file check beside the selected analysis's overflow menu.
 export function renderAnalysisControls(kind, id, { review, ...options }) {
   return /* HTML */ `
     <div class="analysis-header-controls">
@@ -84,15 +84,29 @@ export function renderAnalysisControls(kind, id, { review, ...options }) {
   `;
 }
 
-// Render saved-result actions, keeping project-wide inventories limited to rediscovery.
+// Render saved-result actions and keep prompt history readable during a background job.
 export function renderAnalysisMenu(kind, id, { busy }) {
   const attributes = `data-analysis-kind="${kind}" data-analysis-id="${escape(id)}"`;
   const disabled = busy ? 'disabled' : '';
 
   return /* HTML */ `
     <details class="analysis-actions actions-dropdown">
-      <summary class="button">Actions ${renderIcon('down')}</summary>
+      <summary class="overflow-trigger" aria-label="Analysis actions" title="Analysis actions">
+        ${renderIcon('more')}
+      </summary>
       <div class="actions-menu" role="group" aria-label="Analysis actions">
+        <button
+          type="button"
+          data-analysis-action="prompts"
+          aria-label="Prompts"
+          aria-haspopup="dialog"
+          aria-controls="analysis-prompts-dialog"
+          ${attributes}
+        >
+          ${renderIcon('file')}
+          <span><strong>Prompts</strong><small>Original request and modifications</small></span>
+        </button>
+        <div class="actions-divider" role="separator"></div>
         ${
           busy
             ? /* HTML */ `
@@ -164,6 +178,58 @@ export function renderAnalysisMenu(kind, id, { busy }) {
         </button>
       </div>
     </details>
+  `;
+}
+
+// Give the original prompt and each applied modification a labeled tab and quoted panel.
+export function renderAnalysisPrompts(kind, analysis, isDemo = false, selectedIndex = 0) {
+  if (isDemo) return '<p>Prompt history is private to the local project.</p>';
+  const original = analysis.requestedQuestion ?? analysis.requestedScope ??
+    analysis.requestedFeature ?? analysis.requestedTopic;
+  const wholeProject = ['directories', 'endpoints'].includes(kind) ||
+    analysis.requestedQuestion === null || analysis.requestedScope === null ||
+    (kind === 'architecture' && analysis.id === 'overview');
+  const fallback = wholeProject
+    ? 'This analysis used the whole-project default. Its original wording is unavailable.'
+    : 'The original prompt is unavailable for this analysis.';
+  const first = typeof original === 'string' && original.trim() ? original : analysis.builtInPrompt;
+  const prompts = [first, ...(analysis.modificationPrompts || [])];
+  const active = Math.min(selectedIndex, prompts.length - 1);
+  const originalLabel = analysis.builtInPrompt ? 'Original prompt (built-in)' : 'Original prompt';
+
+  return /* HTML */ `
+    <div class="prompt-tabs" role="tablist" aria-label="Prompt history">
+      ${prompts.map(
+        // Keep one tab stop in the strip as the reader moves between revisions.
+        (_, index) => /* HTML */ `
+          <button
+            type="button"
+            role="tab"
+            id="prompt-tab-${index}"
+            aria-controls="prompt-panel-${index}"
+            aria-selected="${index === active}"
+            tabindex="${index === active ? 0 : -1}"
+            data-prompt-tab="${index}"
+          >${index === 0 ? originalLabel : `Modification ${index}`}</button>
+        `,
+      ).join('')}
+    </div>
+    ${prompts.map(
+      // Preserve the saved wording and whitespace, and keep missing-history notices outside quotes.
+      (prompt, index) => /* HTML */ `
+        <div
+          role="tabpanel"
+          id="prompt-panel-${index}"
+          aria-labelledby="prompt-tab-${index}"
+          tabindex="0"
+          ${index === active ? '' : 'hidden'}
+        >
+          ${prompt
+            ? `<blockquote class="prompt-quote mono">${escape(prompt)}</blockquote>`
+            : `<p>${fallback}</p>`}
+        </div>
+      `,
+    ).join('')}
   `;
 }
 

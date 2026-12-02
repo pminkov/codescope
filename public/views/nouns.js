@@ -16,10 +16,7 @@ function renderNounsOption(analysis, index, selected, projectUrl) {
       ${analysis.id === selected?.id ? 'aria-current="page"' : ''}
     >
       <span class="flow-option-number">${String(index + 1).padStart(2, '0')}</span>
-      <div>
-        <strong>${escape(analysis.title)}</strong>
-        <p>${escape(analysis.requestedScope || 'Entire project')}</p>
-      </div>
+      <strong>${escape(analysis.title)}</strong>
       ${renderIcon('arrow')}
     </a>
   `;
@@ -131,7 +128,7 @@ export function renderNounDetails(noun) {
   `;
 }
 
-// List the saved noun analyses with their requested scopes.
+// List the saved noun analyses by title.
 function renderNounsNavigation(analyses, selected, projectUrl) {
   return /* HTML */ `
     <aside class="sidebar nouns-sidebar" aria-label="Nouns analysis navigation">
@@ -172,13 +169,6 @@ function renderNounsContent(project, selected, { busy, actionsBusy }) {
         <div class="nouns-scope">
           <span class="eyebrow">SCOPE</span>
           <p>${formatText(selected.scope)}</p>
-          ${
-            selected.requestedScope
-              ? /* HTML */ `
-                  <p class="nouns-request">Requested: ${escape(selected.requestedScope)}</p>
-                `
-              : ''
-          }
         </div>
         <div class="noun-grid">${selected.nouns.map(renderNounCard).join('')}</div>
         ${

@@ -1,6 +1,7 @@
 import { renderIcon } from './ui/icons.js';
 import {
-  renderAnalysisChanges, renderAnalysisFreshness, renderFileCheckBadge, formatAnalysisDate,
+  renderAnalysisChanges, renderAnalysisFreshness, renderAnalysisPrompts, renderFileCheckBadge,
+  formatAnalysisDate,
 } from './ui/analysis-controls.js';
 import { sourcePreviewTitle } from './ui/source-links.js';
 import { renderNewAnalysisFormContent } from './ui/new-analysis.js';
@@ -89,6 +90,7 @@ const tabOverflow = selectElement('#tab-overflow');
 const moreTrigger = tabOverflow.querySelector('summary');
 const projectTabItems = PROJECT_TABS.map(prepareProjectTab);
 const scanLanguagesDialog = selectElement('#scan-languages-dialog');
+const analysisPromptsDialog = selectElement('#analysis-prompts-dialog');
 const presentationSlides = new Map();
 const modificationDrafts = new Map();
 const JOB_TYPE_LABELS = {
@@ -109,19 +111,7 @@ const dialogStack = setupDialogStack();
 function currentAskContext() {
   if (!data || currentRoute().id !== data.id || deletingProject) return null;
   const { tab, selection } = currentRoute();
-  let selected;
-  if (tab === 'architecture') selected = getSelectedArchitecture();
-  else if (tab === 'areas') selected = getSelectedAreasAnalysis();
-  else if (tab === 'nouns') selected = getSelectedNounsAnalysis();
-  else if (tab === 'endpoints') selected = getSelectedEndpointsAnalysis();
-  else if (tab === 'sequences') selected = getSelectedSequence();
-  else if (tab === 'presentations') selected = getSelectedPresentation();
-  else if (tab === 'flows')
-    selected =
-      data.flows.find(
-        // Use the same first-flow fallback as the visible content.
-        (flow) => flow.id === selection,
-      ) || data.flows[0];
+  let selected = getSelectedAnalysis();
   if (tab === 'directories' || tab === 'code-scan') {
     if (!data.tree) return null;
     const folder = flattenTree(data.tree).find(
@@ -236,32 +226,59 @@ selectElement('#theme-toggle').addEventListener('click', () =>
   setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'),
 );
 
-// Find the source comparison belonging to the analysis currently on screen.
-function getSelectedAnalysisReview() {
+// Resolve the saved result shared by the visible analysis controls and Ask context.
+function getSelectedAnalysis() {
   const { tab, selection } = currentRoute();
-  if (tab === 'architecture') return getSelectedArchitecture();
+  if (tab === 'directories' && data?.hasDirectoryAnalysis) return {
+    id: 'directories', title: 'Directory analysis', review: data.directoryReview,
+    builtInPrompt: data.directoryBuiltInPrompt,
+  };
   if (tab === 'areas') return getSelectedAreasAnalysis();
-  if (['flows', 'nouns', 'sequences', 'endpoints', 'presentations'].includes(tab)) {
-    const analyses = ({
-      flows: data.flows, nouns: data.nounAnalyses, sequences: data.sequences,
-      endpoints: data.endpointAnalyses,
-      presentations: data.presentations,
-    })[tab] || [];
-    return (
-      analyses.find(
-        // Match the same saved result used by the content view.
-        (analysis) => analysis.id === selection,
-      ) || analyses[0]
-    );
+  if (tab === 'endpoints') return getSelectedEndpointsAnalysis();
+  const analyses = data?.[ANALYSIS_TYPES[tab]?.collection];
+  return analyses?.find(
+    // Unselected and obsolete URLs display the first saved result in the collection.
+    (analysis) => analysis.id === selection,
+  ) || analyses?.[0];
+}
+
+// Show the request history for the selected result and refresh it after an applied edit.
+function showAnalysisPrompts(id) {
+  const analysis = getSelectedAnalysis();
+  if (!analysis || analysis.id !== id || currentRoute().id !== data?.id) {
+    analysisPromptsDialog.close();
+    return;
   }
 
-  if (tab === 'directories') return { title: 'Directory analysis', review: data.directoryReview };
-  return null;
+  selectElement('#analysis-prompts-name').textContent = analysis.title;
+  const body = selectElement('#analysis-prompts-body');
+  const selected = analysisPromptsDialog.open ? body.querySelector('[aria-selected="true"]') : null;
+  const scrollLeft = selected?.parentElement.scrollLeft || 0;
+  const focusedId = body.contains(document.activeElement) ? document.activeElement.id : '';
+  body.innerHTML = renderAnalysisPrompts(
+    currentRoute().tab, analysis, IS_DEMO, Number(selected?.dataset.promptTab || 0),
+  );
+  if (scrollLeft) body.querySelector('[role="tablist"]').scrollLeft = scrollLeft;
+  if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
+  analysisPromptsDialog.dataset.route = currentRouteLocation();
+  analysisPromptsDialog.dataset.analysis = id;
+  if (!analysisPromptsDialog.open) analysisPromptsDialog.showModal();
+}
+
+// Activate a prompt without replacing the tab strip or disturbing keyboard focus.
+function selectAnalysisPromptTab(selected) {
+  for (const tab of selected.parentElement.querySelectorAll('[role="tab"]')) {
+    const active = tab === selected;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+  }
+  selected.focus();
 }
 
 // Show the selected analysis's timestamp and full source comparison without changing results.
 function openAnalysisChanges() {
-  const analysis = getSelectedAnalysisReview();
+  const analysis = getSelectedAnalysis();
   const review = analysis?.review;
   if (!review?.available) return;
   const paths = [...new Set([...review.changedFiles, ...review.newFiles])].sort();
@@ -951,6 +968,11 @@ function render() {
   const tab = updateProjectTabs(counts);
   if (!IS_DEMO && !canRenderProjectTab(data, tab)) return;
   const changesDialog = selectElement('#analysis-changes-dialog');
+  if (analysisPromptsDialog.open) {
+    if (analysisPromptsDialog.dataset.route === currentRouteLocation())
+      showAnalysisPrompts(analysisPromptsDialog.dataset.analysis);
+    else analysisPromptsDialog.close();
+  }
   if (changesDialog.open && changesDialog.dataset.route !== currentRouteLocation())
     changesDialog.close();
   const sequenceDialog = selectElement('#sequence-details-dialog');
@@ -1371,7 +1393,7 @@ function clearPreviousProject(id) {
   ++sourceRequest;
   for (const dialog of [
     'source', 'action', 'modify-analysis', 'rename-project', 'project-info', 'delete-node',
-    'node', 'noun-details', 'sequence-details', 'analysis-changes',
+    'node', 'noun-details', 'sequence-details', 'analysis-changes', 'analysis-prompts',
   ]) selectElement(`#${dialog}-dialog`).close('cancel');
 
   projectTabBar.hidden = true;
@@ -1396,7 +1418,7 @@ function canRenderProjectTab(project, tab) {
 // Update only the status and evidence links so open menus, slides, and fullscreen survive.
 function refreshVisibleFileCheck() {
   const controls = selectElement('#view .analysis-header-controls');
-  const review = getSelectedAnalysisReview()?.review;
+  const review = getSelectedAnalysis()?.review;
   if (!controls || !review) return;
 
   const badge = controls.querySelector('.analysis-changes');
@@ -1480,6 +1502,8 @@ async function loadCurrentProject({
 } = {}) {
   if (deletingProject) return;
   if (!quiet) tabOverflow.open = false;
+  if (analysisPromptsDialog.open && analysisPromptsDialog.dataset.route !== currentRouteLocation())
+    analysisPromptsDialog.close();
   if (scanLanguagesDialog.open && scanLanguagesDialog.dataset.route !== currentRouteLocation())
     scanLanguagesDialog.close();
   if (newAnalysisDialog.open && newAnalysisDialog.dataset.route !== currentRouteLocation())
@@ -1522,7 +1546,7 @@ async function loadCurrentProject({
 
     if (!displayProject(next, !quiet && !cachedRoute)) return loadCurrentProject();
     const visibleTab = currentRoute().tab;
-    const review = getSelectedAnalysisReview()?.review;
+    const review = getSelectedAnalysis()?.review;
     if (path.startsWith('saved') && (review?.pending || visibleTab === 'directories'))
       await loadFileCheck(id, visibleTab, review, request.signal);
     if (request.signal.aborted || id !== currentRoute().id) return;
@@ -2307,11 +2331,9 @@ document.addEventListener('click', (event) => {
       menu.open = false;
       menu.querySelector('summary').focus({ preventScroll: true });
     }
-    runAnalysisAction(
-      menuAction.dataset.analysisAction,
-      menuAction.dataset.analysisKind,
-      menuAction.dataset.analysisId,
-    );
+    const { analysisAction, analysisKind, analysisId } = menuAction.dataset;
+    if (analysisAction === 'prompts') showAnalysisPrompts(analysisId);
+    else runAnalysisAction(analysisAction, analysisKind, analysisId);
 
     return;
   }
@@ -2763,6 +2785,35 @@ newAnalysisDialog.addEventListener('close', () => {
 scanLanguagesDialog.addEventListener('close', () => {
   if (!scanLanguagesDialog.open && scanLanguagesDialog.dataset.route === currentRouteLocation())
     selectElement('[aria-controls="scan-languages-dialog"]')?.focus({ preventScroll: true });
+});
+
+// Switch the quoted prompt when a tab is clicked or activated with Enter or Space.
+analysisPromptsDialog.addEventListener('click', (event) => {
+  const tab = event.target.closest('[data-prompt-tab]');
+  if (tab) selectAnalysisPromptTab(tab);
+});
+
+// Move through prompt tabs with arrow keys or jump to either end of the history.
+analysisPromptsDialog.addEventListener('keydown', (event) => {
+  const tab = event.target.closest('[data-prompt-tab]');
+  if (!tab || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const tabs = tab.parentElement.querySelectorAll('[role="tab"]');
+  const index = Number(tab.dataset.promptTab);
+  const positions = {
+    ArrowLeft: (index + tabs.length - 1) % tabs.length,
+    ArrowRight: (index + 1) % tabs.length,
+    Home: 0,
+    End: tabs.length - 1,
+  };
+  if (!Object.hasOwn(positions, event.key)) return;
+  event.preventDefault();
+  selectAnalysisPromptTab(tabs[positions[event.key]]);
+});
+
+// Return to the analysis overflow trigger even when polling has replaced the header.
+analysisPromptsDialog.addEventListener('close', () => {
+  if (!analysisPromptsDialog.open && analysisPromptsDialog.dataset.route === currentRouteLocation())
+    selectElement('.analysis-actions > summary')?.focus({ preventScroll: true });
 });
 
 // Restore the current project view after browser history navigation.

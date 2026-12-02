@@ -174,9 +174,9 @@ function analysisHistory(understanding) {
   ));
 }
 
-// Describe the requested analysis, source evidence, and next questions to suggest.
-export function analysisPrompt(stage, project, index, snapshot, feature, understanding = {}, revision) {
-  const purpose = {
+// Build the task instruction used for a user request or a built-in whole-project analysis.
+export function buildAnalysisTask(stage, feature) {
+  return {
     areas: [
       `Partition ${feature ? `this scope: ${JSON.stringify(feature)}` : 'the whole project'}`,
       'into a small hierarchy of areas, grouped by responsibility rather than folders.',
@@ -251,6 +251,13 @@ export function analysisPrompt(stage, project, index, snapshot, feature, underst
     nouns: `Identify the main nouns in ${feature ? `this requested scope: ${JSON.stringify(feature)}` : 'the whole project'}. Nouns are the project's meaningful domain entities and concepts, such as Project, Job, or Analysis in a code analysis tool. Discover them from the code; do not merely list classes, variables, folders, technologies, or every grammatical noun. Explain each noun in plain language, its responsibilities, and its source-backed relationships to other nouns. Use names from the project where possible. Give every noun a unique ID and cite its definition or implementation. Relationships must reference nouns in this result and include evidence. For a focused request, keep the analysis within that area; include neighboring concepts only to explain a relevant relationship. State the actual scope and any coverage gaps. If the requested area does not exist or contains no identifiable concepts, return empty nouns and relationships and explain what you inspected in the description and notes. Do not invent entities or relationships.`,
     sequence: `Create a sequence diagram for this requested interaction: ${JSON.stringify(feature)}. Follow actual calls, responses, and asynchronous handoffs in temporal order, including the initiating action and final outcome. Choose at most ten meaningful participants (actors, components, processes, or storage), ordered left to right by first involvement. Give participants unique IDs and reference them in every message's from and to fields. Use call for requests/calls, return for replies, and event for asynchronous handoffs or notifications; self calls are allowed. Keep labels short; put explanations and exact source citations in each message. Mark unverifiable messages inferred. Use condition to label optional, failure, or repeated interactions (for example, "While the job is active"), otherwise null. Distinguish alternative paths from the main success path explicitly; do not imply mutually exclusive branches happen consecutively. Explain significant concurrency, loops, and uncertainty in notes. Cite repository participants where implemented; external actors can have empty sources. Do not invent functions, services, or behavior. If the requested interaction is absent, return empty participants and messages with source-backed explanations of what you inspected.`,
   }[stage];
+}
+
+// Describe the requested analysis, source evidence, and next questions to suggest.
+export function analysisPrompt(
+  stage, project, index, snapshot, feature, understanding = {}, revision,
+) {
+  const purpose = buildAnalysisTask(stage, feature);
   const context = {
     projectSummary: understanding.directoryAnalysis?.summary || null,
     completedAnalyses: analysisHistory(understanding),

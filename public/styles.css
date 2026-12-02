@@ -1014,7 +1014,6 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   border: 1px solid var(--border);
   border-radius: 5px;
 }
-.prompt-disclosure > p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .source-disclosure > summary > span { color: var(--faint); margin-left: 3px; }
 .source-disclosure > ul { list-style: none; display: grid; gap: 10px; }
 .source-disclosure li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 15px; min-width: 0; }
@@ -1031,9 +1030,6 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 
 /* Each architecture question has its own saved diagram and navigation entry. */
 .architecture-workspace > .architecture-content { margin: 0; border: 0; border-radius: 0; min-width: 0; }
-.architecture-sidebar .flow-option p { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.architecture-question { margin-top: 23px; padding: 15px 18px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); }
-.architecture-question p { margin: 7px 0 0; line-height: 1.7; overflow-wrap: anywhere; white-space: pre-wrap; }
 
 #node-dialog { width: min(680px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 48px); overflow: hidden; }
 #sequence-details-dialog { width: min(680px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 48px); overflow: hidden; }
@@ -1149,10 +1145,8 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 
 /* Nouns analyses keep each requested scope and its source-backed concepts together. */
 .nouns-content h2 { margin: 9px 0 14px; font-size: 1.75rem; font-weight: 550; overflow-wrap: anywhere; }
-.nouns-sidebar .flow-option p { overflow-wrap: anywhere; }
 .nouns-scope { margin: 22px 0; padding: 16px 18px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); }
 .nouns-scope p { margin: 8px 0 0; line-height: 1.7; overflow-wrap: anywhere; }
-.nouns-request { color: var(--muted); font-size: .875rem; white-space: pre-wrap; }
 .noun-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .noun-card { min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: 7px; background: var(--input); overflow-wrap: anywhere; }
 .noun-card h3 { margin: 0; font-size: 1.125rem; font-weight: 550; }
@@ -1186,13 +1180,6 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 /* Sequence lifelines keep their reading size inside a keyboard-scrollable canvas. */
 .sequence-content h2 { margin: 9px 0 14px; font-size: 1.75rem; font-weight: 550; overflow-wrap: anywhere; }
 .sequence-sidebar .flow-options { flex-direction: column; }
-.sequence-sidebar .flow-option p {
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
 .sequence-figure { margin: 24px 0; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
 .sequence-figure figcaption { display: grid; gap: 5px; padding: 15px 18px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: .875rem; }
 .sequence-figure figcaption strong { color: var(--text); font-weight: 550; }
@@ -1247,6 +1234,7 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 .content-heading > div:first-child { min-width: 0; }
 .actions-dropdown { position: relative; flex-shrink: 0; }
 .actions-dropdown[open] { z-index: 20; }
+.workspace:has(.analysis-actions[open]) { overflow: visible; }
 .actions-dropdown > summary { list-style: none; cursor: pointer; gap: 9px; font-size: .875rem; white-space: nowrap; }
 .actions-dropdown > summary::-webkit-details-marker { display: none; }
 .actions-dropdown > summary .icon { width: 16px; height: 16px; }
@@ -1264,6 +1252,8 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 .analysis-actions-status { color: var(--muted); font-size: .75rem; padding: 6px 11px; margin: 0; }
 @media (max-width: 800px) {
   .actions-menu { left: 0; right: auto; }
+  .analysis-header-controls { align-self: stretch; justify-content: flex-end; }
+  .analysis-actions .actions-menu { left: auto; right: 0; }
   .actions-dropdown > summary { font-size: .875rem; }
 }
 
@@ -1279,7 +1269,7 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 }
 .project-actions-heading:has(span:empty) { display: none; }
 .project-actions-heading span { color: var(--text); font-weight: 650; }
-.project-actions-trigger {
+.overflow-trigger {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1291,9 +1281,9 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   border-radius: 8px;
   background: var(--input);
 }
-.project-actions-trigger:hover, .project-actions[open] > summary { background: var(--hover); border-color: var(--border); }
+.overflow-trigger:hover, [open] > .overflow-trigger { background: var(--hover); }
 .project-actions > summary > [data-icon] { display: inline-flex; }
-.project-actions > summary .icon { width: 18px; height: 18px; }
+.actions-dropdown > .overflow-trigger .icon { width: 18px; height: 18px; }
 @media (max-width: 600px) {
   .project-actions { position: static; }
   .project-actions .actions-menu { max-width: calc(100vw - 64px); }
@@ -1301,19 +1291,53 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 
 /* Keep metadata readable in compact dialogs with scrollable bodies. */
 #project-info-dialog, #last-analysis-dialog, #settings-dialog, #assistant-checks-dialog,
-#scan-languages-dialog {
+#analysis-prompts-dialog, #scan-languages-dialog {
   width: min(620px, calc(100vw - 32px));
   height: fit-content;
   max-height: calc(100dvh - 48px);
   overflow: hidden;
 }
 #project-info-dialog .source-heading, #settings-dialog .source-heading,
-#last-analysis-dialog .source-heading, #scan-languages-dialog .source-heading { flex-shrink: 0; }
+#last-analysis-dialog .source-heading, #scan-languages-dialog .source-heading,
+#analysis-prompts-dialog .source-heading { flex-shrink: 0; }
 #project-info-dialog .source-heading { align-items: flex-start; }
 #project-info-dialog .source-heading > div { min-width: 0; }
 #project-info-title, #last-analysis-title, #settings-title, #new-analysis-title, #demo-notice-title,
-#scan-languages-title {
+#analysis-prompts-title, #scan-languages-title {
   font: 550 1.4rem/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+#analysis-prompts-name { overflow-wrap: anywhere; }
+.prompt-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.prompt-tabs button {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--tab-label);
+  font: inherit;
+  font-size: .875rem;
+}
+.prompt-tabs button:hover { background: var(--hover); }
+.prompt-tabs button:focus-visible { outline-offset: -3px; }
+.prompt-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.prompt-quote {
+  margin: 0;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 #close-project-info, .settings-close, .icon-button[data-close-new-analysis] {
   flex-shrink: 0;
@@ -1341,6 +1365,8 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+.settings-location, .prompt-quote {
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 8px;

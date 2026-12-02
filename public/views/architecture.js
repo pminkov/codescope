@@ -16,11 +16,7 @@ function renderArchitectureOption(graph, index, selected, projectUrl) {
       ${graph.id === selected?.id ? 'aria-current="page"' : ''}
     >
       <span class="flow-option-number">${String(index + 1).padStart(2, '0')}</span>
-      <div>
-        <strong>${escape(graph.title)}</strong>
-        <p>${escape(graph.requestedQuestion ||
-          (graph.id === 'overview' ? 'Overall system architecture' : 'Focused architecture'))}</p>
-      </div>
+      <strong>${escape(graph.title)}</strong>
       ${renderIcon('arrow')}
     </a>
   `;
@@ -46,7 +42,7 @@ function renderGraphNode(node) {
   `;
 }
 
-// List the saved diagrams with their architecture questions.
+// List the saved architecture diagrams by title.
 function renderArchitectureNavigation(views, selected, projectUrl) {
   return /* HTML */ `
     <aside class="sidebar architecture-sidebar" aria-label="Architecture navigation">
@@ -157,16 +153,6 @@ export function renderArchitectureView(project, graph, { projectUrl, actionsBusy
           })}
         </div>
         ${renderAnalysisFreshness(graph.review)}
-        ${
-          graph.requestedQuestion
-            ? /* HTML */ `
-                <div class="architecture-question">
-                  <span class="eyebrow">QUESTION</span>
-                  <p>${escape(graph.requestedQuestion)}</p>
-                </div>
-              `
-            : ''
-        }
         ${renderArchitectureFigure(project, graph)} ${renderGraphConnections(graph)}
         ${renderArchitectureNotes(graph, projectUrl)}
         <div class="scope-note">
