@@ -1,6 +1,8 @@
 // Route orthogonal connections through the space between measured diagram cards.
 const CLEARANCE = 12;
 const STUB_LENGTH = 24;
+const PORT_INSET = 24;
+const PORT_SPACING = 12;
 const NORMALS = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
 
 // Round diagram coordinates to two decimal places.
@@ -99,6 +101,86 @@ class MinHeap {
   }
 }
 
+// Use facing ports across rows unless a card blocks the full span between their centers.
+function chooseConnectionSides(from, to, rects, index) {
+  if (from === to) return ['right', 'right'];
+  const down = to.y > from.y;
+  const upper = down ? from : to;
+  const lower = down ? to : from;
+  if (lower.y - upper.bottom < 2 * STUB_LENGTH)
+    return to.x >= from.right ? ['right', 'left'] : ['left', 'right'];
+
+  const fromX = from.x + from.width / 2;
+  const toX = to.x + to.width / 2;
+
+  const blocked = rects.some(
+    // Include each card's clearance so a visually open lane is also routable.
+    (r) =>
+      r.y - CLEARANCE < lower.y - STUB_LENGTH &&
+      r.bottom + CLEARANCE > upper.bottom + STUB_LENGTH &&
+      r.x - CLEARANCE < Math.min(fromX, toX) &&
+      r.right + CLEARANCE > Math.max(fromX, toX),
+  );
+
+  const sides = down ? ['bottom', 'top'] : ['top', 'bottom'];
+  if (blocked) {
+    const difference = toX - fromX;
+    sides[0] = difference < -1 ? 'left' : difference > 1 ? 'right' : index % 2 ? 'right' : 'left';
+  }
+
+  return sides;
+}
+
+// Place the anchors and routing stubs for all ports sharing a card side.
+function positionSidePorts(group) {
+  const horizontal = ['top', 'bottom'].includes(group[0].side);
+  const axis = horizontal ? 'x' : 'y';
+  const size = horizontal ? 'width' : 'height';
+
+  // Project the opposite card's center onto this side.
+  const oppositeCenter = ({ other }) => other[axis] + other[size] / 2;
+
+  // Order ports by the opposite card's position with stable tie breakers.
+  group.sort(
+    (a, b) =>
+      oppositeCenter(a) - oppositeCenter(b) || a.index - b.index ||
+      Number(a.target) - Number(b.target),
+  );
+  const node = group[0].node;
+  const inset = Math.min(PORT_INSET, node[size] / 4);
+  const available = node[size] - 2 * inset;
+  const spacing = Math.min(PORT_SPACING, available / Math.max(1, group.length - 1));
+  const span = (group.length - 1) * spacing;
+  const midpoint = node[axis] + node[size] / 2;
+  let first = midpoint - span / 2;
+  const aligned = group.filter(
+    // Keep a straight connection centered when other ports fan out to one side.
+    (port) => Math.abs(oppositeCenter(port) - midpoint) < 1,
+  );
+  if (aligned.length === 1) {
+    const common = (midpoint + oppositeCenter(aligned[0])) / 2;
+    const preferred = common - group.indexOf(aligned[0]) * spacing;
+    const minimum = node[axis] + inset;
+    first = Math.max(minimum, Math.min(preferred, minimum + available - span));
+  }
+
+  // Space anchors and stubs along the selected card side.
+  group.forEach((port, index) => {
+    const along = first + index * spacing;
+    const center = horizontal
+      ? [along, port.side === 'top' ? node.y : node.bottom]
+      : [port.side === 'left' ? node.x : node.right, along];
+    port.anchor = center.map(
+      // Offset the visible endpoint from the card boundary.
+      (value, axis) => roundCoordinate(value + port.normal[axis] * (port.target ? 6 : 3)),
+    );
+    port.stub = center.map(
+      // Extend a routing stub outward from the card boundary.
+      (value, axis) => roundCoordinate(value + port.normal[axis] * STUB_LENGTH),
+    );
+  });
+}
+
 // Choose card sides and space the endpoints of each connection.
 function buildConnectionPorts(nodes, edges) {
   const rects = new Map(
@@ -107,6 +189,7 @@ function buildConnectionPorts(nodes, edges) {
       (node) => [node.id, { ...node, right: node.x + node.width, bottom: node.y + node.height }],
     ),
   );
+  const cards = [...rects.values()];
   const ports = new Map();
 
   // Register a source or target port on its card side.
@@ -125,28 +208,7 @@ function buildConnectionPorts(nodes, edges) {
       const from = rects.get(edge.from),
         to = rects.get(edge.to);
       if (!from || !to) throw new Error('Diagram connection has an unknown component.');
-      let sides;
-      if (from === to) sides = ['right', 'right'];
-      else if (to.y >= from.bottom + 2 * STUB_LENGTH) sides = ['bottom', 'top'];
-      else if (from.y >= to.bottom + 2 * STUB_LENGTH) sides = ['top', 'bottom'];
-      else if (to.x >= from.right) sides = ['right', 'left'];
-      else sides = ['left', 'right'];
-      const skipsRows =
-        sides[0] === 'bottom'
-          ? [...rects.values()].some(
-              // Detect cards between the source and a lower target.
-              (node) => node.y > from.bottom && node.bottom < to.y,
-            )
-          : sides[0] === 'top' &&
-            [...rects.values()].some(
-              // Detect cards between an upper target and the source.
-              (node) => node.y > to.bottom && node.bottom < from.y,
-            );
-      if (skipsRows) {
-        const difference = to.x + to.width / 2 - from.x - from.width / 2;
-        sides[0] =
-          difference < -1 ? 'left' : difference > 1 ? 'right' : index % 2 ? 'right' : 'left';
-      }
+      const sides = chooseConnectionSides(from, to, cards, index);
 
       return {
         index,
@@ -156,35 +218,7 @@ function buildConnectionPorts(nodes, edges) {
     },
   );
 
-  for (const group of ports.values()) {
-    const horizontal = ['top', 'bottom'].includes(group[0].side);
-    const axis = horizontal ? 'x' : 'y',
-      size = horizontal ? 'width' : 'height';
-    // Order ports by the opposite card's position with stable tie breakers.
-    group.sort(
-      (a, b) =>
-        a.other[axis] + a.other[size] / 2 - (b.other[axis] + b.other[size] / 2) ||
-        a.index - b.index ||
-        Number(a.target) - Number(b.target),
-    );
-    const node = group[0].node;
-    const spacing = Math.min(24, (node[size] - 48) / Math.max(1, group.length - 1));
-    // Space anchors and stubs along the selected card side.
-    group.forEach((port, index) => {
-      const along = node[axis] + node[size] / 2 + (index - (group.length - 1) / 2) * spacing;
-      const center = horizontal
-        ? [along, port.side === 'top' ? node.y : node.bottom]
-        : [port.side === 'left' ? node.x : node.right, along];
-      port.anchor = center.map(
-        // Offset the visible endpoint from the card boundary.
-        (value, axis) => roundCoordinate(value + port.normal[axis] * (port.target ? 6 : 3)),
-      );
-      port.stub = center.map(
-        // Extend a routing stub outward from the card boundary.
-        (value, axis) => roundCoordinate(value + port.normal[axis] * STUB_LENGTH),
-      );
-    });
-  }
+  for (const group of ports.values()) positionSidePorts(group);
 
   return { rects, connections };
 }

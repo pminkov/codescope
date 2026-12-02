@@ -147,6 +147,58 @@ test('fan-in connections use different target ports', () => {
     for (let b = a + 1; b < routes.length; b++) assert.equal(sharedLength(routes[a], routes[b]), 0);
 });
 
+// Exercise the open center aisle and staggered branches of the etcd architecture.
+test('etcd peer and core connect straight through the gap between intervening cards', () => {
+  const nodes = [
+    card('clients', 82, 32, 220, 108),
+    card('peer', 350, 32, 220, 108),
+    card('metrics', 618, 32, 220, 108),
+    card('api', 216, 236, 220, 108),
+    card('members', 484, 236, 220, 108),
+    card('core', 350, 440, 220, 108),
+    card('storage', 350, 644, 220, 108),
+  ];
+  const edges = [
+    link('clients', 'api'),
+    link('api', 'core'),
+    link('metrics', 'core'),
+    link('peer', 'core'),
+    link('peer', 'members'),
+    link('core', 'storage'),
+  ];
+
+  const reversed = edges.map(
+    // Exercise the same clearance and port spacing when arrows point upward.
+    ({ from, to }) => link(to, from),
+  );
+
+  for (const connections of [edges, reversed]) {
+    const routes = checkRoutes(nodes, connections, { width: 920, height: 784 });
+    assert.equal(routes[3].points.length, 2, 'Peer and core have a clear line of sight');
+    assert.equal(routes[3].points[0][0], routes[3].points[1][0]);
+    assert.equal(sharedLength(routes[3], routes[4]), 0);
+
+    for (const route of routes) assert.equal(routeLength(route), directDistance(route));
+  }
+});
+
+// Exercise the staggered obstacles produced when the top row of the etcd graph wraps.
+test('connections can turn between staggered cards without doubling back', () => {
+  const nodes = [
+    card('peer', 421.5, 32, 220, 108),
+    card('metrics', 287.5, 220, 220, 108),
+    card('members', 421.5, 424, 220, 108),
+    card('core', 287.5, 628, 220, 108),
+  ];
+  const edges = [link('metrics', 'core'), link('peer', 'core'), link('peer', 'members')];
+  const [metrics, peer, members] = checkRoutes(nodes, edges, { width: 795, height: 768 });
+
+  assert.equal(peer.points.length, 4);
+  assert.equal(routeLength(peer), directDistance(peer));
+  assert.equal(sharedLength(peer, metrics), 0);
+  assert.equal(sharedLength(peer, members), 0);
+});
+
 // Verify storage branches stay clear of deeper diagram layers.
 test('storage diagram keeps its three branches clear of connections to deeper layers', () => {
   const nodes = [
