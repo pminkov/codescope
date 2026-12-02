@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, rename, readdir, rm } from 'node:fs/promises';
+import { readFile, readdir, rm } from 'node:fs/promises';
 import { resolve, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { validateRoot, projectView, fail } from './analysis.mjs';
@@ -11,19 +11,11 @@ import {
   captureCitations, expandCitationReferences, referencedCitationIds,
 } from './citation-store.mjs';
 import {
-  readJson, readRegistry, readUnderstanding, readAnalysisFiles, readCitations,
+  readJson, writeJson, readRegistry, readUnderstanding, readAnalysisFiles, readCitations,
   REGISTRY_SCHEMA_VERSION, UNDERSTANDING_SCHEMA_VERSION, CITATIONS_SCHEMA_VERSION,
 } from './storage-format.mjs';
 
-export { readJson } from './storage-format.mjs';
-
-// Replace saved JSON atomically using a private temporary file.
-export async function writeJson(path, value) {
-  await mkdir(resolve(path, '..'), { recursive: true });
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  await writeFile(temporary, JSON.stringify(value, null, 2), { mode: 0o600 });
-  await rename(temporary, path);
-}
+export { readJson, writeJson } from './storage-format.mjs';
 
 // Create the initial empty analysis state for a project.
 const createEmptyUnderstanding = () => ({
@@ -247,7 +239,10 @@ export class ProjectStore {
     this.closed = false;
     this.writes = Promise.resolve();
     this.edits = new Map();
-    this.scanner = new ProjectScanner();
+    this.scanner = new ProjectScanner(
+      // Store derived outlines with their project so deletion also releases the cache.
+      (id) => this.path(id, '.parser-cache.json'),
+    );
     this.initializing = this.initialize();
   }
 

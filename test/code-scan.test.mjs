@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { isCodeFile, scanCodeFile, buildCodeScan } from '../src/code-scan.mjs';
 import { indexProject } from '../src/analysis.mjs';
 import { ProjectScanner } from '../src/project-scanner.mjs';
+import { ProjectStore } from '../src/storage.mjs';
+import { loadParserCache } from '../src/parser-cache.mjs';
 import { buildScanDirectoryView, renderCodeScan } from '../public/code-scan.js';
 import { renderScanLanguageRows, summarizeScanLanguages } from '../public/views/scan-languages.js';
 
@@ -175,6 +177,83 @@ test('background project scans share work, recover, and pick up edits', async (c
   await writeFile(source, 'function second() {}');
   const second = await scanner.scan(project);
   assert.equal(second.tree.children[0].codeScan.symbols[0].name, 'second');
+});
+
+// Reopen a registered project with a new worker and recheck source bytes on every visit.
+test('parser results survive restart and follow edits, extensions, and deletion', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'codescope-reopen-'));
+  const root = join(directory, 'source');
+  const dataDirectory = join(directory, 'data');
+  let store = new ProjectStore({ dataDirectory });
+  // Release the current worker before removing the temporary registry.
+  t.after(async () => {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  await mkdir(root);
+  const sourcePath = join(root, 'main.js');
+  const content = 'function cachedOutline() { return "body stays local"; }';
+  await writeFile(sourcePath, content);
+  const project = await store.add({ path: root });
+  const first = await store.view(project.id);
+  const cachePath = store.path(project.id, '.parser-cache.json');
+  const firstCache = await stat(cachePath);
+  assert.equal(firstCache.mode & 0o777, 0o600);
+  assert.doesNotMatch(await readFile(cachePath, 'utf8'), /body stays local/);
+  await store.close();
+
+  store = new ProjectStore({ dataDirectory });
+  const reopened = await store.view(project.id);
+  assert.deepEqual(reopened.codeScan, first.codeScan);
+  assert.equal((await stat(cachePath)).ino, firstCache.ino, 'an unchanged scan skips the write');
+  const restored = await loadParserCache(cachePath);
+  const [saved] = restored.previous.values();
+  assert.equal(scanCodeFile('main.js', content, restored), saved, 'reuse the deserialized outline');
+
+  // Preserve the file length and timestamp to prove the cache key follows the actual text.
+  const times = await stat(sourcePath);
+  await writeFile(sourcePath, content.replace('cachedOutline', 'editedOutline'));
+  await utimes(sourcePath, times.atime, times.mtime);
+  const edited = await store.view(project.id);
+  assert.equal(edited.tree.children[0].codeScan.symbols[0].name, 'editedOutline');
+  await rename(sourcePath, join(root, 'main.ts'));
+  const renamed = await store.view(project.id);
+  assert.equal(renamed.tree.children[0].codeScan.language, 'TypeScript');
+  const entries = (await loadParserCache(cachePath)).previous;
+  assert.equal(entries.size, 1);
+  assert.match([...entries.keys()][0], /^\.ts:/);
+  await store.deleteProject(project.id);
+  await assert.rejects(stat(cachePath), { code: 'ENOENT' });
+});
+
+// Treat obsolete signatures, invalid JSON, and an unwritable destination as cache misses.
+test('a damaged or unavailable disk cache leaves source scanning usable', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'codescope-cache-repair-'));
+  const project = { id: 'demo', name: 'Demo', root: join(directory, 'source') };
+  const cachePath = join(directory, 'cache.json');
+  // Direct this worker's derived data to the disposable fixture.
+  const scanner = new ProjectScanner(() => cachePath);
+  // Stop scanning before removing its data directory.
+  t.after(async () => {
+    scanner.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  await mkdir(project.root);
+  await writeFile(join(project.root, 'app.js'), 'class Fresh {}');
+  await scanner.scan(project);
+  const saved = JSON.parse(await readFile(cachePath, 'utf8'));
+  for (const damaged of ['{', JSON.stringify({ ...saved, signature: 'obsolete' })]) {
+    await writeFile(cachePath, damaged);
+    assert.equal((await loadParserCache(cachePath)).previous.size, 0);
+    const result = await scanner.scan(project);
+    assert.equal(result.tree.children[0].codeScan.symbols[0].name, 'Fresh');
+    assert.equal((await loadParserCache(cachePath)).previous.size, 1);
+  }
+
+  await rm(cachePath);
+  await mkdir(cachePath);
+  const result = await scanner.scan(project);
+  assert.equal(result.tree.children[0].codeScan.symbols[0].name, 'Fresh');
 });
 
 // Keep parent folders navigable and count all descendants without mixing their file lists.

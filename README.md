@@ -119,6 +119,9 @@ CODESCOPE_DATA_DIR="/path/to/data" PORT=4311 npm start
 
 Open **Settings** in the toolbar to see and copy the active data folder.
 CodeScope records each project's source path in `<data directory>/projects.json`.
+Code Scan saves parsed symbols and line counts in `projects/<id>/.parser-cache.json`
+under that data directory. After a restart it checks current file contents and reuses
+matching results. A change to the parser or its locked dependencies triggers a fresh scan.
 To move your saved projects and analyses, copy the data folder's contents to the
 new location when changing `CODESCOPE_DATA_DIR`.
 

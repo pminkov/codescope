@@ -230,7 +230,7 @@ async function fingerprintFile(root, path, signal) {
 
 // Build an in-memory tree and hash every eligible file, including binary files.
 export async function indexProject(root, name, signal, options = {}) {
-  const { excludeDirectory, onSourceFile, onProgress } = options;
+  const { excludeDirectory, onSourceFile, onProgress, parserCache } = options;
   const tree = await scanDirectory(root, { name, signal, excludeDirectory });
   const files = {};
   const canonicalRoot = await realpath(root);
@@ -257,7 +257,8 @@ export async function indexProject(root, name, signal, options = {}) {
       try {
         source = await readIndexedSource(canonicalRoot, node.path);
         node.bytes = Buffer.byteLength(source.content);
-        if (isCodeFile(node.path)) node.codeScan = scanCodeFile(node.path, source.content);
+        if (isCodeFile(node.path))
+          node.codeScan = scanCodeFile(node.path, source.content, parserCache);
       } catch (error) {
         node.readable = false;
         node.description = error.message;

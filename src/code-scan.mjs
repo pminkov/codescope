@@ -164,12 +164,9 @@ function componentScript(content) {
   return result + content.slice(position).replace(/[^\r\n]/g, ' ');
 }
 
-// Parse a source file locally and count physical lines without a trailing phantom line.
-export function scanCodeFile(path, content) {
-  const extension = extname(path).toLowerCase();
+// Count physical lines and extract declarations for previously unseen source text.
+function parseCodeSource(extension, content) {
   const language = LANGUAGES.get(extension);
-  const key = `${extension}:${createHash('sha256').update(content).digest('hex')}`;
-  if (cachedScans.has(key)) return cachedScans.get(key).result;
   const lines = content ? content.replace(/\r?\n$/, '').split(/\r?\n/) : [];
   const result = { language: language?.name || extension.slice(1).toUpperCase(),
     lines: lines.length, nonBlankLines: lines.filter(
@@ -187,8 +184,20 @@ export function scanCodeFile(path, content) {
       result.status = 'unavailable';
     }
   }
+  return result;
+}
+
+// Reuse outlines by extension and the hash of the exact text supplied to the parser.
+export function scanCodeFile(path, content, parserCache) {
+  const extension = extname(path).toLowerCase();
+  const key = `${extension}:${createHash('sha256').update(content).digest('hex')}`;
+  const cached = cachedScans.get(key);
+  const result = cached?.result ?? parserCache?.previous.get(key) ??
+    parseCodeSource(extension, content);
+  if (result.status !== 'unavailable') parserCache?.current.set(key, result);
+
   // Retain large projects between visits while bounding both entry count and source volume.
-  if (content.length <= MAX_CACHED_SOURCE_CHARS) {
+  if (!cached && content.length <= MAX_CACHED_SOURCE_CHARS) {
     while (cachedScans.size >= MAX_CACHED_FILES ||
       cachedSourceChars + content.length > MAX_CACHED_SOURCE_CHARS) {
       const oldest = cachedScans.keys().next().value;

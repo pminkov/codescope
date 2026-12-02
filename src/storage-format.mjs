@@ -1,10 +1,24 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { referencedCitationIds } from './citation-store.mjs';
 
 export const REGISTRY_SCHEMA_VERSION = 1;
 export const UNDERSTANDING_SCHEMA_VERSION = 3;
 export const CITATIONS_SCHEMA_VERSION = 1;
+
+// Replace saved JSON atomically using a private temporary file beside the destination.
+export async function writeJson(path, value, indent = 2) {
+  await mkdir(dirname(path), { recursive: true });
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, JSON.stringify(value, null, indent), { mode: 0o600 });
+    await rename(temporary, path);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+}
 
 // Load saved JSON or clone a fallback when the file does not exist.
 export async function readJson(path, fallback) {

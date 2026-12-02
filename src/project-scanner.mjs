@@ -3,7 +3,8 @@ import { fork } from 'node:child_process';
 // Share in-flight project views and keep native source parsing off the HTTP event loop.
 export class ProjectScanner {
   // Start the parser process lazily so registration and registry reads stay cheap.
-  constructor() {
+  constructor(cachePathForProject) {
+    this.cachePathForProject = cachePathForProject;
     this.worker = null;
     this.pending = new Map();
     this.closed = false;
@@ -50,11 +51,12 @@ export class ProjectScanner {
   scan(project, key = project.id) {
     if (this.closed) throw new Error('Scan worker is shutting down.');
     if (this.pending.has(key)) return this.pending.get(key).promise;
+    const cachePath = this.cachePathForProject?.(project.id);
     const worker = this.connectWorker();
     const scan = Promise.withResolvers();
     this.pending.set(key, scan);
     worker.channel.ref();
-    worker.send({ key, root: project.root, name: project.name });
+    worker.send({ key, root: project.root, name: project.name, cachePath });
     return scan.promise;
   }
 
