@@ -276,6 +276,10 @@ export async function indexProject(root, name, signal, options = {}) {
 
 // Compare all historical files with the current scan without changing the baseline.
 function compareAnalysisSource(baseline, currentHashes) {
+  if (!currentHashes) return {
+    pending: Boolean(baseline), available: false, reviewedAt: baseline?.analyzedAt || null,
+  };
+
   const available = Boolean(baseline);
   const previousHashes = baseline?.files || {};
   const changedFiles = [];
@@ -306,17 +310,20 @@ function compareAnalysisSource(baseline, currentHashes) {
   };
 }
 
-// Combine a fresh project scan with the evidence owned by each saved analysis.
+// Present saved analyses independently of the optional file comparison and directory inventory.
 export function projectView(project, index, understanding, job, citations = {}) {
-  const tree = structuredClone(index.tree);
-
   // Present a saved result with its own source comparison, excluding storage metadata.
   const presentAnalysis = (analysis) => {
     if (!analysis) return null;
     const { baseline, coverage, ...content } = analysis;
-    const expanded = expandCitationReferences(content, citations, baseline?.files, index.files);
+    const staleCitations = new Set();
+    const expanded = expandCitationReferences(
+      content, citations, baseline?.files, index.files, staleCitations,
+    );
+    const review = compareAnalysisSource(baseline, index.files);
+    if (staleCitations.size) review.staleCitations = [...staleCitations];
 
-    return { ...expanded, review: compareAnalysisSource(baseline, index.files) };
+    return { ...expanded, review };
   };
 
   const directoryData = presentAnalysis(understanding.directoryAnalysis);
@@ -327,6 +334,31 @@ export function projectView(project, index, understanding, job, citations = {}) 
   const sequences = (understanding.sequences || []).map(presentAnalysis);
   const endpointAnalyses = (understanding.endpointAnalyses || []).slice(-1).map(presentAnalysis);
   const presentations = (understanding.presentations || []).map(presentAnalysis);
+  const saved = {
+    ...project,
+    description: directoryData?.summary ||
+      'Browse the project’s directories and source files.',
+    descriptionSources: directoryData?.sources || [],
+    appName: project.name,
+    scope: directoryData?.scope || `Analysis of ${project.name}.`,
+    directoryReview: directoryData?.review || compareAnalysisSource(null, index.files),
+    hasDirectoryAnalysis: Boolean(understanding.directoryAnalysis),
+    flows,
+    architectures,
+    nounAnalyses,
+    areaAnalyses,
+    sequences,
+    endpointAnalyses,
+    presentations,
+    nextPrompts: understanding.nextPrompts || {},
+    job,
+    coverage: job?.coverage || understanding.directoryAnalysis?.coverage || null,
+    version: understanding.updatedAt || project.createdAt,
+    warnings: index.warnings || index.tree?.warnings || [],
+  };
+  if (!index.tree) return saved;
+
+  const tree = structuredClone(index.tree);
   const directoryDescriptions = new Map((directoryData?.directories || []).map(
     // Index directory explanations by their project-relative path.
     (node) => [node.path, node],
@@ -343,6 +375,13 @@ export function projectView(project, index, understanding, job, citations = {}) 
       Object.assign(node, fileDescriptions.get(node.path));
   }
   const nodes = flattenTree(tree);
+  const inventory = nodes.map(
+    // Preserve the open directory when only citation and file-change badges need updating.
+    (node) => [node.path, node.type, node.readable],
+  );
+  const treeVersion = fingerprint(JSON.stringify(inventory));
+  if (!index.files) return { ...saved, tree, treeVersion };
+
   const reviews = [
     directoryData, ...architectures, ...flows, ...nounAnalyses, ...sequences, ...endpointAnalyses,
     ...presentations, ...areaAnalyses,
@@ -365,31 +404,11 @@ export function projectView(project, index, understanding, job, citations = {}) 
   ))].sort();
 
   return {
-    ...project,
-    description: directoryData?.summary ||
-      'Browse the project’s directories and source files.',
-    descriptionSources: directoryData?.sources || [],
-    appName: project.name,
-    scope: directoryData?.scope || `Analysis of ${project.name}.`,
+    ...saved,
     tree,
     codeScan: buildCodeScan(tree),
-    directoryReview: directoryData?.review || compareAnalysisSource(null, index.files),
-    hasDirectoryAnalysis: Boolean(understanding.directoryAnalysis),
-    flows,
-    architectures,
-    nounAnalyses,
-    areaAnalyses,
-    sequences,
-    endpointAnalyses,
-    presentations,
-    nextPrompts: understanding.nextPrompts || {},
-    job,
-    coverage: job?.coverage || understanding.directoryAnalysis?.coverage || null,
-    version: understanding.updatedAt || project.createdAt,
-    sourceVersion: fingerprint(JSON.stringify([index.files, nodes.map(
-      // Include directory-only changes and preview availability in browser updates.
-      (node) => [node.path, node.type, node.readable],
-    )])),
+    treeVersion,
+    sourceVersion: fingerprint(JSON.stringify([index.files, inventory])),
     stats: {
       files: nodes.filter(
         // Count current file entries, including files added since analysis.
@@ -418,6 +437,5 @@ export function projectView(project, index, understanding, job, citations = {}) 
     },
     indexedAt: index.indexedAt,
     excluded: EXCLUSIONS,
-    warnings: index.warnings || [],
   };
 }

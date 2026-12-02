@@ -1,5 +1,8 @@
 import { renderIcon } from './ui/icons.js';
-import { renderAnalysisChanges, formatAnalysisDate } from './ui/analysis-controls.js';
+import {
+  renderAnalysisChanges, renderAnalysisFreshness, renderFileCheckBadge, formatAnalysisDate,
+} from './ui/analysis-controls.js';
+import { sourcePreviewTitle } from './ui/source-links.js';
 import { renderNewAnalysisFormContent } from './ui/new-analysis.js';
 import { renderSourcePreview } from './ui/source-preview.js';
 import {
@@ -120,6 +123,7 @@ function currentAskContext() {
         (flow) => flow.id === selection,
       ) || data.flows[0];
   if (tab === 'directories' || tab === 'code-scan') {
+    if (!data.tree) return null;
     const folder = flattenTree(data.tree).find(
       // Both directory browsers display the root when a selected folder disappears.
       (entry) => entry.type === 'directory' && entry.path === selection,
@@ -251,7 +255,8 @@ function getSelectedAnalysisReview() {
     );
   }
 
-  return { title: 'Directory analysis', review: data.directoryReview };
+  if (tab === 'directories') return { title: 'Directory analysis', review: data.directoryReview };
+  return null;
 }
 
 // Show the selected analysis's timestamp and full source comparison without changing results.
@@ -944,6 +949,7 @@ function render() {
   diagramObserver = undefined;
   const counts = getProjectTabCounts(data);
   const tab = updateProjectTabs(counts);
+  if (!IS_DEMO && !canRenderProjectTab(data, tab)) return;
   const changesDialog = selectElement('#analysis-changes-dialog');
   if (changesDialog.open && changesDialog.dataset.route !== currentRouteLocation())
     changesDialog.close();
@@ -1380,6 +1386,94 @@ function clearPreviousProject(id) {
   ask.refresh();
 }
 
+// Check whether this response contains the inventory required by the destination tab.
+function canRenderProjectTab(project, tab) {
+  if (!project || !Object.hasOwn(getProjectTabCounts(project), tab)) return false;
+  if (tab === 'code-scan') return Boolean(project.codeScan);
+  return tab !== 'directories' || Boolean(project.tree);
+}
+
+// Update only the status and evidence links so open menus, slides, and fullscreen survive.
+function refreshVisibleFileCheck() {
+  const controls = selectElement('#view .analysis-header-controls');
+  const review = getSelectedAnalysisReview()?.review;
+  if (!controls || !review) return;
+
+  const badge = controls.querySelector('.analysis-changes');
+  const focused = badge && document.activeElement === badge;
+  badge?.remove();
+  controls.insertAdjacentHTML('afterbegin', renderFileCheckBadge(review));
+  if (focused) controls.querySelector('button.analysis-changes')?.focus({ preventScroll: true });
+
+  const notice = selectElement('#view .analysis-freshness');
+  if (notice) (notice.closest('.directory-analysis-controls') || notice).remove();
+  controls.closest('.content-heading')?.insertAdjacentHTML(
+    'afterend', renderAnalysisFreshness(review),
+  );
+
+  const stale = new Set(review.staleCitations);
+  const links = document.querySelectorAll(
+    '#view [data-citation-id], dialog[open] [data-citation-id]',
+  );
+  for (const link of links) {
+    const changed = stale.has(link.dataset.citationId);
+    link.classList.toggle('stale-source', changed);
+    link.title = sourcePreviewTitle(changed);
+  }
+  const source = selectElement('#source-dialog');
+  if (source.open && source.dataset.excerptId)
+    selectElement('#source-stale-status').hidden = !stale.has(source.dataset.excerptId);
+  if (review.available && selectElement('#analysis-changes-dialog').open) openAnalysisChanges();
+}
+
+// Display a project response, preserving the active view when only its source check changed.
+function displayProject(next, forceRender) {
+  const previous = data;
+  const route = currentRouteLocation();
+  data = next;
+  updateHeader();
+  selectCompletedAnalysis(previous, next);
+  let { tab } = currentRoute();
+  if (!Object.hasOwn(getProjectTabCounts(next), tab)) {
+    tab = DEFAULT_PROJECT_TAB;
+    history.replaceState(null, '', projectUrl(tab));
+  }
+  if (!canRenderProjectTab(next, tab)) return false;
+
+  const changed = previous?.id !== next.id || previous?.version !== next.version ||
+    previous?.name !== next.name || previous?.job?.status !== next.job?.status ||
+    (tab === 'directories' && previous?.treeVersion !== next.treeVersion) ||
+    (tab === 'code-scan' && previous?.sourceVersion !== next.sourceVersion);
+  if (forceRender || changed || route !== currentRouteLocation()) render();
+  else refreshVisibleFileCheck();
+  return true;
+}
+
+// Fetch saved content for reading, and request the inventory only for views that use it.
+function projectReadPath(tab, checkFiles) {
+  if (tab === 'code-scan' || (tab === 'directories' && checkFiles)) return '';
+  if (tab === 'directories') return 'saved?directories=1';
+  if (checkFiles && Object.hasOwn(ANALYSIS_TYPES, tab)) return 'file-check';
+  return 'saved';
+}
+
+// Complete a saved view's background check without disturbing the reader on failure.
+async function loadFileCheck(id, tab, review, signal) {
+  let checked;
+  try {
+    checked = await fetchJson(projectApiUrl(projectReadPath(tab, true), id), { signal });
+  } catch (error) {
+    if (signal.aborted || id !== currentRoute().id) return;
+    if (!review?.pending) throw error;
+    Object.assign(review, { pending: false, failed: true });
+    refreshVisibleFileCheck();
+    return;
+  }
+
+  if (signal.aborted || id !== currentRoute().id) return;
+  if (!displayProject(checked, false)) await loadCurrentProject();
+}
+
 // Render the static snapshot or load the current local project and poll active jobs.
 async function loadCurrentProject({
   quiet = false, initial = false, rescan = false, showCachedRoute = false,
@@ -1396,14 +1490,15 @@ async function loadCurrentProject({
   const request = new AbortController();
   projectRequest = request;
   const sequence = ++loadSequence;
-  const id = currentRoute().id;
+  const { id, tab } = currentRoute();
   if (!id) return;
 
   const opening = id !== data?.id;
-  const cachedRoute = showCachedRoute && !opening &&
-    Object.hasOwn(getProjectTabCounts(data), currentRoute().tab);
+  const cachedRoute = showCachedRoute && !opening && canRenderProjectTab(data, tab);
   if (opening) clearPreviousProject(id);
-  if (opening || rescan) scheduleScanProgress(id, initial, request.signal);
+  else if (showCachedRoute && !cachedRoute) selectElement('#view').replaceChildren();
+  if (tab === 'code-scan' && (opening || rescan || !data?.codeScan))
+    scheduleScanProgress(id, initial, request.signal);
   if (cachedRoute) render();
   if (!quiet) {
     selectElement('#project-picker').value = id;
@@ -1415,20 +1510,9 @@ async function loadCurrentProject({
   });
 
   try {
-    const next = await fetchJson(projectApiUrl('', id), { signal: request.signal }).finally(
-      // Stop progress as soon as the inventory settles, including before error recovery.
-      () => request.abort(),
-    );
-    if (sequence !== loadSequence || id !== currentRoute().id) return;
-    const previous = data;
-    const changed =
-      previous?.id !== next.id ||
-      previous?.name !== next.name ||
-      previous?.version !== next.version ||
-      previous?.sourceVersion !== next.sourceVersion ||
-      previous?.job?.status !== next.job?.status;
-
-    data = next;
+    const path = projectReadPath(tab, quiet);
+    const next = await fetchJson(projectApiUrl(path, id), { signal: request.signal });
+    if (request.signal.aborted || id !== currentRoute().id) return;
 
     try {
       localStorage.setItem('codescope-project', id);
@@ -1436,9 +1520,12 @@ async function loadCurrentProject({
       /* Preference storage is optional. */
     }
 
-    updateHeader();
-    selectCompletedAnalysis(previous, next);
-    if ((!quiet && !cachedRoute) || changed) render();
+    if (!displayProject(next, !quiet && !cachedRoute)) return loadCurrentProject();
+    const visibleTab = currentRoute().tab;
+    const review = getSelectedAnalysisReview()?.review;
+    if (path.startsWith('saved') && (review?.pending || visibleTab === 'directories'))
+      await loadFileCheck(id, visibleTab, review, request.signal);
+    if (request.signal.aborted || id !== currentRoute().id) return;
     if (['queued', 'running'].includes(data.job?.status))
       pollTimer = setTimeout(
         // Poll an active job without rebuilding an unchanged view.
@@ -1448,7 +1535,8 @@ async function loadCurrentProject({
   } catch (error) {
     if (sequence !== loadSequence || id !== currentRoute().id) return;
     showError(error.message);
-    if (!data || data.id !== id) selectElement('#view').innerHTML = renderProjectLoadError();
+    if (data?.id !== id || !canRenderProjectTab(data, currentRoute().tab))
+      selectElement('#view').innerHTML = renderProjectLoadError();
     await registryUpdate;
     if (sequence !== loadSequence || id !== currentRoute().id) return;
     if (quiet || ['queued', 'running'].includes(currentJobProject()?.job?.status))
@@ -1457,6 +1545,8 @@ async function loadCurrentProject({
         () => loadCurrentProject({ quiet: true }),
         4000,
       );
+  } finally {
+    request.abort();
   }
 }
 
@@ -2133,6 +2223,7 @@ async function openSource(path, line, symbol = '', endLine = line, stale = false
   const sourceLabel = symbol.endsWith('()') || symbol.includes(' ') ? symbol : `${symbol}()`;
   const sourceHash = demoSourceFiles?.get(path);
   const savedExcerpt = citationId !== undefined;
+  dialog.dataset.excerptId = citationId || '';
   selectElement('#source-body').classList.toggle('saved-excerpt', savedExcerpt);
   const origin = savedExcerpt ? 'Saved analysis excerpt'
     : IS_DEMO ? 'Exported source file' : 'Current local source';

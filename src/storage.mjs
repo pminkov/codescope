@@ -1,7 +1,7 @@
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { resolve, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { validateRoot, projectView, fail } from './analysis.mjs';
+import { validateRoot, projectView, scanDirectory, fail } from './analysis.mjs';
 import { ProjectScanner } from './project-scanner.mjs';
 import {
   createSnapshot, analyzeStage, checkAssistants, assistantName, runClaude, runCodex,
@@ -479,13 +479,20 @@ export class ProjectStore {
     return structuredClone(project);
   }
 
-  // Scan current files and compare them with the baselines owned by saved analyses.
-  async view(id) {
+  // Serve saved content first or compare it against the current working tree on demand.
+  async view(id, { savedOnly = false, includeTree = true } = {}) {
     const project = await this.get(id);
     // A reader arriving during deletion must not restart the scan being drained.
     while (this.edits.has(id)) await Promise.allSettled([this.edits.get(id)]);
     if (!this.projects.includes(project)) throw fail('Project not found.', 404);
-    const index = await this.scanner.scan(project);
+    let index = {};
+    if (!savedOnly) {
+      const scan = await this.scanner.scan(project);
+      index = includeTree ? scan : { files: scan.files, warnings: scan.warnings };
+    } else if (includeTree) {
+      // The directory browser needs names before it needs hashes or parsed symbols.
+      index.tree = await scanDirectory(project.root, { name: project.name });
+    }
     const { understanding, citations } = await this.loadProjectAnalyses(project);
 
     return projectView(project, index, understanding, project.job || null, citations);

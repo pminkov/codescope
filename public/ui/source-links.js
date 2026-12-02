@@ -2,8 +2,8 @@ import { escapeHtml as escape } from '../content.js';
 import { renderIcon } from './icons.js';
 
 // Describe the version that will open and whether the working file has since changed.
-function sourcePreviewTitle(reference) {
-  return reference.stale ? 'Open saved excerpt (source changed)' : 'Open saved excerpt';
+export function sourcePreviewTitle(stale) {
+  return stale ? 'Open saved excerpt (source changed)' : 'Open saved excerpt';
 }
 
 // Render a link to the excerpt saved with an analysis.
@@ -17,7 +17,7 @@ export function renderSourceButton(reference, label) {
       data-line="${reference.line}"
       ${reference.endLine ? `data-end-line="${reference.endLine}"` : ''}
       data-symbol="${escape(reference.symbol || '')}"
-      title="${sourcePreviewTitle(reference)}"
+      title="${sourcePreviewTitle(reference.stale)}"
     >
       ${renderIcon('code')}
       <span>${escape(label || `${reference.path}:${reference.line}`)}</span>
@@ -88,7 +88,7 @@ function renderSourceGroup(path, references) {
                 data-symbol="${escape(reference.symbol || '')}"
                 ${reference.endLine ? `data-end-line="${reference.endLine}"` : ''}
                 aria-label="Open ${escape(path)} at line ${reference.line}"
-                title="${sourcePreviewTitle(reference)}"
+                title="${sourcePreviewTitle(reference.stale)}"
               >
                 L${reference.line}${reference.endLine ? `–${reference.endLine}` : ''}
               </button>

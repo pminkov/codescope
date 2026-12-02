@@ -19,6 +19,7 @@ export function renderAnalysisLabel(label, analyses, selectedId) {
 
 // Keep unavailable and incomplete comparisons visible when the header shows a compact count.
 export function renderAnalysisFreshness(review) {
+  if (review?.pending || review?.failed) return '';
   if (!review?.available)
     return /* HTML */ `
       <p class="analysis-freshness">Source comparison unavailable for this analysis.</p>
@@ -34,9 +35,19 @@ export function renderAnalysisFreshness(review) {
     : '';
 }
 
-// Place the source comparison count immediately before the selected analysis's Actions menu.
-export function renderAnalysisControls(kind, id, { review, ...options }) {
-  let changes = '';
+// Keep the file check inside the analysis header through pending, failed, and completed states.
+export function renderFileCheckBadge(review) {
+  if (review?.pending) return /* HTML */ `
+    <span class="analysis-changes is-checking" role="status">
+      <span class="file-check-spinner" aria-hidden="true"></span>
+      Checking files…
+    </span>
+  `;
+  if (review?.failed) return /* HTML */ `
+    <button type="button" class="analysis-changes" data-action="retry-load">
+      File check failed · Retry
+    </button>
+  `;
   if (review?.available) {
     const count = new Set([...review.changedFiles, ...review.newFiles]).size;
     const label = `${count} ${count === 1 ? 'file' : 'files'} changed since this analysis`;
@@ -44,7 +55,7 @@ export function renderAnalysisControls(kind, id, { review, ...options }) {
       ? `${label}. Comparison incomplete: some file hashes are unavailable.`
       : label;
 
-    changes = /* HTML */ `
+    return /* HTML */ `
       <button
         type="button"
         class="analysis-changes ${!count && !review.unknownFiles?.length ? 'is-current' : ''}"
@@ -60,9 +71,14 @@ export function renderAnalysisControls(kind, id, { review, ...options }) {
     `;
   }
 
+  return '';
+}
+
+// Place the file check immediately before the selected analysis's Actions menu.
+export function renderAnalysisControls(kind, id, { review, ...options }) {
   return /* HTML */ `
     <div class="analysis-header-controls">
-      ${changes}
+      ${renderFileCheckBadge(review)}
       ${renderAnalysisMenu(kind, id, options)}
     </div>
   `;

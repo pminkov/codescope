@@ -80,16 +80,20 @@ export function referencedCitationIds(understanding) {
 }
 
 // Restore display and prompt metadata while leaving the excerpt itself in the citation store.
-export function expandCitationReferences(content, citations, hashes, currentHashes) {
+export function expandCitationReferences(
+  content, citations, hashes, currentHashes, staleCitations,
+) {
   const expanded = structuredClone(content);
   for (const [owner, key] of citationSlots(expanded)) {
     const reference = owner[key];
     const { lines, excerptStartLine, hasMoreAfter, ...metadata } = citations[reference.citationId];
     const hash = hashes?.[metadata.path];
+    const stale = currentHashes && hash !== currentHashes[metadata.path];
+    if (stale) staleCitations?.add(reference.citationId);
     owner[key] = {
       ...metadata, citationId: reference.citationId, symbol: reference.symbol ?? metadata.symbol,
       hash,
-      ...(currentHashes ? { stale: hash !== currentHashes[metadata.path] } : {}),
+      ...(currentHashes ? { stale } : {}),
     };
   }
 

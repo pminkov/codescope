@@ -713,7 +713,19 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.analysis-changes:hover { border-color: currentColor; }
+button.analysis-changes:hover { border-color: currentColor; }
+.analysis-changes.is-checking { font-size: .8125rem; }
+.file-check-spinner {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .file-check-spinner { animation: none; }
+}
 .analysis-changes .icon { width: 16px; height: 16px; }
 .analysis-changes.is-current {
   color: var(--action-text);

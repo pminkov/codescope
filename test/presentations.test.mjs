@@ -205,6 +205,23 @@ test('presentation HTTP APIs generate decks and export original JSON and standal
     assert.equal(response.status, 202);
     assert.equal((await response.json()).kind, 'presentation');
     await waitForPresentation(store);
+    const api = `${base}/api/projects/${project.id}`;
+    const scans = context.mock.method(store.scanner, 'scan');
+    const saved = await (await fetch(`${api}/saved`)).json();
+    const savedDeck = saved.presentations[0];
+    assert.equal(scans.mock.callCount(), 0);
+    assert.equal(saved.tree, undefined);
+    assert.equal(savedDeck.review.pending, true);
+    assert.ok(savedDeck.review.reviewedAt);
+    assert.equal(savedDeck.slides[0].sources[0].stale, undefined);
+    const pending = renderPresentationsView(saved, savedDeck, {
+      // Use the presentation's direct link for this pending workspace.
+      projectUrl: () => route, actionsBusy: false,
+    });
+    assert.match(pending, /Checking files…/);
+    assert.match(pending, /data-presentation-action="next"/);
+    assert.doesNotMatch(pending, /Source comparison unavailable|data-analysis-changes/);
+
     const view = await store.view(project.id);
     const deck = view.presentations[0];
     for (const path of [
@@ -220,6 +237,12 @@ test('presentation HTTP APIs generate decks and export original JSON and standal
     assert.equal(Object.hasOwn(exported, 'coverage'), false);
     assert.equal(Object.hasOwn(exported, 'review'), false);
     await rm(join(root, 'src/main.ts'));
+    const checked = await (await fetch(`${api}/file-check`)).json();
+    const checkedDeck = checked.presentations[0];
+    assert.equal(checked.tree, undefined);
+    assert.deepEqual(checkedDeck.review.changedFiles, ['src/main.ts']);
+    const savedCitation = savedDeck.slides[0].sources[0].citationId;
+    assert.ok(checkedDeck.review.staleCitations.includes(savedCitation));
     const source = (await store.view(project.id)).presentations[0].slides[0].sources[0];
     assert.equal(source.line, 1);
     assert.equal(source.stale, true);

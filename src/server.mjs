@@ -95,6 +95,10 @@ async function handleProjectRequest(request, url, match, store, json) {
   }
 
   if (request.method === 'POST') throw fail('Method not allowed.', 405);
+  if (action === 'saved') return json(await store.view(id, {
+    savedOnly: true, includeTree: url.searchParams.get('directories') === '1',
+  }));
+  if (action === 'file-check') return json(await store.view(id, { includeTree: false }));
   if (action === 'scan-progress') {
     await store.get(id);
     return json({ progress: store.scanner.progress(id) });
@@ -223,8 +227,8 @@ export function createApp({
         const match = url.pathname.match(
           new RegExp(
             '^/api/projects/([a-zA-Z0-9_-]+)(?:/' +
-            '(scan-progress|source|analysis|directories|flows|architecture|areas|nouns|' +
-            'sequences|endpoints|' +
+            '(saved|file-check|scan-progress|source|analysis|directories|flows|architecture|' +
+            'areas|nouns|sequences|endpoints|' +
             'presentations|cancel|delete|rename))?$',
           ),
         );
