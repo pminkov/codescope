@@ -68,41 +68,12 @@ npm ci
 npm start
 ```
 
-Open [127.0.0.1:4310](http://127.0.0.1:4310) and choose **Add project**. Enter
-the absolute path to the `codescope` folder you just cloned or to another project. It opens in **Code Scan**, which reads source locally without using AI.
-Open **New Analysis** beside **Code Scan** to choose an analysis type. For example,
-choose **Run directory analysis** for folder explanations or **New architecture diagram**
-to diagram a subsystem. Each type appears in the navigation when it has a saved result.
+Open [127.0.0.1:4310](http://127.0.0.1:4310) and add a project using its absolute path.
 
 For AI analyses and **Ask**, install the [Codex CLI](https://developers.openai.com/codex/cli/) or
 [Claude Code](https://code.claude.com/docs/en/overview) with support for `--restricted`.
 Put the CLI on your `PATH` and sign in with `codex login` or `claude auth login`.
-CodeScope uses the only signed-in CLI automatically. When both are ready,
-choose an **AI assistant** in **Settings**. The choice is
-saved across restarts and applies to analyses and Ask in every project.
-
-
-## Working with saved analyses
-
-Open a citation to see the code the analysis read, with up to 10 lines above
-and 20 below the cited line or range.
-Each project keeps the excerpts in `citations.json`, alongside `understanding.json`.
-Analyses share identical excerpts by ID. Each successful analysis job removes
-excerpts that no saved analysis still references.
-
-In **New Analysis**, choose **New area map**, enter a feature or subsystem (or leave the
-scope blank for the whole project), and choose **Map areas**. Open an area to
-explore up to three levels of detail. Use the breadcrumb to return to its parent.
-
-In **New Analysis**, choose **New presentation** and enter a topic. Use the arrow
-keys to advance slides, **F** to present fullscreen, and **Escape** to exit.
-Download a deck as versioned JSON or as standalone HTML with embedded diagrams,
-speaker notes, and source references. The HTML deck works offline and prints one
-slide per page.
-
-Use **Actions** to rerun, modify, duplicate, or delete a saved map or deck.
-To share a project like the live demo, choose which source files to include and
-[export the saved analyses as a static site](scripts/export-demo.md).
+If both CLIs are signed in, choose an **AI assistant** in **Settings**.
 
 ## Configuration
 
