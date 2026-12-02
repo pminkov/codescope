@@ -3,6 +3,9 @@ const CLEARANCE = 12;
 const STUB_LENGTH = 24;
 const PORT_INSET = 24;
 const PORT_SPACING = 12;
+const BEND_COST = 18;
+const STUB_BEND_COST = 1;
+const CROSSING_COST = 24;
 const NORMALS = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
 
 // Round diagram coordinates to two decimal places.
@@ -250,9 +253,9 @@ function createRoutingGrid(rects, connections, { width, height }) {
     yValues.push(port.stub[1]);
   }
 
-  // Deduplicate and sort usable coordinates inside the canvas.
-  const gridCoordinates = (values, limit) =>
-    [
+  // Keep usable grid coordinates and add a separate routing lane in wide gaps.
+  const gridCoordinates = (values, limit) => {
+    const coordinates = [
       ...new Set(
         values
           .filter(
@@ -266,6 +269,17 @@ function createRoutingGrid(rects, connections, { width, height }) {
       (a, b) => a - b,
     );
 
+    return coordinates.flatMap(
+      // Leave clearance on both sides of the new lane.
+      (coordinate, index) => {
+        const next = coordinates[index + 1];
+        return next - coordinate >= 2 * CLEARANCE
+          ? [coordinate, roundCoordinate((coordinate + next) / 2)]
+          : [coordinate];
+      },
+    );
+  };
+
   const xs = gridCoordinates(xValues, width),
     ys = gridCoordinates(yValues, height);
   const columns = xs.length,
@@ -275,7 +289,8 @@ function createRoutingGrid(rects, connections, { width, height }) {
     verticalClear = new Uint8Array(count);
   const horizontalUsed = new Uint8Array(count),
     verticalUsed = new Uint8Array(count),
-    visits = new Uint8Array(count);
+    visits = new Uint8Array(count),
+    usedAxes = new Uint8Array(count);
 
   // Translate a grid point identifier into its canvas coordinates.
   const pointAt = (id) => [xs[id % columns], ys[Math.floor(id / columns)]];
@@ -314,12 +329,12 @@ function createRoutingGrid(rects, connections, { width, height }) {
     return { clear: clear[key] === 1, used, key };
   };
 
-  return { columns, rows, count, pointAt, gridPointId, gridSegment, visits };
+  return { columns, rows, count, pointAt, gridPointId, gridSegment, visits, usedAxes };
 }
 
 // Find a short orthogonal route and record its shared-grid usage.
 function routeConnection(connection, grid) {
-  const { columns, rows, count, pointAt, gridPointId, gridSegment, visits } = grid;
+  const { columns, rows, count, pointAt, gridPointId, gridSegment, visits, usedAxes } = grid;
 
   const start = gridPointId(connection.from.stub),
     end = gridPointId(connection.to.stub);
@@ -327,7 +342,9 @@ function routeConnection(connection, grid) {
   const distance = new Float64Array(count * 2).fill(Infinity);
   const previous = new Int32Array(count * 2).fill(-1);
   const heap = new MinHeap();
-  const startState = start * 2 + (connection.from.normal[0] ? 0 : 1);
+  const startAxis = connection.from.normal[0] ? 0 : 1;
+  const endAxis = connection.to.normal[0] ? 0 : 1;
+  const startState = start * 2 + startAxis;
 
   // Estimate the remaining Manhattan distance to the target stub.
   const remainingDistance = (id) =>
@@ -367,14 +384,18 @@ function routeConnection(connection, grid) {
       const link = gridSegment(id, next, axis);
       if (!link.clear) continue;
       const length = Math.abs(dx) + Math.abs(dy);
-      const bend =
-        orientation !== axis || (next === end && axis !== (connection.to.normal[0] ? 0 : 1));
-      // Prefer short routes. Avoid sharing where practical without paying for
-      // a long excursion around the entire diagram just to avoid a crossing.
+      const turnsHere = orientation !== axis;
+      const turnsAtTarget = next === end && axis !== endAxis;
+      const stubBend = (id === start && turnsHere) || turnsAtTarget;
+      const crossing = usedAxes[next] & (1 << (1 - axis));
+      // Leave the lanes at the stubs available when an equally short interior lane is clear.
+      // Charge for crossing another connection while allowing crossings when a detour is costly.
       const cost =
         current.distance +
         length +
-        (bend ? 18 : 0) +
+        (Number(turnsHere) + Number(turnsAtTarget)) * BEND_COST +
+        (stubBend ? STUB_BEND_COST : 0) +
+        (crossing ? CROSSING_COST : 0) +
         Math.min(0.45, link.used[link.key] * 0.15) * length +
         Math.min(4, visits[next] * 2);
       const nextState = next * 2 + axis;
@@ -399,13 +420,17 @@ function routeConnection(connection, grid) {
   // Record visits so later routes can prefer less congested grid points.
   ids.forEach((id) => visits[id]++);
 
+  usedAxes[start] |= 1 << startAxis;
+  usedAxes[end] |= 1 << endAxis;
+
   for (let index = 1; index < ids.length; index++) {
-    const link = gridSegment(
-      ids[index - 1],
-      ids[index],
-      Math.floor(ids[index - 1] / columns) === Math.floor(ids[index] / columns) ? 0 : 1,
-    );
+    const a = ids[index - 1];
+    const b = ids[index];
+    const axis = Math.floor(a / columns) === Math.floor(b / columns) ? 0 : 1;
+    const link = gridSegment(a, b, axis);
     link.used[link.key]++;
+    usedAxes[a] |= 1 << axis;
+    usedAxes[b] |= 1 << axis;
   }
 
   const points = simplifyRoute([connection.from.anchor, ...ids.map(pointAt), connection.to.anchor]);

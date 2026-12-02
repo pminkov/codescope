@@ -85,6 +85,24 @@ function sharedLength(first, second) {
   return length;
 }
 
+// Check whether perpendicular segments from two connections meet at any point.
+function connectionsCross(first, second) {
+  for (const [a, b] of segments(first)) {
+    const axis = a[0] === b[0] ? 1 : 0;
+    const across = 1 - axis;
+
+    for (const [c, d] of segments(second)) {
+      if (c[axis] !== d[axis]) continue;
+      if (
+        c[axis] >= Math.min(a[axis], b[axis]) && c[axis] <= Math.max(a[axis], b[axis]) &&
+        a[across] >= Math.min(c[across], d[across]) && a[across] <= Math.max(c[across], d[across])
+      ) return true;
+    }
+  }
+
+  return false;
+}
+
 // Verify fan-out routes use separate anchors without shared trunks.
 test('fan-out connections have separate ports and do not stack on shared trunks', () => {
   const nodes = [
@@ -118,6 +136,36 @@ test('fan-out connections have separate ports and do not stack on shared trunks'
     ),
     'Bends should have rounded corners',
   );
+});
+
+// Reproduce the staggered ProjectStore fan-out with two destinations on its left.
+test('staggered fan-out connections take separate lanes without crossing or detours', () => {
+  const nodes = [
+    card('ask', 217, 32, 220, 108),
+    card('store', 485, 32, 220, 108),
+    card('assistant', 83, 236, 220, 108),
+    card('queue', 351, 236, 220, 108),
+    card('scanner', 619, 236, 220, 108),
+  ];
+  const edges = [link('store', 'assistant'), link('store', 'queue'), link('store', 'scanner')];
+
+  for (const order of [edges, edges.toReversed(), [edges[1], edges[0], edges[2]]]) {
+    const reverse = order.map(
+      // Exercise the same stagger with incoming connections to ProjectStore.
+      ({ from, to }) => link(to, from),
+    );
+
+    for (const connections of [order, reverse]) {
+      const routes = checkRoutes(nodes, connections, { width: 923, height: 376 });
+      for (let a = 0; a < routes.length; a++) {
+        assert.equal(routeLength(routes[a]), directDistance(routes[a]));
+        for (let b = a + 1; b < routes.length; b++) {
+          assert.equal(sharedLength(routes[a], routes[b]), 0);
+          assert.equal(connectionsCross(routes[a], routes[b]), false);
+        }
+      }
+    }
+  }
 });
 
 // Verify fan-in routes attach at distinct target ports.
