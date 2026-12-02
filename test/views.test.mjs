@@ -223,8 +223,9 @@ test('shared controls escape saved citations and gate actions', () => {
 });
 
 // Every saved result offers read-only history, including while new changes are pending.
-test('analysis overflow menus show original prompts and applied modifications in order', () => {
+test('analysis prompt history opens with the original and a collapsed newest-first list', () => {
   const original = 'Trace **jobs**\n  <queue> & workers.';
+  const escapedOriginal = 'Trace **jobs**\n  &lt;queue&gt; &amp; workers.';
   const REQUEST_FIELDS = {
     areas: 'requestedScope', nouns: 'requestedScope', presentations: 'requestedTopic',
     architecture: 'requestedQuestion', sequences: 'requestedQuestion', flows: 'requestedFeature',
@@ -239,22 +240,22 @@ test('analysis overflow menus show original prompts and applied modifications in
     const analysis = field ? { [field]: original } : { builtInPrompt: original };
     analysis.modificationPrompts = ['Explain <scope>.', 'Use fewer words.'];
     const history = renderAnalysisPrompts(kind, analysis);
-    assert.match(history, /role="tablist" aria-label="Prompt history"/);
-    assert.match(history, /Original prompt[\s\S]*Modification 1[\s\S]*Modification 2/);
-    assert.ok(history.includes('>Trace **jobs**\n  &lt;queue&gt; &amp; workers.</blockquote>'));
-    assert.match(history, /id="prompt-tab-0"[^>]*aria-selected="true"[^>]*tabindex="0"/);
-
-    const revised = renderAnalysisPrompts(kind, analysis, false, 1);
-    const panels = [...revised.matchAll(/<div\s+role="tabpanel"([^>]*)>([\s\S]*?)<\/div>/g)];
-    assert.equal(panels.length, 3);
-    for (const [index, [, attributes, content]] of panels.entries()) {
-      assert.ok(attributes.includes(`aria-labelledby="prompt-tab-${index}"`));
-      assert.equal(attributes.includes('hidden'), index !== 1);
-      assert.match(content, /<blockquote\b/);
-    }
-    assert.match(panels[1][2], />Explain &lt;scope&gt;\.<\/blockquote>/);
-    const activeTab = revised.match(/<button\s+[^>]*aria-selected="true"[^>]*>/)[0];
-    assert.match(activeTab, /id="prompt-tab-1"[^>]*aria-controls="prompt-panel-1"/);
+    const [originalSection, modifications] =
+      history.split('<details class="prompt-modifications">');
+    const originalLabel = field ? 'Original prompt' : 'Original prompt (built-in)';
+    assert.ok(originalSection.includes(`>${originalLabel}</h3>`));
+    assert.ok(originalSection.includes(`>${escapedOriginal}</blockquote>`));
+    assert.match(modifications, /<summary[^>]*>\s*Modifications <span>\(2\)<\/span>\s*<\/summary>/);
+    assert.match(modifications, /<ol class="prompt-modification-list" reversed>/);
+    const entries = [...modifications.matchAll(/<li>\s*<blockquote[^>]*>(.*?)<\/blockquote>/g)];
+    assert.deepEqual(
+      entries.map(
+        // Read the quoted text in the order it will appear after expansion.
+        ([, text]) => text,
+      ),
+      ['Use fewer words.', 'Explain &lt;scope&gt;.'],
+    );
+    assert.deepEqual(analysis.modificationPrompts, ['Explain <scope>.', 'Use fewer words.']);
   }
   const legacy = renderAnalysisPrompts('flows', {
     title: 'Generated title', modificationPrompts: ['Clarify the return value.'],
@@ -264,7 +265,7 @@ test('analysis overflow menus show original prompts and applied modifications in
   assert.match(legacy, /Clarify the return value/);
   const unscoped = renderAnalysisPrompts('areas', { requestedScope: null });
   assert.match(unscoped, /whole-project default/);
-  assert.doesNotMatch(unscoped, /<blockquote/);
+  assert.doesNotMatch(unscoped, /<blockquote|<details/);
   assert.match(renderAnalysisPrompts('flows', {}, true), /private to the local project/);
 });
 

@@ -1312,29 +1312,28 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 }
 
 #analysis-prompts-name { overflow-wrap: anywhere; }
-.prompt-tabs {
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  margin-bottom: 16px;
-  border-bottom: 1px solid var(--border);
+.prompt-original-label { margin: 2px 0 8px; font-size: .9375rem; font-weight: 600; }
+.prompt-original-label + .prompt-quote {
+  padding: 12px 14px;
+  border: 1px solid var(--soft-border);
+  border-radius: 6px;
+  background: var(--input);
 }
-.prompt-tabs button {
-  flex: 0 0 auto;
-  padding: 8px 12px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--tab-label);
-  font: inherit;
-  font-size: .875rem;
-}
-.prompt-tabs button:hover { background: var(--hover); }
-.prompt-tabs button:focus-visible { outline-offset: -3px; }
-.prompt-tabs button[aria-selected="true"] {
-  border-bottom-color: var(--accent);
-  color: var(--text);
+.prompt-unavailable { margin: 0; color: var(--muted); }
+.prompt-modifications { margin-top: 18px; border-top: 1px solid var(--border); }
+.prompt-modifications > summary {
+  padding: 12px 4px;
+  cursor: pointer;
+  font-size: .9375rem;
   font-weight: 600;
+}
+.prompt-modifications > summary:hover { color: var(--accent); }
+.prompt-modifications > summary > span { color: var(--muted); font-weight: 400; }
+.prompt-modification-list { margin: 0; padding-inline-start: 28px; }
+.prompt-modification-list > li { padding: 12px 0; border-top: 1px solid var(--soft-border); }
+.prompt-modification-list > li::marker {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .prompt-quote {
   margin: 0;

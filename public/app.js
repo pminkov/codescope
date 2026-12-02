@@ -101,6 +101,7 @@ const moreTrigger = tabOverflow.querySelector('summary');
 const projectTabItems = PROJECT_TABS.map(prepareProjectTab);
 const scanLanguagesDialog = selectElement('#scan-languages-dialog');
 const analysisPromptsDialog = selectElement('#analysis-prompts-dialog');
+let analysisPromptsMarkup;
 const presentationSlides = new Map();
 const modificationDrafts = new Map();
 const JOB_TYPE_LABELS = {
@@ -262,28 +263,29 @@ function showAnalysisPrompts(id) {
 
   selectElement('#analysis-prompts-name').textContent = analysis.title;
   const body = selectElement('#analysis-prompts-body');
-  const selected = analysisPromptsDialog.open ? body.querySelector('[aria-selected="true"]') : null;
-  const scrollLeft = selected?.parentElement.scrollLeft || 0;
-  const focusedId = body.contains(document.activeElement) ? document.activeElement.id : '';
-  body.innerHTML = renderAnalysisPrompts(
-    currentRoute().tab, analysis, IS_DEMO, Number(selected?.dataset.promptTab || 0),
-  );
-  if (scrollLeft) body.querySelector('[role="tablist"]').scrollLeft = scrollLeft;
-  if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
+  const markup = renderAnalysisPrompts(currentRoute().tab, analysis, IS_DEMO);
+  const isOpen = analysisPromptsDialog.open;
+
+  // Leave selection and scroll position alone when a project refresh has no new prompts.
+  if (!isOpen || markup !== analysisPromptsMarkup) {
+    const expanded = isOpen && body.querySelector('.prompt-modifications')?.open;
+    const scrollTop = body.scrollTop;
+    const focusedId = body.contains(document.activeElement) ? document.activeElement.id : '';
+    body.innerHTML = markup;
+    analysisPromptsMarkup = markup;
+
+    const modifications = body.querySelector('.prompt-modifications');
+    if (expanded && modifications) modifications.open = true;
+    if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
+    body.scrollTop = scrollTop;
+  }
+
   analysisPromptsDialog.dataset.route = currentRouteLocation();
   analysisPromptsDialog.dataset.analysis = id;
-  if (!analysisPromptsDialog.open) analysisPromptsDialog.showModal();
-}
-
-// Activate a prompt without replacing the tab strip or disturbing keyboard focus.
-function selectAnalysisPromptTab(selected) {
-  for (const tab of selected.parentElement.querySelectorAll('[role="tab"]')) {
-    const active = tab === selected;
-    tab.setAttribute('aria-selected', String(active));
-    tab.tabIndex = active ? 0 : -1;
-    document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+  if (!isOpen) {
+    analysisPromptsDialog.showModal();
+    body.scrollTop = 0;
   }
-  selected.focus();
 }
 
 // Show the selected analysis's timestamp and full source comparison without changing results.
@@ -3042,29 +3044,6 @@ newAnalysisDialog.addEventListener('close', () => {
 scanLanguagesDialog.addEventListener('close', () => {
   if (!scanLanguagesDialog.open && scanLanguagesDialog.dataset.route === currentRouteLocation())
     selectElement('[aria-controls="scan-languages-dialog"]')?.focus({ preventScroll: true });
-});
-
-// Switch the quoted prompt when a tab is clicked or activated with Enter or Space.
-analysisPromptsDialog.addEventListener('click', (event) => {
-  const tab = event.target.closest('[data-prompt-tab]');
-  if (tab) selectAnalysisPromptTab(tab);
-});
-
-// Move through prompt tabs with arrow keys or jump to either end of the history.
-analysisPromptsDialog.addEventListener('keydown', (event) => {
-  const tab = event.target.closest('[data-prompt-tab]');
-  if (!tab || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  const tabs = tab.parentElement.querySelectorAll('[role="tab"]');
-  const index = Number(tab.dataset.promptTab);
-  const positions = {
-    ArrowLeft: (index + tabs.length - 1) % tabs.length,
-    ArrowRight: (index + 1) % tabs.length,
-    Home: 0,
-    End: tabs.length - 1,
-  };
-  if (!Object.hasOwn(positions, event.key)) return;
-  event.preventDefault();
-  selectAnalysisPromptTab(tabs[positions[event.key]]);
 });
 
 // Return to the analysis overflow trigger even when polling has replaced the header.

@@ -181,8 +181,31 @@ export function renderAnalysisMenu(kind, id, { busy }) {
   `;
 }
 
-// Give the original prompt and each applied modification a labeled tab and quoted panel.
-export function renderAnalysisPrompts(kind, analysis, isDemo = false, selectedIndex = 0) {
+// List applied modifications newest first while retaining their original numbers.
+function renderPromptModifications(prompts) {
+  const entries = prompts.toReversed().map(
+    // Keep each saved prompt's whitespace and display its text literally.
+    (prompt) => /* HTML */ `
+      <li>
+        <blockquote class="prompt-quote mono">${escape(prompt)}</blockquote>
+      </li>
+    `,
+  );
+
+  return /* HTML */ `
+    <details class="prompt-modifications">
+      <summary id="prompt-modifications-toggle">
+        Modifications <span>(${prompts.length})</span>
+      </summary>
+      <ol class="prompt-modification-list" reversed>
+        ${entries.join('')}
+      </ol>
+    </details>
+  `;
+}
+
+// Show the original request above a collapsed list of applied modifications.
+export function renderAnalysisPrompts(kind, analysis, isDemo = false) {
   if (isDemo) return '<p>Prompt history is private to the local project.</p>';
   const original = analysis.requestedQuestion ?? analysis.requestedScope ??
     analysis.requestedFeature ?? analysis.requestedTopic;
@@ -192,44 +215,18 @@ export function renderAnalysisPrompts(kind, analysis, isDemo = false, selectedIn
   const fallback = wholeProject
     ? 'This analysis used the whole-project default. Its original wording is unavailable.'
     : 'The original prompt is unavailable for this analysis.';
-  const first = typeof original === 'string' && original.trim() ? original : analysis.builtInPrompt;
-  const prompts = [first, ...(analysis.modificationPrompts || [])];
-  const active = Math.min(selectedIndex, prompts.length - 1);
+  const prompt = typeof original === 'string' && original.trim()
+    ? original
+    : analysis.builtInPrompt;
   const originalLabel = analysis.builtInPrompt ? 'Original prompt (built-in)' : 'Original prompt';
+  const modifications = analysis.modificationPrompts || [];
 
   return /* HTML */ `
-    <div class="prompt-tabs" role="tablist" aria-label="Prompt history">
-      ${prompts.map(
-        // Keep one tab stop in the strip as the reader moves between revisions.
-        (_, index) => /* HTML */ `
-          <button
-            type="button"
-            role="tab"
-            id="prompt-tab-${index}"
-            aria-controls="prompt-panel-${index}"
-            aria-selected="${index === active}"
-            tabindex="${index === active ? 0 : -1}"
-            data-prompt-tab="${index}"
-          >${index === 0 ? originalLabel : `Modification ${index}`}</button>
-        `,
-      ).join('')}
-    </div>
-    ${prompts.map(
-      // Preserve the saved wording and whitespace, and keep missing-history notices outside quotes.
-      (prompt, index) => /* HTML */ `
-        <div
-          role="tabpanel"
-          id="prompt-panel-${index}"
-          aria-labelledby="prompt-tab-${index}"
-          tabindex="0"
-          ${index === active ? '' : 'hidden'}
-        >
-          ${prompt
-            ? `<blockquote class="prompt-quote mono">${escape(prompt)}</blockquote>`
-            : `<p>${fallback}</p>`}
-        </div>
-      `,
-    ).join('')}
+    <h3 class="prompt-original-label">${originalLabel}</h3>
+    ${prompt
+      ? `<blockquote class="prompt-quote mono">${escape(prompt)}</blockquote>`
+      : `<p class="prompt-unavailable">${fallback}</p>`}
+    ${modifications.length ? renderPromptModifications(modifications) : ''}
   `;
 }
 
