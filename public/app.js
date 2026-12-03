@@ -268,14 +268,21 @@ function showAnalysisPrompts(id) {
 
   // Leave selection and scroll position alone when a project refresh has no new prompts.
   if (!isOpen || markup !== analysisPromptsMarkup) {
-    const expanded = isOpen && body.querySelector('.prompt-modifications')?.open;
+    const sectionStates = new Map();
+    if (isOpen) {
+      for (const summary of body.querySelectorAll('.prompt-section > summary')) {
+        sectionStates.set(summary.id, summary.parentElement.open);
+      }
+    }
     const scrollTop = body.scrollTop;
     const focusedId = body.contains(document.activeElement) ? document.activeElement.id : '';
     body.innerHTML = markup;
     analysisPromptsMarkup = markup;
 
-    const modifications = body.querySelector('.prompt-modifications');
-    if (expanded && modifications) modifications.open = true;
+    for (const [summaryId, expanded] of sectionStates) {
+      const summary = document.getElementById(summaryId);
+      if (summary) summary.parentElement.open = expanded;
+    }
     if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
     body.scrollTop = scrollTop;
   }

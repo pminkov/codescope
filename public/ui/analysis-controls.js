@@ -187,13 +187,13 @@ function renderPromptModifications(prompts) {
     // Keep each saved prompt's whitespace and display its text literally.
     (prompt) => /* HTML */ `
       <li>
-        <blockquote class="prompt-quote mono">${escape(prompt)}</blockquote>
+        <blockquote class="prompt-quote">${escape(prompt)}</blockquote>
       </li>
     `,
   );
 
   return /* HTML */ `
-    <details class="prompt-modifications">
+    <details class="prompt-section prompt-modifications">
       <summary id="prompt-modifications-toggle">
         Modifications <span>(${prompts.length})</span>
       </summary>
@@ -204,9 +204,11 @@ function renderPromptModifications(prompts) {
   `;
 }
 
-// Show the original request above a collapsed list of applied modifications.
+// Open the original request and keep applied modifications collapsed by default.
 export function renderAnalysisPrompts(kind, analysis, isDemo = false) {
-  if (isDemo) return '<p>Prompt history is private to the local project.</p>';
+  if (isDemo) return /* HTML */ `
+    <p class="prompt-unavailable">Prompt history is private to the local project.</p>
+  `;
   const original = analysis.requestedQuestion ?? analysis.requestedScope ??
     analysis.requestedFeature ?? analysis.requestedTopic;
   const wholeProject = ['directories', 'endpoints'].includes(kind) ||
@@ -222,10 +224,12 @@ export function renderAnalysisPrompts(kind, analysis, isDemo = false) {
   const modifications = analysis.modificationPrompts || [];
 
   return /* HTML */ `
-    <h3 class="prompt-original-label">${originalLabel}</h3>
-    ${prompt
-      ? `<blockquote class="prompt-quote mono">${escape(prompt)}</blockquote>`
-      : `<p class="prompt-unavailable">${fallback}</p>`}
+    <details class="prompt-section prompt-original" open>
+      <summary id="prompt-original-toggle">${originalLabel}</summary>
+      ${prompt
+        ? `<blockquote class="prompt-quote">${escape(prompt)}</blockquote>`
+        : `<p class="prompt-unavailable">${fallback}</p>`}
+    </details>
     ${modifications.length ? renderPromptModifications(modifications) : ''}
   `;
 }

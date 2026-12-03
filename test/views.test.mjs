@@ -223,7 +223,7 @@ test('shared controls escape saved citations and gate actions', () => {
 });
 
 // Every saved result offers read-only history, including while new changes are pending.
-test('analysis prompt history opens with the original and a collapsed newest-first list', () => {
+test('analysis prompt history expands the original and collapses the newest-first list', () => {
   const original = 'Trace **jobs**\n  <queue> & workers.';
   const escapedOriginal = 'Trace **jobs**\n  &lt;queue&gt; &amp; workers.';
   const REQUEST_FIELDS = {
@@ -240,11 +240,15 @@ test('analysis prompt history opens with the original and a collapsed newest-fir
     const analysis = field ? { [field]: original } : { builtInPrompt: original };
     analysis.modificationPrompts = ['Explain <scope>.', 'Use fewer words.'];
     const history = renderAnalysisPrompts(kind, analysis);
-    const [originalSection, modifications] =
-      history.split('<details class="prompt-modifications">');
     const originalLabel = field ? 'Original prompt' : 'Original prompt (built-in)';
-    assert.ok(originalSection.includes(`>${originalLabel}</h3>`));
+    const sections = [...history.matchAll(/<details([^>]*)>([\s\S]*?)<\/details>/g)];
+    assert.equal(sections.length, 2);
+    const [[, originalAttributes, originalSection], [, modificationAttributes, modifications]] =
+      sections;
+    assert.match(originalAttributes, /\bopen\b/);
+    assert.ok(originalSection.includes(`>${originalLabel}</summary>`));
     assert.ok(originalSection.includes(`>${escapedOriginal}</blockquote>`));
+    assert.doesNotMatch(modificationAttributes, /\bopen\b/);
     assert.match(modifications, /<summary[^>]*>\s*Modifications <span>\(2\)<\/span>\s*<\/summary>/);
     assert.match(modifications, /<ol class="prompt-modification-list" reversed>/);
     const entries = [...modifications.matchAll(/<li>\s*<blockquote[^>]*>(.*?)<\/blockquote>/g)];
@@ -265,7 +269,8 @@ test('analysis prompt history opens with the original and a collapsed newest-fir
   assert.match(legacy, /Clarify the return value/);
   const unscoped = renderAnalysisPrompts('areas', { requestedScope: null });
   assert.match(unscoped, /whole-project default/);
-  assert.doesNotMatch(unscoped, /<blockquote|<details/);
+  assert.equal((unscoped.match(/<details\b/g) || []).length, 1);
+  assert.doesNotMatch(unscoped, /<blockquote/);
   assert.match(renderAnalysisPrompts('flows', {}, true), /private to the local project/);
 });
 
