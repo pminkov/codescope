@@ -5,7 +5,18 @@ import { analyzeStage, assistantName, createSnapshot } from './runner.mjs';
 import { mergeStageResult, savedAnalysisRevision } from './saved-analyses.mjs';
 import { CITATIONS_SCHEMA_VERSION, writeJson } from './storage-format.mjs';
 
-// Run an analysis job from source indexing through staged result publication.
+const ANALYSIS_MESSAGES = {
+  presentation: 'Creating slides and custom diagrams for your topic…',
+  directories: 'Analyzing directory responsibilities…',
+  architecture: 'Diagramming the requested architecture…',
+  sequence: 'Tracing interactions for the sequence diagram…',
+  areas: 'Mapping responsibilities into nested areas…',
+  nouns: 'Identifying nouns and their relationships…',
+  endpoints: 'Finding servers and REST endpoints…',
+  flow: 'Tracing the requested code flow…',
+};
+
+// Run an analysis job from source indexing through result publication.
 export class AnalysisJobExecutor {
   #scanner;
   #resolveAssistantRunner;
@@ -47,7 +58,7 @@ export class AnalysisJobExecutor {
         ['nouns', 'areas', 'sequence', 'presentation'].includes(job.kind) ? job.feature || '' : '',
       );
       await updateJob(job, { coverage: snapshot.coverage });
-      await this.#runAnalysisStages(project, job, index, snapshot, directory, signal, run);
+      await this.#runAnalysisStage(project, job, index, snapshot, directory, signal, run);
 
       await updateJob(job, {
         status: 'completed',
@@ -76,77 +87,51 @@ export class AnalysisJobExecutor {
     }
   }
 
-  // Run requested stages in order and persist each successful result.
-  async #runAnalysisStages(project, job, index, snapshot, directory, signal, run) {
+  // Run the requested analysis and persist its result and citations.
+  async #runAnalysisStage(project, job, index, snapshot, directory, signal, run) {
     const { projectPath, updateJob, loadProjectAnalyses, saveUnderstanding } = this.#persistence;
-    const stages =
-      {
-        directories: ['directories'], flow: ['flow'], architecture: ['architecture'],
-        areas: ['areas'], nouns: ['nouns'], sequence: ['sequence'], endpoints: ['endpoints'],
-        presentation: ['presentation'],
-      }[job.kind] ||
-      ['directories', 'architecture'];
+    const stage = job.kind;
     const { understanding, citations } = await loadProjectAnalyses(project, signal);
     const citationPath = projectPath(project.id, 'citations.json');
     const citationDocument = { schemaVersion: CITATIONS_SCHEMA_VERSION, citations };
 
-    for (const stage of stages) {
-      signal.throwIfAborted();
-      await updateJob(job, {
-        stage,
-        message:
-          job.modificationPrompt
-            ? 'Modifying the selected analysis…'
-            : stage === 'presentation'
-              ? 'Creating slides and custom diagrams for your topic…'
-              : stage === 'directories'
-                ? 'Analyzing directory responsibilities…'
-                : stage === 'architecture'
-                  ? job.feature
-                    ? 'Diagramming the requested architecture…'
-                    : 'Building the system architecture…'
-                  : stage === 'sequence'
-                    ? 'Tracing interactions for the sequence diagram…'
-                    : stage === 'areas'
-                      ? 'Mapping responsibilities into nested areas…'
-                      : stage === 'nouns'
-                        ? 'Identifying nouns and their relationships…'
-                        : stage === 'endpoints'
-                          ? 'Finding servers and REST endpoints…'
-                          : 'Tracing the requested code flow…',
-      });
-      let lastProgress = 0;
-      const result = await analyzeStage({
-        stage,
-        project,
-        index,
-        snapshot,
-        jobDirectory: directory,
-        feature: job.feature,
-        understanding,
-        revision: savedAnalysisRevision(understanding, stage, job, citations),
-        signal,
-        run,
+    signal.throwIfAborted();
+    await updateJob(job, {
+      stage,
+      message: job.modificationPrompt ? 'Modifying the selected analysis…'
+        : stage === 'architecture' && !job.feature ? 'Building the system architecture…'
+          : ANALYSIS_MESSAGES[stage],
+    });
+    let lastProgress = 0;
+    const result = await analyzeStage({
+      stage,
+      project,
+      index,
+      snapshot,
+      jobDirectory: directory,
+      feature: job.feature,
+      understanding,
+      revision: savedAnalysisRevision(understanding, stage, job, citations),
+      signal,
+      run,
 
-        // Throttle progress writes and ignore messages after cancellation.
-        onProgress: (message) => {
-          if (Date.now() - lastProgress < 1500 || signal.aborted) return;
-          lastProgress = Date.now();
-          // Keep progress persistence failures from interrupting the analysis process.
-          updateJob(job, { message }).catch(() => {});
-        },
-      });
-      signal.throwIfAborted();
-      // Publish evidence first so an interrupted stage can leave only unreferenced excerpts.
-      const added = captureCitations(result, snapshot, citations);
-      const key = mergeStageResult(understanding, result, stage, job, index, snapshot);
-      if (added) await writeJson(citationPath, citationDocument);
-      await saveUnderstanding(project.id, understanding);
-      if (job.kind !== 'initial')
-        await updateJob(job, { resultId: key });
-    }
+      // Throttle progress writes and ignore messages after cancellation.
+      onProgress: (message) => {
+        if (Date.now() - lastProgress < 1500 || signal.aborted) return;
+        lastProgress = Date.now();
+        // Keep progress persistence failures from interrupting analysis.
+        updateJob(job, { message }).catch(() => {});
+      },
+    });
+    signal.throwIfAborted();
+    // Publish evidence first so an interrupted save can leave only unreferenced excerpts.
+    const added = captureCitations(result, snapshot, citations);
+    const resultId = mergeStageResult(understanding, result, job, index, snapshot);
+    if (added) await writeJson(citationPath, citationDocument);
+    await saveUnderstanding(project.id, understanding);
+    await updateJob(job, { resultId });
 
-    // Only a fully successful run prunes evidence, after every stage has committed.
+    // Prune unreferenced evidence only after successfully saving the result.
     signal.throwIfAborted();
     const retained = referencedCitationIds(understanding);
     let removed = false;

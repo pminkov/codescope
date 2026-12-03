@@ -25,8 +25,6 @@ export function renderLastAnalysis(job, jobTypeLabels) {
     ['Finished', formatAnalysisDate(job.finishedAt)],
     ['Elapsed', job.startedAt && job.finishedAt ? formatJobElapsed(job) : null],
   ];
-  if (failed && job.kind === 'initial' && job.stage === 'directories')
-    fields.push(['Next stage', 'Architecture had not started.']);
   if (job.coverage)
     fields.push(['Snapshot', `${job.coverage.included} of ${job.coverage.total} text files`]);
   if (!messages.length && !failed) fields.push(['Last update', job.message]);
@@ -83,9 +81,7 @@ function renderJobMessage({ message, timestamp }, animate) {
 }
 
 // Group result navigation and progress controls in the job's overflow menu.
-function renderJobActions(job, { busy, resultLinks, actionsOpen }) {
-  const retry = ['failed', 'cancelled', 'interrupted'].includes(job.status);
-
+function renderJobActions({ busy, resultLinks, actionsOpen, retry }) {
   return /* HTML */ `
     <details class="job-actions actions-dropdown" ${actionsOpen ? 'open' : ''}>
       <summary
@@ -135,7 +131,7 @@ function renderJobActions(job, { busy, resultLinks, actionsOpen }) {
   `;
 }
 
-// Link completion to the final available result, including architecture after an initial scan.
+// Link completion to the saved result when available.
 function renderJobStatus(job, completed, resultLink) {
   if (job.status === 'running') {
     return job.assistant
@@ -157,6 +153,8 @@ export function renderJobProgress(job, {
   const failedClass = ['failed', 'interrupted'].includes(job.status) ? 'job-failed' : '';
   const type = jobTypeLabels[job.kind] || 'Analysis';
   const label = `${job.modificationPrompt ? 'Modify · ' : ''}${type}`;
+  const retry = Object.hasOwn(jobTypeLabels, job.kind) &&
+    ['failed', 'cancelled', 'interrupted'].includes(job.status);
 
   return /* HTML */ `
     <div class="job-card ${stateClass} ${failedClass}">
@@ -195,7 +193,7 @@ export function renderJobProgress(job, {
         }
       </div>
       <div class="job-controls">
-        ${renderJobActions(job, { busy, resultLinks, actionsOpen })}
+        ${renderJobActions({ busy, resultLinks, actionsOpen, retry })}
         ${!busy ? /* HTML */ `
           <button
             type="button"

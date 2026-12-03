@@ -25,7 +25,7 @@ export function createEndpointsResult() {
       endpoints: [endpoint, {
         ...endpoint, id: 'create-project', method: 'POST',
         description: 'Register a project.', request: 'JSON with the project path and name.',
-        response: '202 JSON with the registered project and its initial job.',
+        response: '201 JSON with the registered project.',
       }],
     }, {
       id: 'admin-api', name: 'Administration API', description: 'Serves administration requests.',

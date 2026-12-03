@@ -15,7 +15,7 @@ test('finished progress can be closed manually and closure survives reloads', ()
     // Retain only the dismissed job ID rather than copying analysis content.
     setItem(key, value) { values.set(key, value); },
   } };
-  const job = { id: 'initial-job', kind: 'initial', status: 'running' };
+  const job = { id: 'directory-job', kind: 'directories', status: 'running' };
   const progress = createJobDismissals(host);
   assert.equal(progress.isDismissed('project', job), false);
   assert.equal(progress.dismiss('project', job), false);
@@ -29,7 +29,7 @@ test('finished progress can be closed manually and closure survives reloads', ()
   assert.equal(reloaded.isDismissed('project', job), true);
 
   for (const kind of [
-    'initial', 'directories', 'architecture', 'flow', 'nouns', 'sequence', 'endpoints',
+    'directories', 'architecture', 'flow', 'nouns', 'sequence', 'endpoints',
   ]) {
     for (const status of ['queued', 'running', 'completed', 'failed', 'cancelled', 'interrupted']) {
       const next = { id: `${kind}-${status}`, kind, status };
@@ -181,18 +181,14 @@ test('completed job targets preserve exact new, rerun, and modified result selec
   }
 });
 
-// Initial analysis produces two destinations, while directory-only refreshes have one.
-test('completed initial and directory jobs link to their available saved analyses', () => {
+// A directory job links to its guide even when the project has saved diagrams.
+test('completed directory jobs link to the directory guide when available', () => {
   const project = {
     hasDirectoryAnalysis: true,
     architectures: [{ id: 'other' }, { id: 'overview' }],
-    job: { status: 'completed', kind: 'initial' },
+    job: { status: 'completed', kind: 'directories' },
   };
   const directories = { tab: 'directories', selection: '', label: 'Open directories' };
-  assert.deepEqual(getJobAnalysisTargets(project), [directories, {
-    tab: 'architecture', selection: 'overview', label: 'Open architecture',
-  }]);
-  project.job.kind = 'directories';
   assert.deepEqual(getJobAnalysisTargets(project), [directories]);
   project.hasDirectoryAnalysis = false;
   assert.deepEqual(getJobAnalysisTargets(project), []);
@@ -208,7 +204,7 @@ test('completed job targets omit unavailable results and unsuccessful jobs', () 
   delete project.job.resultId;
   assert.deepEqual(getJobAnalysisTargets(project), []);
   for (const status of ['failed', 'cancelled', 'interrupted']) {
-    project.job = { kind: 'initial', status };
+    project.job = { kind: 'directories', status };
     assert.deepEqual(getJobAnalysisTargets(project), []);
   }
   assert.deepEqual(getJobAnalysisTargets({ job: { kind: 'index', status: 'completed' } }), []);
@@ -238,16 +234,10 @@ test('queued and running jobs expose navigation once a result is saved', () => {
       project.job.resultId = 'new-result';
       assert.equal(getJobAnalysisTargets(project)[0].selection, 'new-result');
     }
-    const project = { job: { kind: 'initial', status } };
+    const project = { job: { kind: 'directories', status } };
     const directories = { tab: 'directories', selection: '', label: 'Open directories' };
     assert.deepEqual(getJobAnalysisTargets(project), []);
     project.hasDirectoryAnalysis = true;
-    assert.deepEqual(getJobAnalysisTargets(project), [directories]);
-    project.architectures = [{ id: 'overview' }];
-    assert.deepEqual(getJobAnalysisTargets(project), [directories, {
-      tab: 'architecture', selection: 'overview', label: 'Open architecture',
-    }]);
-    project.job.kind = 'directories';
     assert.deepEqual(getJobAnalysisTargets(project), [directories]);
   }
 });

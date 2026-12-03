@@ -479,10 +479,10 @@ test('progress cards retain retry, close, cancellation, and message presentation
   assert.doesNotMatch(running, /data-action="retry"|data-action="dismiss-job"/);
 });
 
-// Explain legacy failures using their recorded messages and include newer process evidence.
+// Explain failures using their recorded messages and optional process evidence.
 test('last analysis displays saved stage history and escapes optional CLI diagnostics', () => {
   const job = {
-    kind: 'initial', assistant: 'Codex', status: 'failed', stage: 'directories',
+    kind: 'directories', assistant: 'Codex', status: 'failed', stage: 'directories',
     message: 'Analysis timed out.', coverage: { included: 600, total: 699 },
     messages: [
       { message: 'Inspecting source…', timestamp: '2026-11-30T18:29:57Z' },
@@ -492,7 +492,6 @@ test('last analysis displays saved stage history and escapes optional CLI diagno
   const labels = { directories: 'Directories' };
   const legacy = renderLastAnalysis(job, labels);
   assert.match(legacy, /Analysis timed out\./);
-  assert.match(legacy, /Architecture had not started/);
   assert.match(legacy, /600 of 699/);
   assert.match(legacy, /Inspecting source/);
   assert.doesNotMatch(legacy, /Last CLI event|Exit signal|CLI error output/);
@@ -506,6 +505,10 @@ test('last analysis displays saved stage history and escapes optional CLI diagno
   assert.match(html, /item.started · command_execution/);
   const card = renderJobProgress(job, { messages: job.messages, jobTypeLabels: labels });
   assert.doesNotMatch(card, /last-analysis-fields|Failure details/);
+  const retired = renderJobProgress({ ...job, kind: 'initial' }, {
+    messages: job.messages, jobTypeLabels: labels,
+  });
+  assert.doesNotMatch(retired, /data-action="retry"/);
 });
 
 // Keep the project action meaningful before, during, and after an analysis.
@@ -525,7 +528,7 @@ test('last analysis reports each job status and handles projects without an anal
 // Progress actions share a dropdown with result navigation during and after a run.
 test('progress dropdowns expose escaped result links and state-appropriate controls', () => {
   const options = {
-    messages: [], newMessage: false, jobTypeLabels: {},
+    messages: [], newMessage: false, jobTypeLabels: { sequence: 'Sequence diagram' },
     resultLinks: [{ href: '/projects/demo/sequences/result?x=1&y=2', label: 'Open <analysis>' }],
   };
   for (const status of ['queued', 'running', 'completed']) {

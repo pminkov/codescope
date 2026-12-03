@@ -77,7 +77,8 @@ export function copiedAnalysisTitle(entries, title) {
 }
 
 // Save each result with its own complete source baseline and coverage.
-export function mergeStageResult(understanding, result, stage, job, index, snapshot) {
+export function mergeStageResult(understanding, result, job, index, snapshot) {
+  const stage = job.kind;
   const timestamp = new Date().toISOString();
   const { nextPrompts, ...content } = result;
   const analysis = {
@@ -118,20 +119,13 @@ export function mergeStageResult(understanding, result, stage, job, index, snaps
       analysis.builtInPrompt = understanding.directoryAnalysis.builtInPrompt;
     understanding.directoryAnalysis = analysis;
   } else if (stage === 'architecture') {
-    const focused = job.kind === 'architecture';
-    key = focused ? randomUUID() : 'overview';
-    const graph = {
+    key = randomUUID();
+    (understanding.architectures ||= []).push({
       ...analysis,
       id: key,
-      requestedQuestion: focused ? job.feature : null,
+      requestedQuestion: job.feature,
       createdAt: timestamp,
-    };
-    const graphs = understanding.architectures ||= [];
-    if (focused) graphs.push(graph);
-    else understanding.architectures = [graph, ...graphs.filter(
-      // Retrying initial analysis replaces only the first, overall diagram.
-      (entry) => entry.id !== 'overview',
-    )];
+    });
   } else if (stage === 'presentation') {
     key = randomUUID();
     (understanding.presentations ||= []).push({

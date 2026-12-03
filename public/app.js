@@ -105,7 +105,6 @@ let analysisPromptsMarkup;
 const presentationSlides = new Map();
 const modificationDrafts = new Map();
 const JOB_TYPE_LABELS = {
-  initial: 'Directories + architecture',
   directories: 'Directories',
   architecture: 'Architecture',
   flow: 'Code flow',
@@ -1353,7 +1352,8 @@ function watchActiveAnalysisJobs(registry) {
 
 // Track a job as soon as the server accepts it, including runs that finish between polls.
 function watchAnalysisJob(projectId, job) {
-  if (!canSendAnalysisNotifications() || !job?.id || job.kind === 'index') return;
+  if (!canSendAnalysisNotifications() || !job?.id || !Object.hasOwn(JOB_TYPE_LABELS, job.kind))
+    return;
   notificationJobs.set(job.id, projectId);
   scheduleAnalysisNotificationPoll();
 }
@@ -1414,11 +1414,9 @@ function getAnalysisNotificationRegistration() {
 // Alert the user about a finished analysis and link to its saved result.
 async function showAnalysisNotification({ id, name, job }) {
   const completed = job.status === 'completed';
-  const tab = completed
-    ? job.kind === 'initial' ? 'architecture' : JOB_TABS[job.kind] || job.kind
-    : 'new-analysis';
+  const tab = completed ? JOB_TABS[job.kind] || job.kind : 'new-analysis';
   const selection = completed && !['directories', 'endpoints'].includes(job.kind)
-    ? job.kind === 'initial' ? 'overview' : job.resultId || job.analysisId || ''
+    ? job.resultId || job.analysisId || ''
     : '';
   const title = completed ? 'Analysis ready' : 'Analysis failed';
   const href = projectUrl(tab, selection, id);
@@ -1482,7 +1480,7 @@ function renderProjectPicker() {
 // Open a newly finished analysis and keep the chooser reachable through browser Back.
 function selectCompletedAnalysis(previous, project) {
   const job = project.job;
-  if (job?.status !== 'completed' || job.kind === 'initial' || job.analysisId) return;
+  if (job?.status !== 'completed' || job.analysisId) return;
   if (previous?.id !== project.id || previous.job?.id !== job.id ||
     !['queued', 'running'].includes(previous.job?.status)) return;
 
@@ -1975,34 +1973,21 @@ async function runAction(action) {
     }
     if (action === 'retry') {
       const job = project.job;
+      const kind = JOB_TABS[job.kind] || job.kind;
+      if (!Object.hasOwn(ANALYSIS_TYPES, kind)) return;
+      const field = ANALYSIS_TYPES[kind].field;
       const retry = await postJson(
         job.analysisId
           ? analysisActionUrl(
               projectId,
-              JOB_TABS[job.kind] || job.kind,
+              kind,
               job.analysisId,
               job.modificationPrompt ? 'modify' : 'rerun',
             )
-          : projectApiUrl(
-              job.kind === 'presentation' ? 'presentations' : job.kind === 'sequence'
-                ? 'sequences'
-                : job.kind === 'flow'
-                  ? 'flows'
-                  : ['architecture', 'areas', 'nouns', 'endpoints', 'directories']
-                    .includes(job.kind)
-                    ? job.kind
-                    : 'analysis',
-              projectId,
-            ),
+          : projectApiUrl(kind, projectId),
         job.modificationPrompt
           ? { prompt: job.modificationPrompt }
-          : job.kind === 'presentation' ? { topic: job.feature } : job.kind === 'flow'
-            ? { feature: job.feature }
-            : ['architecture', 'sequence'].includes(job.kind)
-              ? { question: job.feature }
-              : ['nouns', 'areas'].includes(job.kind)
-                ? { scope: job.feature || '' }
-                : {},
+          : field ? { [field]: job.feature ?? '' } : {},
       );
       watchAnalysisJob(projectId, retry);
     } else await postJson(projectApiUrl(action, projectId));

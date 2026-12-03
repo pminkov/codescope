@@ -7,6 +7,7 @@ import { readSource, scanDirectory, fail } from './analysis.mjs';
 import { AskService } from './ask.mjs';
 import { renderPresentationDocument } from '../public/views/presentations.js';
 import { ASSETS } from './browser-assets.mjs';
+import { ANALYSIS_TYPES } from './saved-analyses.mjs';
 import { PROJECT_TABS } from '../public/analysis-types.js';
 
 const PAGE_ROUTE = new RegExp(
@@ -70,8 +71,7 @@ async function handleProjectRequest(request, url, match, store, json) {
     return json(await store.deleteProject(id));
   }
 
-  if (['analysis', 'directories', 'flows', 'architecture', 'areas', 'nouns', 'sequences',
-    'endpoints', 'presentations', 'cancel'].includes(action)) {
+  if (Object.hasOwn(ANALYSIS_TYPES, action) || action === 'cancel') {
     if (request.method !== 'POST') throw fail('Use POST for this action.', 405);
     const body = await readJsonBody(request);
     if (action === 'cancel') return json(await store.cancel(id));
@@ -79,13 +79,7 @@ async function handleProjectRequest(request, url, match, store, json) {
     return json(
       await store.enqueue(
         id,
-        action === 'presentations' ? 'presentation' : action === 'sequences'
-          ? 'sequence'
-          : action === 'flows'
-            ? 'flow'
-            : ['architecture', 'areas', 'nouns', 'endpoints', 'directories'].includes(action)
-              ? action
-              : 'initial',
+        ANALYSIS_TYPES[action].stage,
         action === 'presentations' ? body.topic
           : ['nouns', 'areas', 'endpoints'].includes(action) ? body.scope
           : ['architecture', 'sequences'].includes(action) ? body.question : body.feature,
@@ -227,7 +221,7 @@ export function createApp({
         const match = url.pathname.match(
           new RegExp(
             '^/api/projects/([a-zA-Z0-9_-]+)(?:/' +
-            '(saved|file-check|scan-progress|source|analysis|directories|flows|architecture|' +
+            '(saved|file-check|scan-progress|source|directories|flows|architecture|' +
             'areas|nouns|sequences|endpoints|' +
             'presentations|cancel|delete|rename))?$',
           ),

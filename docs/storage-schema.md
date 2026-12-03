@@ -47,10 +47,10 @@ marks a previously queued or running job as `interrupted`. Fields marked with
 | Field | Stored value |
 | --- | --- |
 | `id` | UUID string for this job |
-| `kind` | `initial`, `directories`, `architecture`, `flow`, `nouns`, `areas`, `sequence`, `endpoints`, or `presentation` |
+| `kind` | `directories`, `architecture`, `flow`, `nouns`, `areas`, `sequence`, `endpoints`, or `presentation` |
 | `feature` | Request text, or `null` for an unscoped job |
 | `status` | `queued`, `running`, `completed`, `failed`, `cancelled`, or `interrupted` |
-| `stage` | `queued`, `indexing`, an analysis stage (one of the kinds above except `initial`), or `ready`. An `initial` job runs `directories` followed by `architecture`. |
+| `stage` | `queued`, `indexing`, the requested analysis kind, or `ready`. |
 | `message`, `messages` | Current progress text and up to four recent `{ "message": "…", "timestamp": "…" }` entries, oldest first. Consecutive identical messages share an entry. |
 | `createdAt`, `updatedAt`, `startedAt?`, `finishedAt?` | Timestamps as the job moves through its lifecycle |
 | `assistant?` | `"Codex"`, `"Claude Code"`, or `null` for a custom runner |
@@ -158,8 +158,8 @@ One directory guide, replaced on each directory analysis. Its action ID is
 #### `architectures[]`
 
 Each diagram has `title`, `description`, `scope`, `nodes[]`, `edges[]`, and
-`notes[]`. The initial overview uses `id: "overview"` and `requestedQuestion: null`.
-Focused diagrams have a UUID and store the question in `requestedQuestion`.
+`notes[]`. New diagrams have a UUID and store the question in `requestedQuestion`.
+Older saved overviews can have `id: "overview"` and `requestedQuestion: null`.
 
 - A node has `id`, `title`, `kind`, `description`, `tags[]` (strings), and `sources[]`.
 - An edge has `from` and `to` (node IDs), `label`, `description`, `kind`

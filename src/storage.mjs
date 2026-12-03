@@ -18,7 +18,12 @@ import {
 
 export { readJson, writeJson } from './storage-format.mjs';
 
-// Create the initial empty analysis state for a project.
+const ANALYSIS_JOB_KINDS = new Set(Object.values(ANALYSIS_TYPES).map(
+  // Use the worker stage shared by each analysis type and its saved results.
+  ({ stage }) => stage,
+));
+
+// Create empty analysis collections for a project.
 const createEmptyUnderstanding = () => ({
   schemaVersion: UNDERSTANDING_SCHEMA_VERSION,
   directoryAnalysis: null,
@@ -375,11 +380,7 @@ export class ProjectStore {
 
     try {
       const files = await readdir(directory);
-      const STAGES = [
-        'directories', 'architecture', 'flow', 'nouns', 'areas', 'sequence', 'endpoints',
-        'presentation',
-      ];
-      for (const stage of STAGES) {
+      for (const stage of ANALYSIS_JOB_KINDS) {
         const filename = `${stage}.prompt.txt`;
         if (!files.includes(filename)) continue;
         const path = resolve(directory, filename);
@@ -432,12 +433,9 @@ export class ProjectStore {
   }
 
   // Validate and persist a new job before adding it to the worker queue.
-  async enqueue(id, kind = 'initial', feature) {
+  async enqueue(id, kind, feature) {
     const project = await this.get(id);
-    if (!['initial', 'directories', 'flow', 'architecture', 'nouns', 'areas', 'sequence',
-      'endpoints', 'presentation']
-      .includes(kind))
-      throw fail('Unknown analysis job kind.');
+    if (!ANALYSIS_JOB_KINDS.has(kind)) throw fail('Unknown analysis job kind.');
     if (this.edits.has(id)) throw fail('A diagram edit is being saved. Try again shortly.', 409);
     if (isJobActive(project.job))
       throw fail('This project already has an analysis job. Wait for it or cancel it first.', 409);
@@ -572,7 +570,7 @@ export class ProjectStore {
           createEmptyUnderstanding(),
         );
         const graph = (understanding.architectures || []).find(
-          // Find any saved diagram by its stable ID, including the initial overview.
+          // Find the saved diagram by its stable ID.
           (entry) => entry.id === diagramId,
         );
         if (!graph) throw fail('Architecture diagram not found.', 404);

@@ -197,7 +197,7 @@ export function renderArchitectureView(project, graph, { projectUrl, actionsBusy
   const views = project.architectures || [];
   const navigation = renderArchitectureNavigation(views, graph, projectUrl);
   if (!graph) {
-    const generatingDiagram = ['initial', 'architecture'].includes(project.job?.kind) &&
+    const generatingDiagram = project.job?.kind === 'architecture' &&
       ['queued', 'running'].includes(project.job.status);
     const message = generatingDiagram
       ? 'Analysis is in progress. Saved diagrams will appear here as they finish.'
@@ -398,8 +398,7 @@ function renderArchitectureFigure(project, graph) {
             <div class="graph-empty">
               <h3>No components in this diagram</h3>
               <p>
-                All nodes have been removed. Generate a new architecture view, or analyze the
-                project to rebuild its overall diagram.
+                All nodes have been removed. Use New Analysis to create another diagram.
               </p>
             </div>
           `

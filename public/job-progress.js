@@ -6,14 +6,11 @@ export function getJobAnalysisTargets(project) {
   if (job.kind === 'endpoints')
     return (project.endpointAnalyses?.length ?? (active && job.analysisId))
       ? [{ tab: 'endpoints', selection: '', label: 'Open analysis' }] : [];
-  const targets = [];
-  const hasDirectories = project.hasDirectoryAnalysis ??
-    (active && job.analysisId === 'directories');
-  if (['initial', 'directories'].includes(job.kind) && hasDirectories)
-    targets.push({ tab: 'directories', selection: '', label: 'Open directories' });
+  if (job.kind === 'directories')
+    return (project.hasDirectoryAnalysis ?? (active && job.analysisId === 'directories'))
+      ? [{ tab: 'directories', selection: '', label: 'Open directories' }] : [];
 
   const KINDS = {
-    initial: ['architectures', 'architecture'],
     architecture: ['architectures', 'architecture'],
     flow: ['flows', 'flows'],
     nouns: ['nounAnalyses', 'nouns'],
@@ -21,10 +18,9 @@ export function getJobAnalysisTargets(project) {
     sequence: ['sequences', 'sequences'],
     presentation: ['presentations', 'presentations'],
   };
-  const target = KINDS[job.kind];
-  if (!target) return targets;
-  const [collection, tab] = target;
-  const id = job.kind === 'initial' ? 'overview' : job.resultId || job.analysisId;
+  if (!Object.hasOwn(KINDS, job.kind)) return [];
+  const [collection, tab] = KINDS[job.kind];
+  const id = job.resultId || job.analysisId;
   const analyses = project[collection];
   const exists = id && analyses?.some(
     // Deleted results must not link to an unrelated default selection.
@@ -33,12 +29,12 @@ export function getJobAnalysisTargets(project) {
   // A running revision already identifies its saved result before the source scan returns.
   const hasTarget = exists || (active && !analyses && job.analysisId);
   // A first run has no type tab until it saves a result.
-  if (hasTarget || (active && analyses?.length)) targets.push({
+  if (hasTarget || (active && analyses?.length)) return [{
     tab, selection: hasTarget ? id : '',
-    label: job.kind === 'initial' ? 'Open architecture' : 'Open analysis',
-  });
+    label: 'Open analysis',
+  }];
 
-  return targets;
+  return [];
 }
 
 // Allow dismissal only after a real analysis job has reached a terminal state.

@@ -38,6 +38,17 @@ async function waitFor(check) {
   }
 }
 
+// Finish a fixture analysis before another test action uses its saved result.
+async function runFixtureAnalysis(store, projectId, kind, request) {
+  await store.enqueue(projectId, kind, request);
+  // Wait for result files and job metadata to finish saving.
+  await waitFor(() => !store.analysisJobs.isRunning);
+  const { job } = await store.get(projectId);
+  assert.equal(job.status, 'completed', job.message);
+
+  return job;
+}
+
 // Create a citation to the fixture's main function.
 const createSourceCitation = () => ({ path: 'src/main.ts', line: 1, symbol: 'main' });
 
@@ -316,7 +327,7 @@ test('analysis actions preserve result identity, requests, baselines, and unrela
   // Drain background writes before the fixture is removed.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'directories');
   // Wait for each single-stage job before inspecting the saved document.
   const finish = () => waitFor(() => !store.analysisJobs.isRunning);
   // Read raw saved results so presentation metadata cannot mask unintended edits.
@@ -403,6 +414,11 @@ test('analysis actions preserve result identity, requests, baselines, and unrela
   }
 
   // Copies of the system overview must rerun as overall architecture, without a question.
+  const withOverview = await saved();
+  withOverview.architectures.unshift({
+    ...withOverview.architectures[0], id: 'overview', requestedQuestion: null,
+  });
+  await writeJson(store.path(project.id, 'understanding.json'), withOverview);
   const overviewCopy = await store.changeAnalysis(project.id, 'architecture', 'overview', 'duplicate');
   const overviewJob = await store.changeAnalysis(project.id, 'architecture', overviewCopy.analysisId, 'rerun');
   assert.equal(overviewJob.feature, null);
@@ -440,14 +456,15 @@ test('modification prompts revise selected results and survive later reruns', as
   // Drain the worker before removing the temporary project.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'directories');
   // Finish a single queued job before inspecting its saved result.
   const finish = () => waitFor(() => !store.analysisJobs.isRunning);
   // Inspect storage metadata as well as the browser presentation.
   const saved = () => readFile(store.path(project.id, 'understanding.json'), 'utf8').then(JSON.parse);
   await finish();
-  for (const [stage, request] of [['architecture', 'Explain main'], ['flow', 'Trace main'],
-    ['nouns', 'Main concepts'], ['sequence', 'Diagram main']]) {
+  for (const [stage, request] of [['architecture', 'Explain the CLI design'],
+    ['architecture', 'Explain main'], ['flow', 'Trace main'], ['nouns', 'Main concepts'],
+    ['sequence', 'Diagram main']]) {
     await store.enqueue(project.id, stage, request);
     await finish();
   }
@@ -521,7 +538,7 @@ test('modification prompts revise selected results and survive later reruns', as
   await assert.rejects(store.changeAnalysis(project.id, 'directories', 'directories',
     'modify', 'Explain more'), { status: 400 });
   for (const prompt of [undefined, null, 12, '', '   ', 'a'.repeat(4001)])
-    await assert.rejects(store.changeAnalysis(project.id, 'architecture', 'overview',
+    await assert.rejects(store.changeAnalysis(project.id, 'architecture', 'missing',
       'modify', prompt), { status: 400 });
   await assert.rejects(store.changeAnalysis(project.id, 'architecture', 'missing',
     'modify', 'Explain more'), { status: 404 });
@@ -668,18 +685,15 @@ test('targeted reruns retain results through failure, cancellation, and restart'
 });
 
 // Verify project persistence, analysis stages, flows, and source freshness.
-test('projects persist, deduplicate canonical paths, analyze in stages, trace flows, and detect stale source', async (context) => {
+test('projects persist, deduplicate paths, and detect stale sources', async (context) => {
   const setup = await createProjectFixture(context);
   const store = new ProjectStore({ ...setup, run: runFakeAnalysis });
   // Stop the project's worker and pending writes after the test.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root, name: 'My CLI' });
-  await store.enqueue(project.id, 'initial');
   assert.equal(project.id, 'demo-project');
-  await waitFor(
-    // Wait for the initial project analysis to finish.
-    async () => (await store.get(project.id)).job.status === 'completed',
-  );
+  await runFixtureAnalysis(store, project.id, 'directories');
+  await runFixtureAnalysis(store, project.id, 'architecture', 'Explain the CLI design');
   let view = await store.view(project.id);
   assert.equal(view.name, 'My CLI');
   assert.equal(view.review.current, true);
@@ -711,7 +725,7 @@ test('projects persist, deduplicate canonical paths, analyze in stages, trace fl
   assert.deepEqual(view.review.changedFiles, ['src/main.ts']);
   assert.equal(view.flows[0].phases[0].steps[0].source.stale, true);
   // Reanalyzing the diagram must not mark the old flow's references fresh.
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'architecture', 'Explain the CLI design');
   await waitFor(
     // Wait for reanalysis before checking older flow freshness.
     async () => (await store.get(project.id)).job.status === 'completed',
@@ -735,11 +749,8 @@ test('directory-only reruns re-index source and preserve other analyses through 
   // Drain any in-flight job before deleting the temporary project.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
-  await waitFor(
-    // Finish initial directory and architecture analysis before seeding other results.
-    () => !store.analysisJobs.isRunning,
-  );
+  await runFixtureAnalysis(store, project.id, 'directories');
+  await runFixtureAnalysis(store, project.id, 'architecture', 'Explain the CLI design');
   for (const kind of ['flow', 'nouns', 'sequence']) {
     await store.enqueue(project.id, kind, 'Run main');
     await waitFor(
@@ -898,11 +909,8 @@ test('next prompts are saved once, refreshed with analysis history, and retained
   // Drain the worker before removing this test's project and stored results.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
-  await waitFor(
-    // Wait for both initial stages and their prompt suggestions to be committed.
-    () => !store.analysisJobs.isRunning,
-  );
+  await runFixtureAnalysis(store, project.id, 'directories');
+  await runFixtureAnalysis(store, project.id, 'architecture', 'Explain the CLI design');
   const file = store.path(project.id, 'understanding.json');
   let saved = JSON.parse(await readFile(file, 'utf8'));
   assert.equal(calls.length, 2);
@@ -1008,13 +1016,15 @@ test('analysis freshness preserves each result baseline and lists all changed fi
   // Finish all pending writes before the temporary fixture is removed.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'directories');
   // Wait for the worker to release its slot before queuing the next analysis.
   const waitForIdle = () => waitFor(
     // Observe the worker slot after all job metadata has been saved.
     () => !store.analysisJobs.isRunning,
   );
   await waitForIdle();
+  const baselineDiagram = await runFixtureAnalysis(store, project.id, 'architecture',
+    'Explain the CLI design');
   await store.enqueue(project.id, 'flow', 'Run the CLI');
   await waitForIdle();
   await store.enqueue(project.id, 'architecture', 'Show the CLI');
@@ -1057,7 +1067,8 @@ test('analysis freshness preserves each result baseline and lists all changed fi
   assert.equal(view.architectures[1].review.current, false);
   assert.equal(view.flows[0].review.current, false);
 
-  await store.enqueue(project.id, 'initial');
+  await runFixtureAnalysis(store, project.id, 'directories');
+  await store.changeAnalysis(project.id, 'architecture', baselineDiagram.resultId, 'rerun');
   await waitForIdle();
   view = await store.view(project.id);
   assert.equal(view.directoryReview.current, true);
@@ -1124,9 +1135,9 @@ test('full baselines detect uncited, binary, oversized, and snapshot-omitted fil
   // Drain analysis before removing the large fixture.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'directories');
   await waitFor(
-    // Wait for both analysis results and debug indexes to finish saving.
+    // Wait for the saved guide and its debug index.
     () => !store.analysisJobs.isRunning,
   );
   const path = store.path(project.id, 'understanding.json');
@@ -1135,7 +1146,6 @@ test('full baselines detect uncited, binary, oversized, and snapshot-omitted fil
   assert.equal(Object.keys(saved.directoryAnalysis.baseline.files).length, 610);
   assert.equal(saved.directoryAnalysis.baseline.files['image.bin'], fingerprint(Buffer.from([0, 1, 2])));
   assert.equal(saved.directoryAnalysis.baseline.files['ignored.txt'], undefined);
-  assert.deepEqual(saved.directoryAnalysis.baseline.files, saved.architectures[0].baseline.files);
   assert.equal(saved.directoryAnalysis.coverage.included, 600);
   const history = store.path(project.id, `last_jobs/${(await store.get(project.id)).job.id}`);
   const omitted = 'extra/file-99.ts';
@@ -1167,38 +1177,38 @@ test('analysis baselines and citations retain snapshot hashes when live files ch
   // Finish job metadata before fixture teardown.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'directories');
   await waitFor(
-    // Wait for both stages to use the captured source version.
+    // Wait for the directory guide to save the captured source version.
     () => !store.analysisJobs.isRunning,
   );
   const saved = JSON.parse(await readFile(store.path(project.id, 'understanding.json'), 'utf8'));
-  for (const analysis of [saved.directoryAnalysis, saved.architectures[0]])
-    assert.equal(analysis.baseline.files['src/main.ts'], fingerprint(original));
+  assert.equal(saved.directoryAnalysis.baseline.files['src/main.ts'], fingerprint(original));
   const { citationId } = saved.directoryAnalysis.sources[0];
   assert.deepEqual(saved.directoryAnalysis.directories[0].sources[0], { citationId });
-  assert.deepEqual(saved.architectures[0].nodes[0].sources[0], { citationId });
   const { citations } = JSON.parse(await readFile(store.path(project.id, 'citations.json')));
   assert.deepEqual(Object.keys(citations), [citationId]);
   assert.deepEqual(citations[citationId].lines, [original.trimEnd()]);
   const view = await store.view(project.id);
   assert.deepEqual(view.directoryReview.changedFiles, ['src/main.ts']);
-  assert.equal(view.architectures[0].nodes[0].sources[0].stale, true);
+  assert.equal(view.tree.sources[0].stale, true);
 });
 
-// Keep evidence through partial failures and remove it only after its final owner is gone.
+// Keep evidence through failures and remove it only after its final owner is gone.
 test('completed jobs prune orphan citations across the whole project', async (context) => {
   const setup = await createProjectFixture(context);
   const store = new ProjectStore({ ...setup, run: runFakeAnalysis });
   // Finish outstanding metadata writes before fixture teardown.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
+  await runFixtureAnalysis(store, project.id, 'directories');
+  const diagram = await runFixtureAnalysis(store, project.id, 'architecture', 'Explain main');
   // Wait for the worker to release the project between edits.
   const settled = () => !store.analysisJobs.isRunning;
-  await waitFor(settled);
   const { citationId } = (await store.view(project.id)).tree.sources[0];
-  const copy = await store.changeAnalysis(project.id, 'architecture', 'overview', 'duplicate');
+  const copy = await store.changeAnalysis(
+    project.id, 'architecture', diagram.resultId, 'duplicate',
+  );
   const path = store.path(project.id, 'citations.json');
   const saved = JSON.parse(await readFile(path));
   assert.equal(Object.keys(saved)[0], 'schemaVersion');
@@ -1208,29 +1218,26 @@ test('completed jobs prune orphan citations across the whole project', async (co
   await writeJson(path, { citations: saved.citations });
   await writeFile(join(setup.root, 'src/main.ts'), '// new source\n');
 
-  // Commit the directories stage and fail the following stage of the same job.
-  store.run = (options) => {
-    if (options.schemaPath.endsWith('architecture.schema.json')) throw new Error('Stage failed');
-    return runFakeAnalysis(options);
-  };
-  await store.enqueue(project.id, 'initial');
+  // Fail the refresh before it can replace the saved directory guide and its evidence.
+  store.run = () => { throw new Error('Directory analysis failed'); };
+  await store.enqueue(project.id, 'directories');
   await waitFor(settled);
-  const partial = await store.view(project.id);
-  assert.equal(partial.job.status, 'failed');
-  const nextId = partial.tree.sources[0].citationId;
-  assert.notEqual(nextId, citationId);
-  assert.deepEqual((await store.citation(project.id, nextId)).lines, ['// new source']);
+  const failed = await store.view(project.id);
+  assert.equal(failed.job.status, 'failed');
+  assert.equal(failed.tree.sources[0].citationId, citationId);
   const orphan = await store.citation(project.id, 'orphan');
   assert.deepEqual(orphan.lines, saved.citations.orphan.lines);
 
   store.run = runFakeAnalysis;
-  await store.enqueue(project.id, 'initial');
-  await waitFor(settled);
-  assert.equal((await store.get(project.id)).job.status, 'completed');
+  await runFixtureAnalysis(store, project.id, 'directories');
+  const nextId = (await store.view(project.id)).tree.sources[0].citationId;
+  assert.notEqual(nextId, citationId);
+  assert.deepEqual((await store.citation(project.id, nextId)).lines, ['// new source']);
   assert.deepEqual(Object.keys(JSON.parse(await readFile(path)).citations).sort(),
     [nextId, citationId].sort());
 
   await store.changeAnalysis(project.id, 'architecture', copy.analysisId, 'delete');
+  await store.changeAnalysis(project.id, 'architecture', diagram.resultId, 'delete');
   await store.enqueue(project.id, 'directories');
   await waitFor(settled);
   const pruned = JSON.parse(await readFile(path));
@@ -1333,7 +1340,7 @@ test('projects can be renamed without moving their root or saved data', async (c
   // Close the worker after checking rename behavior.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root, name: 'codescope' });
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'directories');
   await waitFor(
     // Complete analysis before comparing its saved data across a rename.
     () => !store.analysisJobs.isRunning,
@@ -1480,13 +1487,12 @@ test('architecture questions save separate diagrams, preserve old results, and r
   // Simulate focused diagrams while recording requested stages.
   const run = async (options) => {
     calls.push(options.schemaPath.split('/').at(-1));
-    if (options.prompt.includes('user-requested architecture question')) {
-      assert.ok(
-        questions.some(
-          // Confirm the prompt includes one of the requested architecture questions.
-          (question) => options.prompt.includes(JSON.stringify(question)),
-        ),
-      );
+    if (questions.some(
+      // Match the requested question in the task, excluding prior questions in context.
+      (question) => options.prompt.includes(
+        `focused component diagram: ${JSON.stringify(question)}`,
+      ),
+    )) {
       return { ...OUTPUTS.architecture(), title: `Focused view ${++focused}` };
     }
 
@@ -1497,7 +1503,9 @@ test('architecture questions save separate diagrams, preserve old results, and r
   // Close the project store after the diagram test.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
+  await runFixtureAnalysis(store, project.id, 'directories');
+  const firstDiagram = await runFixtureAnalysis(store, project.id, 'architecture',
+    'Explain the CLI design');
 
   // Wait for the current project job to complete.
   const waitForCompletion = () =>
@@ -1506,10 +1514,11 @@ test('architecture questions save separate diagrams, preserve old results, and r
       async () => (await store.get(project.id)).job.status === 'completed',
     );
 
-  await waitForCompletion();
-  const initial = JSON.parse(await readFile(store.path(project.id, 'understanding.json'), 'utf8'));
-  assert.equal(Object.hasOwn(initial, 'architecture'), false);
-  assert.equal(initial.architectures[0].id, 'overview');
+  const firstSaved = JSON.parse(
+    await readFile(store.path(project.id, 'understanding.json'), 'utf8'),
+  );
+  assert.equal(Object.hasOwn(firstSaved, 'architecture'), false);
+  assert.equal(firstSaved.architectures[0].id, firstDiagram.resultId);
   await store.enqueue(project.id, 'flow', 'Run main');
   await waitForCompletion();
 
@@ -1571,7 +1580,7 @@ test('architecture questions save separate diagrams, preserve old results, and r
     'export function main() { return "changed"; }\n',
   );
   assert.equal((await store.view(project.id)).architectures[1].nodes[0].sources[0].stale, true);
-  await store.enqueue(project.id, 'initial');
+  await store.changeAnalysis(project.id, 'architecture', firstDiagram.resultId, 'rerun');
   await waitForCompletion();
   view = await store.view(project.id);
   assert.equal(view.architectures.length, 3);
@@ -1608,7 +1617,7 @@ test('node deletion persists for one diagram, removes all incident edges, and su
   // Close the project store after the deletion test.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'architecture', 'Explain the CLI design');
 
   // Wait for analysis before inspecting the edited graph.
   const waitForCompletion = () =>
@@ -1658,7 +1667,8 @@ test('node deletion persists for one diagram, removes all incident edges, and su
   await assert.rejects(store.deleteArchitectureNode('missing', diagramId, 'cli'), { status: 404 });
   assert.equal(await readFile(file, 'utf8'), afterDeletion);
   assert.equal(
-    (await store.deleteArchitectureNode(project.id, 'overview', 'cache')).deletedConnections,
+    (await store.deleteArchitectureNode(project.id, before.architectures[0].id, 'cache'))
+      .deletedConnections,
     4,
   );
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')).architectures[1], saved.architectures[1]);
@@ -1758,9 +1768,9 @@ test('sequences run on demand and preserve diagrams and baselines across job lif
   assert.equal((await store.get(project.id)).job.status, 'cancelled');
   await writeFile(join(setup.root, 'src/main.ts'), 'export function main() { return "new"; }\n');
   store.run = runFakeAnalysis;
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'directories');
   await waitFor(
-    // Initial reanalysis must preserve both historical sequence diagrams.
+    // Directory analysis must preserve both saved sequence diagrams.
     () => !store.analysisJobs.isRunning,
   );
   const changed = await store.view(project.id);
@@ -1865,14 +1875,14 @@ test('nouns analyses run on demand, retain separate scopes, and survive scans an
   }
 
   await writeFile(join(setup.root, 'src/main.ts'), 'export function main() { return "changed"; }\n');
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'architecture', 'Explain the CLI design');
   await waitForIdle();
   view = await store.view(project.id);
   assert.equal(view.nounAnalyses.length, 2);
   assert.equal(view.nounAnalyses[0].nouns[0].sources[0].stale, true);
   assert.equal(view.nounAnalyses[1].relationships[0].sources[0].stale, true);
   assert.equal(view.architectures[0].nodes[0].sources[0].stale, false);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 3);
   await store.close();
   const reopened = new ProjectStore({ dataDirectory: setup.dataDirectory, run });
   // Close the reopened store after checking durable noun IDs and evidence.
@@ -2000,7 +2010,7 @@ test('project deletion persists, preserves source, and permits adding the direct
   // Finish all store work before removing the fixture.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'directories');
   await waitFor(
     // Wait for every analysis file to be saved before deleting it.
     () => !store.analysisJobs.isRunning,
@@ -2072,7 +2082,7 @@ test('project deletion stops running and queued jobs and excludes concurrent mut
     await store.close();
   });
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'directories');
   await waitFor(
     // Wait for the fake worker to accept cancellation.
     () => entered,
@@ -2081,7 +2091,7 @@ test('project deletion stops running and queued jobs and excludes concurrent mut
   await mkdir(queuedRoot);
   await writeFile(join(queuedRoot, 'README.md'), '# Queued\n');
   const queued = await store.add({ path: queuedRoot });
-  const queuedJob = await store.enqueue(queued.id, 'initial');
+  const queuedJob = await store.enqueue(queued.id, 'directories');
   assert.equal(queuedJob.status, 'queued');
   await store.deleteProject(queued.id);
   assert.equal(store.analysisJobs.pendingCount, 0);
@@ -2091,7 +2101,7 @@ test('project deletion stops running and queued jobs and excludes concurrent mut
     // Confirm deletion has acquired its lock and signalled the worker.
     () => aborted,
   );
-  await assert.rejects(store.enqueue(project.id), { status: 409 });
+  await assert.rejects(store.enqueue(project.id, 'directories'), { status: 409 });
   await assert.rejects(store.deleteArchitectureNode(project.id, 'overview', 'cli'), { status: 409 });
   await assert.rejects(store.deleteProject(project.id), { status: 409 });
   await assert.rejects(store.cancel(project.id), { status: 409 });
@@ -2119,21 +2129,22 @@ test('diagram edits exclude concurrent edits and analysis jobs to prevent lost J
   // Close the store after checking edit serialization.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'architecture', 'Explain the CLI design');
   await waitFor(
-    // Wait for the initial graph to finish before testing edit locks.
+    // Wait for the graph to finish before testing edit locks.
     async () => (await store.get(project.id)).job.status === 'completed',
   );
-  const first = store.deleteArchitectureNode(project.id, 'overview', 'cache');
-  const second = store.deleteArchitectureNode(project.id, 'overview', 'storage');
-  const job = store.enqueue(project.id, 'initial');
+  const diagramId = (await store.get(project.id)).job.resultId;
+  const first = store.deleteArchitectureNode(project.id, diagramId, 'cache');
+  const second = store.deleteArchitectureNode(project.id, diagramId, 'storage');
+  const job = store.enqueue(project.id, 'directories');
   await assert.rejects(store.deleteProject(project.id), { status: 409 });
   await assert.rejects(second, { status: 409 });
   await assert.rejects(job, { status: 409 });
   await first;
   assert.deepEqual(
     (await store.view(project.id)).architectures[0].nodes.map(
-      // Read remaining overview node identifiers after the concurrent edit.
+      // Read remaining node identifiers after the concurrent edit.
       (node) => node.id,
     ),
     ['cli', 'storage'],
@@ -2157,7 +2168,7 @@ test('diagram edits exclude concurrent edits and analysis jobs to prevent lost J
     // Wait until the fake analysis stage holds the worker.
     () => entered,
   );
-  await assert.rejects(store.deleteArchitectureNode(project.id, 'overview', 'storage'), {
+  await assert.rejects(store.deleteArchitectureNode(project.id, diagramId, 'storage'), {
     status: 409,
   });
   await store.cancel(project.id);
@@ -2165,10 +2176,10 @@ test('diagram edits exclude concurrent edits and analysis jobs to prevent lost J
     // Wait until the cancelled analysis is persisted.
     async () => (await store.get(project.id)).job.status === 'cancelled',
   );
-  await store.deleteArchitectureNode(project.id, 'overview', 'storage');
+  await store.deleteArchitectureNode(project.id, diagramId, 'storage');
   assert.deepEqual(
     (await store.view(project.id)).architectures[0].nodes.map(
-      // Read remaining overview nodes after editing becomes available again.
+      // Read remaining diagram nodes after editing becomes available again.
       (node) => node.id,
     ),
     ['cli'],
@@ -2216,7 +2227,7 @@ test('queue permits one worker, supports active cancellation, and marks interrup
   // Close the queued-job store after the test.
   context.after(() => store.close());
   const first = await store.add({ path: setup.root });
-  await store.enqueue(first.id, 'initial');
+  await store.enqueue(first.id, 'directories');
   await waitFor(
     // Wait until the first job enters its blocked stage.
     () => entered,
@@ -2225,7 +2236,7 @@ test('queue permits one worker, supports active cancellation, and marks interrup
   await mkdir(join(otherRoot, 'src'), { recursive: true });
   await writeFile(join(otherRoot, 'src/main.ts'), 'export function main() {}\n');
   const second = await store.add({ path: otherRoot });
-  await store.enqueue(second.id, 'initial');
+  await store.enqueue(second.id, 'directories');
   assert.equal((await store.get(second.id)).job.status, 'queued');
   const activeJob = structuredClone((await store.get(first.id)).job);
   await store.renameProject(first.id, 'Renamed while running');
@@ -2233,7 +2244,7 @@ test('queue permits one worker, supports active cancellation, and marks interrup
   const queuedJob = structuredClone((await store.get(second.id)).job);
   await store.renameProject(second.id, 'Renamed while queued');
   assert.deepEqual((await store.get(second.id)).job, queuedJob);
-  await assert.rejects(store.enqueue(first.id), { status: 409 });
+  await assert.rejects(store.enqueue(first.id, 'directories'), { status: 409 });
   await store.cancel(first.id);
   await waitFor(
     // Wait for the second queued project to complete.
@@ -2312,7 +2323,7 @@ test('last_jobs retains three started jobs per project and preserves saved resul
   // Finish outstanding work before the fixture directory is removed.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'directories');
   await waitFor(
     // Wait for final debug metadata as well as the generated results.
     () => !store.analysisJobs.isRunning,
@@ -2326,11 +2337,11 @@ test('last_jobs retains three started jobs per project and preserves saved resul
     await readFile(join(setup.root, 'src/main.ts'), 'utf8'),
   );
   await readFile(join(initialDirectory, 'directories.schema.json'));
-  await readFile(join(initialDirectory, 'architecture.schema.json'));
   await readFile(join(initialDirectory, 'directories.prompt.txt'));
-  await readFile(join(initialDirectory, 'architecture.prompt.txt'));
   await readFile(join(initialDirectory, 'directories.result.json'));
-  await readFile(join(initialDirectory, 'architecture.result.json'));
+  await assert.rejects(readFile(join(initialDirectory, 'architecture.prompt.txt')), {
+    code: 'ENOENT',
+  });
   await readFile(join(initialDirectory, 'index.json'));
   const initialMetadata = JSON.parse(await readFile(join(initialDirectory, 'job.json'), 'utf8'));
   assert.equal(initialMetadata.status, 'completed');
@@ -2371,10 +2382,7 @@ test('last_jobs retains three started jobs per project and preserves saved resul
   await mkdir(otherRoot);
   await writeFile(join(otherRoot, 'README.md'), '# Other project\n');
   const other = await store.add({ path: otherRoot });
-  await waitFor(
-    // Wait for the other project's index-only job to finish.
-    () => !store.analysisJobs.isRunning,
-  );
+  assert.equal((await store.view(other.id)).job, null);
   assert.deepEqual((await readdir(history)).sort(), entries.sort());
   await assert.rejects(readdir(store.path(other.id, 'last_jobs')), { code: 'ENOENT' });
 });
@@ -2388,7 +2396,7 @@ test('job history uses recorded start times and preserves interrupted files', as
     root: setup.root,
     job: {
       id: 'interrupted-job',
-      kind: 'initial',
+      kind: 'directories',
       status: 'running',
       startedAt: '2026-11-18T10:00:00.000Z',
       message: 'Analyzing source.',
@@ -2410,7 +2418,7 @@ test('job history uses recorded start times and preserves interrupted files', as
     await writeFile(join(directory, 'extra-debug.txt'), `debug ${id}`);
     const timestamp = `2026-11-18T09:00:0${index}.000Z`;
     await writeJson(join(directory, 'job.json'), {
-      id, kind: 'initial', status: 'completed', startedAt: timestamp,
+      id, kind: 'directories', status: 'completed', startedAt: timestamp,
       finishedAt: timestamp, createdAt: timestamp, updatedAt: timestamp,
       message: 'Analysis is ready.',
       messages: [{ message: 'Analysis is ready.', timestamp }],
@@ -2630,7 +2638,8 @@ test('failed analysis retains completed results and makes the failure retryable'
   // Close the retry test's project store.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
+  await runFixtureAnalysis(store, project.id, 'directories');
+  await store.enqueue(project.id, 'architecture', 'Explain the CLI design');
   await waitFor(
     // Wait for the simulated provider failure to be saved.
     async () => (await store.get(project.id)).job.status === 'failed',
@@ -2646,19 +2655,14 @@ test('failed analysis retains completed results and makes the failure retryable'
   );
   const failedDirectory = store.path(project.id, `last_jobs/${view.job.id}`);
   await readFile(join(failedDirectory, 'source/src/main.ts'));
-  await readFile(join(failedDirectory, 'directories.result.json'));
   await readFile(join(failedDirectory, 'architecture.schema.json'));
   await readFile(join(failedDirectory, 'architecture.prompt.txt'));
   const saved = JSON.parse(await readFile(join(failedDirectory, 'job.json'), 'utf8'));
   assert.equal(saved.status, 'failed');
   assert.deepEqual(saved.diagnostics, diagnostics);
   store.run = runFakeAnalysis;
-  await store.enqueue(project.id);
-  await waitFor(
-    // Wait for the retried analysis to finish successfully.
-    async () => (await store.get(project.id)).job.status === 'completed',
-  );
-  assert.equal((await store.view(project.id)).architectures[0].id, 'overview');
+  const retry = await runFixtureAnalysis(store, project.id, saved.kind, saved.feature);
+  assert.equal((await store.view(project.id)).architectures[0].id, retry.resultId);
   assert.equal((await store.get(project.id)).job.diagnostics, undefined);
 });
 
@@ -2698,7 +2702,7 @@ test('HTTP prompt viewer exposes saved inputs during and after analysis', async 
   });
   const base = `http://127.0.0.1:${app.address().port}`;
   const project = await store.add({ path: setup.root });
-  await store.enqueue(project.id, 'initial');
+  await store.enqueue(project.id, 'directories');
   // Wait until the runner receives the directory prompt.
   await waitFor(() => inputs.length === 1);
   const jobId = (await store.get(project.id)).job.id;
@@ -2721,28 +2725,19 @@ test('HTTP prompt viewer exposes saved inputs during and after analysis', async 
   await mkdir(otherRoot);
   await writeFile(join(otherRoot, 'README.md'), '# Queued project');
   const other = await store.add({ path: otherRoot });
-  await store.enqueue(other.id, 'initial');
+  await store.enqueue(other.id, 'directories');
   const otherJob = (await store.get(other.id)).job;
   const queuedUrl = `${base}/api/projects/${other.id}/jobs/${otherJob.id}/prompts`;
   assert.deepEqual((await (await fetch(queuedUrl)).json()).prompts, []);
   assert.equal((await fetch(`${base}/api/projects/${other.id}/jobs/${jobId}/prompts`)).status, 404);
   await store.cancel(other.id);
 
-  finishStage();
-  // Wait until the second stage is running before inspecting both saved prompts.
-  await waitFor(() => inputs.length === 2);
-  const second = await (await fetch(url)).json();
-  assert.deepEqual(second.prompts, [first.prompts[0], { stage: 'architecture',
-    path: join(first.directory, 'architecture.prompt.txt'), content: inputs[1].prompt,
-    schema: { path: inputs[1].schemaPath, content: await readFile(inputs[1].schemaPath, 'utf8') },
-  }]);
-  assert.deepEqual(JSON.parse(second.prompts[1].schema.content), SCHEMAS.architecture);
   await writeFile(join(first.directory, 'private-debug.txt'), 'Unrelated debug data');
   finishStage();
   // Wait for final job metadata as well as the result.
   await waitFor(() => !store.analysisJobs.isRunning);
   assert.equal((await store.get(project.id)).job.status, 'completed');
-  assert.deepEqual(await (await fetch(`${url}?path=private-debug.txt`)).json(), second);
+  assert.deepEqual(await (await fetch(`${url}?path=private-debug.txt`)).json(), first);
 
   // Show historical saved schemas even when they differ from today's definitions.
   const historicalSchema = '{"type":"object","properties":{"legacy":{"type":"string"}}}';
@@ -2751,8 +2746,7 @@ test('HTTP prompt viewer exposes saved inputs during and after analysis', async 
   assert.equal(historical.prompts[0].schema.content, historicalSchema);
   await rm(inputs[0].schemaPath);
   const missingSchema = await (await fetch(url)).json();
-  assert.deepEqual(missingSchema.prompts[0], { ...first.prompts[0], schema: null });
-  assert.deepEqual(missingSchema.prompts[1], second.prompts[1]);
+  assert.deepEqual(missingSchema.prompts, [{ ...first.prompts[0], schema: null }]);
   await rm(first.directory, { recursive: true });
   assert.deepEqual((await (await fetch(url)).json()).prompts, []);
 });
@@ -2782,7 +2776,7 @@ test('HTTP enqueue rejects a missing project without creating a job', async (con
   const base = `http://127.0.0.1:${app.address().port}`;
 
   for (const [endpoint, body] of [
-    ['analysis', {}], ['directories', {}],
+    ['directories', {}],
     ['architecture', { question: 'Explain main()' }],
     ['flows', { feature: 'Trace main()' }],
     ['nouns', { scope: 'src/' }],
@@ -2908,6 +2902,13 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   assert.equal(initialView.hasDirectoryAnalysis, false);
   assert.deepEqual(initialView.architectures, []);
   assert.equal(initialView.codeScan.directories[0].files[0].symbols[0].name, 'main');
+  assert.equal(store.analysisJobs.isRunning, false);
+  const removedRoute = `/api/projects/${project.id}/analysis`;
+  assert.equal((await post(removedRoute, {})).status, 404);
+  assert.equal((await fetch(`${base}${removedRoute}`)).status, 404);
+  for (const kind of [undefined, 'initial'])
+    await assert.rejects(store.enqueue(project.id, kind), /Unknown analysis job kind/);
+  assert.equal((await store.get(project.id)).job, undefined);
   assert.equal((await post(`/api/projects/${project.id}/refresh`, {})).status, 404);
   assert.equal((await fetch(`${base}/api/projects/${project.id}/refresh`)).status, 404);
 
@@ -2933,11 +2934,9 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   assert.equal(directoryView.hasDirectoryAnalysis, true);
   assert.deepEqual(directoryView.architectures, []);
 
-  // Explicitly request the combined analysis for the saved overview actions below.
-  assert.equal((await post(`/api/projects/${project.id}/analysis`, {})).status, 202);
-  await waitFor(() => !store.analysisJobs.isRunning);
+  const firstDiagram = await runFixtureAnalysis(store, project.id, 'architecture', 'Explain main');
 
-  const actionsUrl = `/api/projects/${project.id}/analyses/architecture/overview`;
+  const actionsUrl = `/api/projects/${project.id}/analyses/architecture/${firstDiagram.resultId}`;
   assert.equal((await fetch(`${base}${actionsUrl}/duplicate`)).status, 405);
   assert.equal((await fetch(`${base}${actionsUrl}/duplicate`, { method: 'POST' })).status, 415);
   assert.equal((await post(`${actionsUrl}/delete`, {}, { Origin: 'https://untrusted.example' })).status, 403);
@@ -3087,7 +3086,6 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   assert.deepEqual(edited.architectures[1].nodes, []);
   assert.deepEqual(edited.architectures[1].edges, []);
   assert.equal(edited.architectures[0].nodes.length, 1);
-  assert.equal((await fetch(`${base}/api/projects/${project.id}/analysis`)).status, 405);
   assert.equal((await fetch(`${base}/api/projects`, { method: 'DELETE' })).status, 405);
   assert.equal((await fetch(`${base}/unknown`)).status, 404);
   const sequencesUrl = `/api/projects/${project.id}/sequences`;
