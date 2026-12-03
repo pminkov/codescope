@@ -257,7 +257,7 @@ export function renderArchitectureView(
   `;
 }
 
-// Render a component's description, tags, and navigable relationships.
+// Render a component's description, source evidence, and navigable relationships.
 export function renderNodeDetails(graph: Architecture, node: ArchitectureNode) {
   const related = graph.edges.filter(
     // Select incoming and outgoing connections for the component.
@@ -265,22 +265,8 @@ export function renderNodeDetails(graph: Architecture, node: ArchitectureNode) {
   );
   return /* HTML */ `
     <p class="node-description">${formatText(node.description)}</p>
+    ${renderSourceDisclosure(node.sources)}
     ${
-      node.tags?.length
-        ? /* HTML */ `
-            <div class="system-tables">
-              ${node.tags
-                .map(
-                  // Render a component's associated technology or data tag.
-                  (tag) => /* HTML */ `
-                    <code>${escape(tag)}</code>
-                  `,
-                )
-                .join('')}
-            </div>
-          `
-        : ''
-    }${renderSourceDisclosure(node.sources)}${
       related.length
         ? /* HTML */ `
             <section class="node-relationships">

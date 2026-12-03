@@ -415,8 +415,8 @@ test('architecture templates retain graph controls, related components, and empt
     scope: 'All source.',
     notes: [],
     nodes: [
-      { id: 'a', title: 'Caller', kind: 'module', description: 'Starts.', tags: [] },
-      { id: 'b', title: 'Store', kind: 'module', description: 'Saves.', tags: [] },
+      { id: 'a', title: 'Caller', kind: 'module', description: 'Starts.' },
+      { id: 'b', title: 'Store', kind: 'module', description: 'Saves.' },
     ],
     edges: [{ from: 'a', to: 'b', label: 'Save', description: 'Writes.', inferred: true }],
   };

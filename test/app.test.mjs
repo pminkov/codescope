@@ -139,7 +139,6 @@ const OUTPUTS = {
         title: 'CLI',
         kind: 'Application',
         description: 'Returns a greeting.',
-        tags: [],
         sources: [createSourceCitation()],
       },
     ],
@@ -745,11 +744,18 @@ test('projects persist, deduplicate paths, and detect stale sources', async (con
   assert.equal(view.architectures[0].nodes[0].sources[0].line, 1);
   assert.equal(Object.hasOwn(view, 'architecture'), false);
   assert.equal(view.flows.length, 0);
-  const saved = JSON.parse(await readFile(store.path(project.id, 'understanding.json'), 'utf8'));
-  // Older directory guides still load after removing technology tags.
+  const understandingPath = store.path(project.id, 'understanding.json');
+  const saved = JSON.parse(await readFile(understandingPath, 'utf8'));
+  // Obsolete directory and node metadata are removed when saved analyses load.
   saved.directoryAnalysis.stack = ['TypeScript'];
-  await writeJson(store.path(project.id, 'understanding.json'), saved);
-  assert.equal(Object.hasOwn(await store.view(project.id), 'stack'), false);
+  saved.architectures[0].nodes[0].tags = ['TypeScript'];
+  await writeJson(understandingPath, saved);
+  view = await store.view(project.id);
+  assert.equal(Object.hasOwn(view, 'stack'), false);
+  assert.equal(Object.hasOwn(view.architectures[0].nodes[0], 'tags'), false);
+  const migrated = JSON.parse(await readFile(understandingPath, 'utf8'));
+  delete saved.architectures[0].nodes[0].tags;
+  assert.deepEqual(migrated.architectures, saved.architectures);
   await assert.rejects(store.add({ path: `${setup.root}/../demo project` }), { status: 409 });
   await assert.rejects(store.add({ path: join(setup.root, 'README.md') }), { status: 400 });
   await assert.rejects(store.add({ path: 'relative/path' }), { status: 400 });

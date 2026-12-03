@@ -707,8 +707,8 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
 .system-branch { min-width: 0; display: flex; flex-direction: column; }
 .system-branch > .system-node { flex: 1; }
 .system-branch > .system-link::before { content: ''; position: absolute; left: 50%; top: 0; height: 16px; border-left: 1px solid var(--accent-line); }
-.system-tables, .system-endpoints { display: flex; flex-wrap: wrap; gap: 7px; margin: 18px 0; }
-.system-tables code, .system-endpoints code { font-size: 0.875rem; padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); background: var(--input); overflow-wrap: anywhere; min-width: 0; }
+.system-endpoints { display: flex; flex-wrap: wrap; gap: 7px; margin: 18px 0; }
+.system-endpoints code { font-size: 0.875rem; padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); background: var(--input); overflow-wrap: anywhere; min-width: 0; }
 .system-endpoints { flex-direction: column; align-items: flex-start; }
 .authorization-edge { pointer-events: none; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; z-index: -1; }
 #authorization-path { fill: none; stroke: var(--amber); stroke-width: 1.5; stroke-dasharray: 5 5; }

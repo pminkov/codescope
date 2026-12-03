@@ -61,7 +61,6 @@ const NODE = objectSchema({
   title: TEXT,
   kind: TEXT,
   description: TEXT,
-  tags: arraySchema(STRING, 12),
   sources: arraySchema(SOURCE, 12),
 });
 const NEXT_PROMPT = {

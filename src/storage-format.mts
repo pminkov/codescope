@@ -56,6 +56,22 @@ export async function readRegistry(path: string, fallback?: ProjectRecord[]): Pr
   return document.projects as ProjectRecord[];
 }
 
+// Remove obsolete tags from saved architecture nodes and report whether a write is needed.
+function removeLegacyArchitectureNodeTags(document: Record<string, unknown>) {
+  if (!Array.isArray(document.architectures)) return false;
+
+  let removed = false;
+  for (const diagram of document.architectures) {
+    if (!isRecord(diagram) || !Array.isArray(diagram.nodes)) continue;
+    for (const node of diagram.nodes) {
+      if (!isRecord(node) || !Object.hasOwn(node, 'tags')) continue;
+      delete node.tags;
+      removed = true;
+    }
+  }
+  return removed;
+}
+
 // Apply versioned migrations in memory and record whether the file needs saving.
 async function readUnderstandingDocument(path: string, fallback?: Partial<ProjectUnderstanding>) {
   const document = await readJson(path, fallback);
@@ -69,11 +85,13 @@ async function readUnderstandingDocument(path: string, fallback?: Partial<Projec
 
   // Drop obsolete project tags before reusing or saving an older directory guide.
   if (isRecord(document.directoryAnalysis)) delete document.directoryAnalysis.stack;
+  const removedNodeTags = removeLegacyArchitectureNodeTags(document);
 
   const citationIds = referencedCitationIds(document);
   // Saved results can predate today's model schemas and retain optional historical fields.
   const understanding = document as unknown as ProjectUnderstanding;
-  return { understanding, citationIds, migrated: storedVersion !== understanding.schemaVersion };
+  const migrated = storedVersion !== understanding.schemaVersion || removedNodeTags;
+  return { understanding, citationIds, migrated };
 }
 
 // Read analysis data at the current schema version.
