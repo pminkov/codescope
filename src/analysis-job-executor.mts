@@ -1,13 +1,12 @@
 import { resolve } from 'node:path';
 import type { AnalysisStage, SourceSnapshot } from '../shared/analysis.js';
 import type { AnalysisJob, JobDiagnostics, ProjectRecord } from '../shared/project.js';
-import { captureAnalysisResult, referencedCitationIds } from './citation-store.mjs';
 import { prepareJobHistory, pruneJobHistory } from './job-history.mjs';
 import type { ProjectIndex } from './project-index.mjs';
 import type { ProjectScanner } from './project-scanner.mjs';
 import { analyzeStage, assistantName, createSnapshot, type AssistantRunner } from './runner.mjs';
 import { mergeStageResult, savedAnalysisRevision } from './saved-analyses.mjs';
-import { CITATIONS_SCHEMA_VERSION, writeJson } from './storage-format.mjs';
+import { writeCitations, writeJson } from './storage-format.mjs';
 import type { ProjectStore } from './storage.mjs';
 
 const ANALYSIS_MESSAGES: Record<AnalysisStage, string> = {
@@ -114,8 +113,7 @@ export class AnalysisJobExecutor {
     const { projectPath, updateJob, loadProjectAnalyses, saveUnderstanding } = this.#persistence;
     const stage = job.kind;
     const { understanding, citations } = await loadProjectAnalyses(project, signal);
-    const citationPath = projectPath(project.id, 'citations.json');
-    const citationDocument = { schemaVersion: CITATIONS_SCHEMA_VERSION, citations };
+    const projectDirectory = projectPath(project.id, '.');
 
     signal.throwIfAborted();
     await updateJob(job, {
@@ -147,21 +145,15 @@ export class AnalysisJobExecutor {
     });
     signal.throwIfAborted();
     // Publish evidence first so an interrupted save can leave only unreferenced excerpts.
-    const { added, result } = captureAnalysisResult(validated, snapshot, citations);
+    const { added, result } = citations.captureAnalysisResult(validated, snapshot);
     const resultId = mergeStageResult(understanding, result, job, index, snapshot);
-    if (added) await writeJson(citationPath, citationDocument);
+    if (added) await writeCitations(projectDirectory, citations);
     await saveUnderstanding(project.id, understanding);
     await updateJob(job, { resultId });
 
     // Prune unreferenced evidence only after successfully saving the result.
     signal.throwIfAborted();
-    const retained = referencedCitationIds(understanding);
-    let removed = false;
-    for (const id of Object.keys(citations)) {
-      if (retained.has(id)) continue;
-      delete citations[id];
-      removed = true;
-    }
-    if (removed) await writeJson(citationPath, citationDocument);
+    if (citations.pruneUnreferenced(understanding))
+      await writeCitations(projectDirectory, citations);
   }
 }

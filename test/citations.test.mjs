@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractCitations, normalizeAnalysis } from '../src/citations.mjs';
-import { captureCitations, expandCitationReferences } from '../src/citation-store.mjs';
+import { ProjectCitationStore } from '../src/citation-store.mjs';
 import { formatText } from '../public/content.js';
 
 const OPTIONS = {
@@ -19,33 +19,35 @@ test('saved excerpts preserve lines and share identical context across citations
   const ranged = { path, line: 20, endLine: 23, symbol: 'main' };
   const step = { source: { ...ranged }, calls: [{ ...ranged, symbol: '' }] };
   const result = { steps: [step], sources: [{ path, line: 1 }, { path, line: 80 }] };
-  const citations = {};
+  const citations = new ProjectCitationStore();
   const snapshot = { sources: { [path]: lines.join('\r\n') + '\r\n' } };
-  assert.equal(captureCitations(result, snapshot, citations), true);
+  assert.equal(citations.capture(result, snapshot), true);
   const { citationId } = step.source;
-  assert.equal(Object.keys(citations).length, 3);
+  const excerpt = citations.get(citationId);
+  assert.equal(Object.keys(citations.toJSON()).length, 3);
   assert.deepEqual(step.source, { citationId });
   assert.deepEqual(step.calls[0], { citationId, symbol: '' });
-  assert.equal(citations[citationId].excerptStartLine, 10);
-  assert.equal(citations[citationId].hasMoreAfter, true);
-  assert.deepEqual(citations[citationId].lines, lines.slice(9, 43));
-  assert.deepEqual(citations[result.sources[0].citationId].lines, lines.slice(0, 21));
-  assert.deepEqual(citations[result.sources[1].citationId].lines, lines.slice(69));
-  assert.equal(citations[result.sources[1].citationId].hasMoreAfter, false);
+  assert.equal(excerpt.excerptStartLine, 10);
+  assert.equal(excerpt.hasMoreAfter, true);
+  assert.deepEqual(excerpt.lines, lines.slice(9, 43));
+  assert.deepEqual(citations.get(result.sources[0].citationId).lines, lines.slice(0, 21));
+  const lastLineExcerpt = citations.get(result.sources[1].citationId);
+  assert.deepEqual(lastLineExcerpt.lines, lines.slice(69));
+  assert.equal(lastLineExcerpt.hasMoreAfter, false);
 
   const endsAtExcerpt = { sources: [{ ...ranged }] };
-  captureCitations(endsAtExcerpt, { sources: { [path]: lines.slice(0, 43).join('\n') } }, citations);
+  citations.capture(endsAtExcerpt, { sources: { [path]: lines.slice(0, 43).join('\n') } });
   const endId = endsAtExcerpt.sources[0].citationId;
   assert.notEqual(endId, citationId);
-  assert.deepEqual(citations[endId].lines, citations[citationId].lines);
-  assert.equal(citations[endId].hasMoreAfter, false);
+  assert.deepEqual(citations.get(endId).lines, excerpt.lines);
+  assert.equal(citations.get(endId).hasMoreAfter, false);
 
   lines[79] = 'changed outside the excerpt';
   snapshot.sources[path] = lines.join('\n');
   const next = { sources: [{ ...ranged }] };
-  assert.equal(captureCitations(next, snapshot, citations), false);
+  assert.equal(citations.capture(next, snapshot), false);
   assert.deepEqual(next.sources[0], { citationId });
-  const expanded = expandCitationReferences(result, citations, { [path]: 'first-version' });
+  const expanded = citations.expandReferences(result, { [path]: 'first-version' });
   assert.deepEqual(expanded.steps[0].source, { ...ranged, citationId, hash: 'first-version' });
   assert.equal(expanded.steps[0].calls[0].symbol, '');
   assert.equal(Object.hasOwn(expanded.steps[0].source, 'lines'), false);
@@ -53,9 +55,9 @@ test('saved excerpts preserve lines and share identical context across citations
   lines[19] = 'changed citation';
   snapshot.sources[path] = lines.join('\n');
   const changed = { sources: [{ ...ranged }] };
-  assert.equal(captureCitations(changed, snapshot, citations), true);
+  assert.equal(citations.capture(changed, snapshot), true);
   assert.notEqual(changed.sources[0].citationId, citationId);
-  assert.equal(citations[citationId].lines[10], '  line 20');
+  assert.equal(citations.get(citationId).lines[10], '  line 20');
 });
 
 // Verify generated inline markers become structured evidence without changing identifiers.

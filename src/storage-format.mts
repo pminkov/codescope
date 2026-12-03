@@ -1,14 +1,15 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { CitationStore, ProjectUnderstanding } from '../shared/analysis.js';
+import type { CitationEntries, ProjectUnderstanding } from '../shared/analysis.js';
 import type { ProjectRecord } from '../shared/project.js';
-import { referencedCitationIds } from './citation-store.mjs';
+import { ProjectCitationStore, referencedCitationIds } from './citation-store.mjs';
 import { hasErrorCode, isRecord } from './json-record.mjs';
 
 export const REGISTRY_SCHEMA_VERSION = 1;
 export const UNDERSTANDING_SCHEMA_VERSION = 3;
-export const CITATIONS_SCHEMA_VERSION = 1;
+const CITATIONS_SCHEMA_VERSION = 1;
+const CITATIONS_FILENAME = 'citations.json';
 
 // Replace saved JSON atomically using a private temporary file beside the destination.
 export async function writeJson(path: string, value: unknown, indent = 2) {
@@ -100,9 +101,9 @@ export async function readUnderstanding(path: string, fallback?: Partial<Project
   return understanding;
 }
 
-// Open the project-wide excerpt map, including projects awaiting their first captured citation.
-export async function readCitations(directory: string): Promise<CitationStore> {
-  const path = join(directory, 'citations.json');
+// Load a project's saved excerpts, starting empty before its first captured citation.
+export async function readCitations(directory: string): Promise<ProjectCitationStore> {
+  const path = join(directory, CITATIONS_FILENAME);
   const document = await readJson(path, { citations: {} });
   // The original unversioned excerpt map already uses the version-one format.
   if (isRecord(document) && !Object.hasOwn(document, 'schemaVersion'))
@@ -113,7 +114,14 @@ export async function readCitations(directory: string): Promise<CitationStore> {
   if (!isRecord(citations))
     throw new Error(`Invalid citation store in ${path}`);
 
-  return citations as CitationStore;
+  return new ProjectCitationStore(citations as CitationEntries);
+}
+
+// Persist a project's captured excerpts in the versioned document.
+export function writeCitations(directory: string, citations: ProjectCitationStore) {
+  return writeJson(join(directory, CITATIONS_FILENAME), {
+    schemaVersion: CITATIONS_SCHEMA_VERSION, citations,
+  });
 }
 
 // Read both sides of a reference consistently if a worker replaces an analysis during the read.
@@ -125,7 +133,7 @@ export async function readAnalysisFiles(directory: string, fallback?: Partial<Pr
     const citations = await readCitations(directory);
     missing = [...citationIds].find(
       // A committed replacement may already have pruned IDs from the previous understanding.
-      (id) => !Object.hasOwn(citations, id),
+      (id) => !citations.has(id),
     );
     if (!missing) return { understanding, citations, migrated };
   }

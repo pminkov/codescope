@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { Script } from 'node:vm';
 import { createApp } from '../src/server.mjs';
 import { ProjectStore, writeJson } from '../src/storage.mjs';
-import { captureCitations, expandCitationReferences } from '../src/citation-store.mjs';
+import { ProjectCitationStore } from '../src/citation-store.mjs';
 import { scanDirectory, flattenTree, readSource, indexProject, fingerprint, projectView } from '../src/analysis.mjs';
 import { runCodex, createSnapshot, validateAnalysis, analysisPrompt } from '../src/runner.mjs';
 import { SCHEMAS, validateSchema } from '../src/schemas.mjs';
@@ -532,7 +532,9 @@ test('modification prompts revise selected results and survive later reruns', as
         )[1]);
         const { baseline, coverage, builtInPrompt, modificationPrompts, ...content } = current;
         const { citations } = JSON.parse(await readFile(store.path(project.id, 'citations.json')));
-        assert.deepEqual(supplied, expandCitationReferences(content, citations, baseline.files));
+        const citationStore = new ProjectCitationStore(citations);
+        const expected = citationStore.expandReferences(content, baseline.files);
+        assert.deepEqual(supplied, expected);
         assert.ok(options.prompt.includes(JSON.stringify(current.modificationPrompts || [])));
 
         return { ...OUTPUTS[stage](), title: `${original.title} revised ${prompt.length}` };
@@ -1160,9 +1162,9 @@ test('freshness reports an unreadable file separately from a modified file', asy
     id: 'nouns',
     baseline: { files: { ...index.files }, analyzedAt: index.indexedAt },
   };
-  const citations = {};
+  const citations = new ProjectCitationStore();
   const { content } = await readSource(setup.root, 'src/main.ts', index.tree);
-  captureCitations(analysis, { sources: { 'src/main.ts': content } }, citations);
+  citations.capture(analysis, { sources: { 'src/main.ts': content } });
   // Simulate a failed read from the scanner without depending on filesystem permissions.
   index.files['README.md'] = null;
   const view = projectView({ root: setup.root, name: 'Demo' }, index,
@@ -1310,9 +1312,9 @@ test('analyses with unavailable historical hashes show an incomplete comparison'
   const projectDirectory = join(setup.dataDirectory, 'projects', project.id);
   await writeJson(join(setup.dataDirectory, 'projects.json'), [project]);
   const directoryAnalysis = OUTPUTS.directories();
-  const citations = {};
+  const citations = new ProjectCitationStore();
   const { content } = await readSource(setup.root, 'src/main.ts', index.tree);
-  captureCitations(directoryAnalysis, { sources: { 'src/main.ts': content } }, citations);
+  citations.capture(directoryAnalysis, { sources: { 'src/main.ts': content } });
   await writeJson(join(projectDirectory, 'citations.json'), { schemaVersion: 1, citations });
   await writeJson(join(projectDirectory, 'understanding.json'), {
     directoryAnalysis: {

@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  AnalysisMetadata, AnalysisRevision, AnalysisStage, CapturedResult, CitationStore, NextPrompts,
+  AnalysisMetadata, AnalysisRevision, AnalysisStage, CapturedResult, NextPrompts,
   ProjectUnderstanding, SavedDirectoryAnalysis, SavedResult, SourceSnapshot,
 } from '../shared/analysis.js';
 import type { AnalysisJob } from '../shared/project.js';
 import { fail, type ProjectIndex } from './project-index.mjs';
-import { expandCitationReferences } from './citation-store.mjs';
+import type { ProjectCitationStore } from './citation-store.mjs';
 import { hasOwnKey } from './json-record.mjs';
 import { buildAnalysisTask } from './runner.mjs';
 
@@ -77,7 +77,7 @@ export function savedAnalysisRequest(kind: AnalysisKind, analysis: SavedResult |
 // Build revision context without exposing the saved source inventory to the model.
 export function savedAnalysisRevision(
   understanding: ProjectUnderstanding, stage: AnalysisStage, job: AnalysisJob,
-  citations: CitationStore,
+  citations: ProjectCitationStore,
 ): AnalysisRevision | undefined {
   if (!job.analysisId || stage === 'endpoints') return undefined;
   const kind = collectionKind(stage);
@@ -89,7 +89,7 @@ export function savedAnalysisRevision(
   if (!job.modificationPrompt && !modificationPrompts.length) return undefined;
 
   return {
-    analysis: expandCitationReferences(content, citations, baseline?.files),
+    analysis: citations.expandReferences(content, baseline?.files),
     instructions: modificationPrompts,
     prompt: job.modificationPrompt || null,
   };

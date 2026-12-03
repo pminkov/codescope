@@ -24,7 +24,7 @@ export interface CitationExcerpt extends Omit<SourceLocation, 'hash'> {
   lines: string[];
 }
 
-export type CitationStore = Record<string, CitationExcerpt>;
+export type CitationEntries = Record<string, CitationExcerpt>;
 
 export interface DisplayCitation extends SourceLocation {
   citationId: string;

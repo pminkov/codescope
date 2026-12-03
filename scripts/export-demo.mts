@@ -3,11 +3,11 @@ import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, r
 import { basename, dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
-import type { AnalysisCollections, AnalysisStage, CitationExcerpt, CitationStore }
-  from '../shared/analysis.js';
+import type { AnalysisCollections, AnalysisStage, CitationExcerpt } from '../shared/analysis.js';
 import type { IndexedProjectView, ProjectRecord } from '../shared/project.js';
 import { fingerprint, flattenTree, indexProject, projectView } from '../src/analysis.mjs';
 import { ASSETS, browserAssetUrl } from '../src/browser-assets.mjs';
+import type { ProjectCitationStore } from '../src/citation-store.mjs';
 import { hasErrorCode, hasOwnKey, isRecord } from '../src/json-record.mjs';
 import { DEFAULT_DATA_DIRECTORY } from '../src/runtime-paths.mjs';
 import { SCHEMAS } from '../src/schemas.mjs';
@@ -85,7 +85,7 @@ function selectDemoProject(view: IndexedProjectView) {
 
 // Serialize the display data, opted-in excerpts, and paths to complete source previews.
 function serializeSnapshot(
-  view: IndexedProjectView, citations: CitationStore, sourceFiles: Record<string, string>,
+  view: IndexedProjectView, citations: ProjectCitationStore, sourceFiles: Record<string, string>,
   requestedPaths: ReadonlySet<string>, missingPaths: Set<string>,
 ) {
   const project = selectDemoProject(view);
@@ -106,7 +106,9 @@ function serializeSnapshot(
     if (isRecord(value) && typeof value.citationId === 'string' && value.citationId &&
         typeof value.path === 'string' && readablePaths.has(value.path) &&
         (requestedPaths.has(value.path) || Object.hasOwn(sourceFiles, value.path))) {
-      const { excerptStartLine, hasMoreAfter, lines } = citations[value.citationId];
+      const excerpt = citations.get(value.citationId);
+      if (!excerpt) throw new Error(`Missing saved citation ${value.citationId}`);
+      const { excerptStartLine, hasMoreAfter, lines } = excerpt;
       publishedCitations[value.citationId] = { excerptStartLine, hasMoreAfter, lines };
       missingPaths.delete(value.path);
     }

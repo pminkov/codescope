@@ -1,5 +1,5 @@
 import type {
-  AnalysisMetadata, CitationStore, PresentedAnalysis, ProjectUnderstanding, SavedDirectoryAnalysis,
+  AnalysisMetadata, PresentedAnalysis, ProjectUnderstanding, SavedDirectoryAnalysis,
   SourceBaseline, SourceComparison,
 } from '../shared/analysis.js';
 import type { DirectoryNode } from '../shared/code-scan.js';
@@ -7,7 +7,7 @@ import type {
   AnalysisJob, IndexedProjectView, ProjectRecord, ProjectView,
 } from '../shared/project.js';
 import { buildCodeScan } from './code-scan.mjs';
-import { expandCitationReferences } from './citation-store.mjs';
+import { ProjectCitationStore } from './citation-store.mjs';
 import { EXCLUSIONS, fingerprint, flattenTree, type ProjectIndex } from './project-index.mjs';
 
 export {
@@ -18,15 +18,15 @@ export {
 // Present saved analyses with any available directory inventory and source comparison.
 export function projectView(
   project: ProjectRecord, index: ProjectIndex, understanding: ProjectUnderstanding,
-  job: AnalysisJob | null, citations?: CitationStore,
+  job: AnalysisJob | null, citations?: ProjectCitationStore,
 ): IndexedProjectView;
 export function projectView(
   project: ProjectRecord, index: Partial<ProjectIndex>, understanding: ProjectUnderstanding,
-  job: AnalysisJob | null, citations?: CitationStore,
+  job: AnalysisJob | null, citations?: ProjectCitationStore,
 ): ProjectView;
 export function projectView(
   project: ProjectRecord, index: Partial<ProjectIndex>, understanding: ProjectUnderstanding,
-  job: AnalysisJob | null, citations: CitationStore = {},
+  job: AnalysisJob | null, citations = new ProjectCitationStore(),
 ): ProjectView {
   return new ProjectViewBuilder(project, index, understanding, job, citations).build();
 }
@@ -39,7 +39,7 @@ class ProjectViewBuilder {
   // Capture the project, saved analyses, and current scan for this view.
   constructor(
     project: ProjectRecord, index: Partial<ProjectIndex>, understanding: ProjectUnderstanding,
-    job: AnalysisJob | null, citations: CitationStore,
+    job: AnalysisJob | null, citations: ProjectCitationStore,
   ) {
     this.#context = { project, index, understanding, job, citations };
   }
@@ -128,8 +128,8 @@ class ProjectViewBuilder {
     const { index, citations } = this.#context;
     const { baseline, coverage, customTitle, ...content } = analysis;
     const staleCitations = new Set<string>();
-    const expanded = expandCitationReferences(
-      content, citations, baseline?.files, index.files, staleCitations,
+    const expanded = citations.expandReferences(
+      content, baseline?.files, index.files, staleCitations,
     );
     const sourceComparison = this.#compareAnalysisSource(baseline);
     if (staleCitations.size) sourceComparison.staleCitations = [...staleCitations];

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type {
-  CapturedResult, CitationReference, CitationStore, DisplayCitation, FileHashes, NormalizedResult,
-  SourceLocation, SourceSnapshot, WithEvidence,
+  CapturedResult, CitationEntries, CitationReference, DisplayCitation, FileHashes, NormalizedResult,
+  ProjectUnderstanding, SourceLocation, SourceSnapshot, WithEvidence,
 } from '../shared/analysis.js';
 import { isRecord } from './json-record.mjs';
 
@@ -44,61 +44,6 @@ function* citationSlots(record: unknown): Generator<CitationSlot> {
   }
 }
 
-// Replace a newly validated result's references with IDs for excerpts from its own snapshot.
-export function captureCitations(
-  result: unknown, snapshot: Pick<SourceSnapshot, 'sources'>, citations: CitationStore,
-) {
-  const files = new Map<string, string[]>();
-  const locations = new Map<string, string>();
-  let added = false;
-
-  for (const { value, replace } of citationSlots(result)) {
-    // The worker validates source locations before capturing their excerpts.
-    const { path, line, endLine, symbol } = value as SourceLocation;
-    const excerptStartLine = Math.max(1, line - CONTEXT_BEFORE);
-    const location = JSON.stringify([path, line, endLine ?? line, excerptStartLine]);
-    let citationId = locations.get(location);
-    if (!citationId) {
-      let fileLines = files.get(path);
-      if (!fileLines) {
-        fileLines = sourceLines(snapshot.sources[path]);
-        files.set(path, fileLines);
-      }
-      const excerptLimit = (endLine ?? line) + CONTEXT_AFTER;
-      const lines = fileLines.slice(excerptStartLine - 1, excerptLimit);
-      const hasMoreAfter = fileLines.length > excerptLimit;
-      const excerptHash = createHash('sha256').update(JSON.stringify([location, lines]));
-      const previousId = `cit_${excerptHash.copy().digest('hex')}`;
-
-      // Reuse verified older entries and distinguish excerpts with different trailing boundaries.
-      citationId = citations[previousId]?.hasMoreAfter === hasMoreAfter
-        ? previousId
-        : `cit_${excerptHash.update(String(hasMoreAfter)).digest('hex')}`;
-      locations.set(location, citationId);
-      if (!Object.hasOwn(citations, citationId)) {
-        citations[citationId] = {
-          path, line, ...(endLine !== undefined && endLine > line ? { endLine } : {}), symbol,
-          excerptStartLine, hasMoreAfter, lines,
-        };
-        added = true;
-      }
-    }
-
-    // Different labels for the same source range can share the captured lines.
-    replace(symbol === citations[citationId].symbol ? { citationId } : { citationId, symbol });
-  }
-
-  return added;
-}
-
-// Convert a validated stage result to its persisted reference format.
-export function captureAnalysisResult(
-  result: NormalizedResult, snapshot: SourceSnapshot, citations: CitationStore,
-) {
-  const added = captureCitations(result.value, snapshot, citations);
-  return { added, result: result as unknown as CapturedResult };
-}
-
 // Collect IDs across all saved analyses, including copies and partially completed jobs.
 export function referencedCitationIds(understanding: unknown) {
   const ids = new Set<string>();
@@ -112,24 +57,115 @@ export function referencedCitationIds(understanding: unknown) {
   return ids;
 }
 
-// Restore display and prompt metadata while leaving the excerpt itself in the citation store.
-export function expandCitationReferences<T>(
-  content: T, citations: CitationStore, hashes?: FileHashes, currentHashes?: FileHashes,
-  staleCitations?: Set<string>,
-): WithEvidence<T, DisplayCitation> {
-  const expanded = structuredClone(content);
-  for (const { value, replace } of citationSlots(expanded)) {
-    const reference = value as CitationReference;
-    const { lines, excerptStartLine, hasMoreAfter, ...metadata } = citations[reference.citationId];
-    const hash = hashes?.[metadata.path];
-    const stale = currentHashes && hash !== currentHashes[metadata.path];
-    if (stale) staleCitations?.add(reference.citationId);
-    replace({
-      ...metadata, citationId: reference.citationId, symbol: reference.symbol ?? metadata.symbol,
-      hash,
-      ...(currentHashes ? { stale } : {}),
-    });
+// Own the captured source excerpts for a single loaded project.
+export class ProjectCitationStore {
+  #excerpts: CitationEntries;
+
+  // Initialize the store from a project's saved excerpts or start empty.
+  constructor(excerpts: CitationEntries = {}) {
+    this.#excerpts = { ...excerpts };
   }
 
-  return expanded as WithEvidence<T, DisplayCitation>;
+  // Check whether the excerpt map has an entry for a saved citation.
+  has(citationId: string) {
+    return Object.hasOwn(this.#excerpts, citationId);
+  }
+
+  // Look up a captured excerpt by its saved ID.
+  get(citationId: string) {
+    return this.has(citationId) ? this.#excerpts[citationId] : undefined;
+  }
+
+  // Replace validated source locations with excerpt IDs and report whether any were added.
+  capture(result: unknown, snapshot: Pick<SourceSnapshot, 'sources'>) {
+    const files = new Map<string, string[]>();
+    const locations = new Map<string, string>();
+    let added = false;
+
+    for (const { value, replace } of citationSlots(result)) {
+      // The worker validates source locations before capturing their excerpts.
+      const { path, line, endLine, symbol } = value as SourceLocation;
+      const excerptStartLine = Math.max(1, line - CONTEXT_BEFORE);
+      const location = JSON.stringify([path, line, endLine ?? line, excerptStartLine]);
+      let citationId = locations.get(location);
+      if (!citationId) {
+        let fileLines = files.get(path);
+        if (!fileLines) {
+          fileLines = sourceLines(snapshot.sources[path]);
+          files.set(path, fileLines);
+        }
+        const excerptLimit = (endLine ?? line) + CONTEXT_AFTER;
+        const lines = fileLines.slice(excerptStartLine - 1, excerptLimit);
+        const hasMoreAfter = fileLines.length > excerptLimit;
+        const excerptHash = createHash('sha256').update(JSON.stringify([location, lines]));
+        const previousId = `cit_${excerptHash.copy().digest('hex')}`;
+
+        // Reuse verified older entries and distinguish excerpts with different trailing boundaries.
+        citationId = this.get(previousId)?.hasMoreAfter === hasMoreAfter
+          ? previousId
+          : `cit_${excerptHash.update(String(hasMoreAfter)).digest('hex')}`;
+        locations.set(location, citationId);
+        if (!this.has(citationId)) {
+          this.#excerpts[citationId] = {
+            path, line, ...(endLine !== undefined && endLine > line ? { endLine } : {}), symbol,
+            excerptStartLine, hasMoreAfter, lines,
+          };
+          added = true;
+        }
+      }
+
+      // Different labels for the same source range can share the captured lines.
+      const excerpt = this.#excerpts[citationId];
+      replace(symbol === excerpt.symbol ? { citationId } : { citationId, symbol });
+    }
+
+    return added;
+  }
+
+  // Convert a validated stage result to its persisted reference format.
+  captureAnalysisResult(result: NormalizedResult, snapshot: SourceSnapshot) {
+    const added = this.capture(result.value, snapshot);
+    return { added, result: result as unknown as CapturedResult };
+  }
+
+  // Restore citation metadata for display and prompts without including excerpt text.
+  expandReferences<T>(
+    content: T, hashes?: FileHashes, currentHashes?: FileHashes, staleCitations?: Set<string>,
+  ): WithEvidence<T, DisplayCitation> {
+    const expanded = structuredClone(content);
+    for (const { value, replace } of citationSlots(expanded)) {
+      const { citationId, symbol } = value as CitationReference;
+      const excerpt = this.get(citationId);
+      if (!excerpt) throw new Error(`Missing saved citation ${citationId}`);
+
+      const { lines, excerptStartLine, hasMoreAfter, ...metadata } = excerpt;
+      const hash = hashes?.[metadata.path];
+      const stale = currentHashes && hash !== currentHashes[metadata.path];
+      if (stale) staleCitations?.add(citationId);
+      replace({
+        ...metadata, citationId, symbol: symbol ?? metadata.symbol, hash,
+        ...(currentHashes ? { stale } : {}),
+      });
+    }
+
+    return expanded as WithEvidence<T, DisplayCitation>;
+  }
+
+  // Remove excerpts that no saved analysis references and report whether any were removed.
+  pruneUnreferenced(understanding: ProjectUnderstanding) {
+    const retained = referencedCitationIds(understanding);
+    let removed = false;
+    for (const id of Object.keys(this.#excerpts)) {
+      if (retained.has(id)) continue;
+      delete this.#excerpts[id];
+      removed = true;
+    }
+
+    return removed;
+  }
+
+  // Serialize the store as the existing citation ID to excerpt record.
+  toJSON() {
+    return { ...this.#excerpts };
+  }
 }

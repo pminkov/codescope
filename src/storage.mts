@@ -10,7 +10,6 @@ import { validateRoot, projectView, scanDirectory, fail } from './analysis.mjs';
 import { AnalysisJobExecutor } from './analysis-job-executor.mjs';
 import { AnalysisJobQueue } from './analysis-job-queue.mjs';
 import { AssistantSelection } from './assistant-selection.mjs';
-import { expandCitationReferences } from './citation-store.mjs';
 import { prepareJobHistory, pruneJobHistory } from './job-history.mjs';
 import { hasErrorCode } from './json-record.mjs';
 import type { ProjectIndex } from './project-index.mjs';
@@ -436,10 +435,10 @@ export class ProjectStore {
   async citation(id: string, citationId: string | null) {
     await this.get(id);
     const citations = await readCitations(this.path(id, '.'));
-    if (citationId === null || !Object.hasOwn(citations, citationId))
-      throw fail('Saved citation not found.', 404);
+    const excerpt = citationId === null ? undefined : citations.get(citationId);
+    if (excerpt === undefined) throw fail('Saved citation not found.', 404);
 
-    return citations[citationId];
+    return excerpt;
   }
 
   // Export the saved deck with original citations, excluding private source baselines.
@@ -456,7 +455,7 @@ export class ProjectStore {
 
     return {
       projectName: project.name,
-      deck: expandCitationReferences(exportDeck, citations, baseline?.files),
+      deck: citations.expandReferences(exportDeck, baseline?.files),
     };
   }
 
