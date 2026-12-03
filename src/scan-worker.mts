@@ -1,6 +1,6 @@
 import type { ScanProgress } from '../shared/code-scan.js';
 import { indexProject } from './project-index.mjs';
-import { loadParserCache, saveParserCache } from './parser-cache.mjs';
+import { CodeScanCache } from './code-scan-cache.mjs';
 import type { ScanRequest, ScanResponse } from './project-scanner.mjs';
 
 const PROGRESS_INTERVAL_MS = 150;
@@ -39,10 +39,10 @@ class ScanWorker {
 
     try {
       const { root, name, cachePath } = request;
-      const parserCache = await loadParserCache(cachePath);
+      const parserCache = await CodeScanCache.open(cachePath);
       const index = await indexProject(root, name, controller.signal, { onProgress, parserCache });
       controller.signal.throwIfAborted();
-      await saveParserCache(parserCache);
+      await parserCache?.save();
       controller.signal.throwIfAborted();
       process.send?.({ key, index } satisfies ScanResponse);
     } catch (error) {

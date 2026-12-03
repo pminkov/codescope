@@ -16,7 +16,7 @@ import bash from '@ast-grep/lang-bash';
 import type {
   CodeScanInventory, DirectoryNode, FileScan, ScannedDirectory, ScannedFile, SourceSymbol,
 } from '../shared/code-scan.js';
-import type { ParserCache } from './parser-cache.mjs';
+import type { CodeScanCache } from './code-scan-cache.mjs';
 
 registerDynamicLanguage({ python, swift, go, rust, java, c, cpp, csharp, ruby, kotlin, php, bash });
 
@@ -211,13 +211,12 @@ function parseCodeSource(extension: string, content: string): FileScan {
 }
 
 // Reuse outlines by extension and the hash of the exact text supplied to the parser.
-export function scanCodeFile(path: string, content: string, parserCache?: ParserCache): FileScan {
+export function scanCodeFile(path: string, content: string, parserCache?: CodeScanCache): FileScan {
   const extension = extname(path).toLowerCase();
   const key = `${extension}:${createHash('sha256').update(content).digest('hex')}`;
   const cached = cachedScans.get(key);
-  const result = cached?.result ?? parserCache?.previous.get(key) ??
-    parseCodeSource(extension, content);
-  if (result.status !== 'unavailable') parserCache?.current.set(key, result);
+  const result = cached?.result ?? parserCache?.get(key) ?? parseCodeSource(extension, content);
+  parserCache?.record(key, result);
 
   // Retain large projects between visits while bounding both entry count and source volume.
   if (!cached && content.length <= MAX_CACHED_SOURCE_CHARS) {

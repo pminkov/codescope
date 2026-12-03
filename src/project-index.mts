@@ -5,7 +5,7 @@ import { createReadStream } from 'node:fs';
 import ignore from 'ignore';
 import type { DirectoryNode, FileNode, ScanProgress } from '../shared/code-scan.js';
 import { isCodeFile, scanCodeFile } from './code-scan.mjs';
-import type { ParserCache } from './parser-cache.mjs';
+import type { CodeScanCache } from './code-scan-cache.mjs';
 import { MAX_PROJECT_FILES } from './schemas.mjs';
 
 interface DirectoryScanOptions {
@@ -28,7 +28,7 @@ interface IndexOptions {
   excludeDirectory?: string;
   onSourceFile?: (source: SourceFile) => void | Promise<void>;
   onProgress?: (progress: ScanProgress) => void;
-  parserCache?: ParserCache;
+  parserCache?: CodeScanCache;
 }
 
 export interface ProjectIndex {

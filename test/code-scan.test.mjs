@@ -7,7 +7,7 @@ import { isCodeFile, scanCodeFile, buildCodeScan } from '../src/code-scan.mjs';
 import { indexProject } from '../src/analysis.mjs';
 import { ProjectScanner } from '../src/project-scanner.mjs';
 import { ProjectStore } from '../src/storage.mjs';
-import { loadParserCache } from '../src/parser-cache.mjs';
+import { CodeScanCache } from '../src/code-scan-cache.mjs';
 import { buildScanDirectoryView } from '../public/code-scan.js';
 import { renderCodeScan } from '../public/views/code-scan.js';
 import { renderScanLanguageRows, summarizeScanLanguages } from '../public/views/scan-languages.js';
@@ -200,15 +200,18 @@ test('parser results survive restart and follow edits, extensions, and deletion'
   const cachePath = store.path(project.id, '.parser-cache.json');
   const firstCache = await stat(cachePath);
   assert.equal(firstCache.mode & 0o777, 0o600);
-  assert.doesNotMatch(await readFile(cachePath, 'utf8'), /body stays local/);
+  const firstCacheContents = await readFile(cachePath, 'utf8');
+  assert.doesNotMatch(firstCacheContents, /body stays local/);
+  const [firstKey] = Object.keys(JSON.parse(firstCacheContents).entries);
   await store.close();
 
   store = new ProjectStore({ dataDirectory });
   const reopened = await store.view(project.id);
   assert.deepEqual(reopened.codeScan, first.codeScan);
   assert.equal((await stat(cachePath)).ino, firstCache.ino, 'an unchanged scan skips the write');
-  const restored = await loadParserCache(cachePath);
-  const [saved] = restored.previous.values();
+  const restored = await CodeScanCache.open(cachePath);
+  const saved = restored.get(firstKey);
+  assert.ok(saved);
   assert.equal(scanCodeFile('main.js', content, restored), saved, 'reuse the deserialized outline');
 
   // Preserve the file length and timestamp to prove the cache key follows the actual text.
@@ -220,9 +223,9 @@ test('parser results survive restart and follow edits, extensions, and deletion'
   await rename(sourcePath, join(root, 'main.ts'));
   const renamed = await store.view(project.id);
   assert.equal(renamed.tree.children[0].codeScan.language, 'TypeScript');
-  const entries = (await loadParserCache(cachePath)).previous;
-  assert.equal(entries.size, 1);
-  assert.match([...entries.keys()][0], /^\.ts:/);
+  const savedKeys = Object.keys(JSON.parse(await readFile(cachePath, 'utf8')).entries);
+  assert.equal(savedKeys.length, 1);
+  assert.match(savedKeys[0], /^\.ts:/);
   await store.deleteProject(project.id);
   await assert.rejects(stat(cachePath), { code: 'ENOENT' });
 });
@@ -243,12 +246,14 @@ test('a damaged or unavailable disk cache leaves source scanning usable', async 
   await writeFile(join(project.root, 'app.js'), 'class Fresh {}');
   await scanner.scan(project);
   const saved = JSON.parse(await readFile(cachePath, 'utf8'));
+  const [key] = Object.keys(saved.entries);
   for (const damaged of ['{', JSON.stringify({ ...saved, signature: 'obsolete' })]) {
     await writeFile(cachePath, damaged);
-    assert.equal((await loadParserCache(cachePath)).previous.size, 0);
+    assert.equal((await CodeScanCache.open(cachePath)).get(key), undefined);
     const result = await scanner.scan(project);
     assert.equal(result.tree.children[0].codeScan.symbols[0].name, 'Fresh');
-    assert.equal((await loadParserCache(cachePath)).previous.size, 1);
+    const rebuilt = await CodeScanCache.open(cachePath);
+    assert.deepEqual(rebuilt.get(key), result.tree.children[0].codeScan);
   }
 
   await rm(cachePath);
