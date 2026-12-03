@@ -63,6 +63,82 @@ function renderArchitectureNavigation(views, selected, projectUrl) {
   `;
 }
 
+// Count connection pairs that reverse their left-to-right order across a row gap.
+function countRowCrossings(connections) {
+  let count = 0;
+
+  for (let index = 0; index < connections.length; index++) {
+    const [upper, lower] = connections[index];
+    for (let next = index + 1; next < connections.length; next++) {
+      const [otherUpper, otherLower] = connections[next];
+      if ((upper.column - otherUpper.column) * (lower.column - otherLower.column) < 0) count++;
+    }
+  }
+
+  return count;
+}
+
+// Swap cards in one row when the two neighboring gaps have fewer crossings overall.
+function reduceRowCrossings(level, positions, above, below) {
+  // Check both sides so a swap cannot simply move a crossing to the next gap.
+  const countCrossings = () => countRowCrossings(above) + countRowCrossings(below);
+  let crossings = countCrossings();
+  let improved = false;
+
+  for (let left = 0; left < level.length - 1 && crossings; left++) {
+    for (let right = left + 1; right < level.length && crossings; right++) {
+      const first = positions.get(level[left].id);
+      const second = positions.get(level[right].id);
+      first.column = right;
+      second.column = left;
+
+      const nextCrossings = countCrossings();
+      if (nextCrossings >= crossings) {
+        first.column = left;
+        second.column = right;
+        continue;
+      }
+
+      [level[left], level[right]] = [level[right], level[left]];
+      crossings = nextCrossings;
+      improved = true;
+    }
+  }
+
+  return improved;
+}
+
+// Order cards across dependency rows while retaining their original order on ties.
+function reduceGraphCrossings(levels, edges) {
+  const positions = new Map();
+  for (const [row, level] of levels.entries()) {
+    for (const [column, node] of level.entries()) positions.set(node.id, { row, column });
+  }
+
+  const gaps = Array.from(
+    { length: levels.length + 1 },
+    // Index each gap by the row just below it, including an empty gap at each end.
+    () => [],
+  );
+  for (const { from, to } of edges) {
+    const source = positions.get(from);
+    const target = positions.get(to);
+    if (!source || !target || Math.abs(source.row - target.row) !== 1) continue;
+
+    const [upper, lower] = source.row < target.row ? [source, target] : [target, source];
+    gaps[lower.row].push([upper, lower]);
+  }
+
+  // Prefer aligning destination cards first. Each accepted swap lowers the total.
+  let improved;
+  do {
+    improved = false;
+    for (let row = levels.length - 1; row >= 0; row--) {
+      if (reduceRowCrossings(levels[row], positions, gaps[row], gaps[row + 1])) improved = true;
+    }
+  } while (improved);
+}
+
 // Group components into dependency levels while tolerating cycles.
 function groupGraphLevels(graph) {
   const rank = new Map(
@@ -111,7 +187,9 @@ function groupGraphLevels(graph) {
     (groups[level] ||= []).push(node);
   }
 
-  return groups.filter(Boolean);
+  const levels = groups.filter(Boolean);
+  reduceGraphCrossings(levels, graph.edges);
+  return levels;
 }
 
 // Compose a saved architecture diagram and its evidence.

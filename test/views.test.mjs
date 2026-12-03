@@ -372,6 +372,41 @@ test('architecture templates retain graph controls, related components, and empt
   );
 });
 
+// Keep the analysis and parser branches in order even when their destinations arrive reversed.
+test('architecture arranges adjacent rows to avoid crossing independent branches', () => {
+  const project = createViewProject();
+  const graph = {
+    id: 'overview',
+    title: 'Scan and analysis',
+    description: 'Two independent branches.',
+    scope: 'Backend.',
+    notes: [],
+    nodes: ['queue', 'scanner', 'executor', 'worker', 'cache', 'assistant'].map(
+      // Create a card for each part of the scan and analysis branches.
+      (id) => ({ id, title: id, kind: 'module' }),
+    ),
+    edges: [
+      ['queue', 'executor'],
+      ['scanner', 'worker'],
+      ['worker', 'cache'],
+      ['executor', 'assistant'],
+    ].map(
+      // Connect each branch to its own cards in the next row.
+      ([from, to]) => ({ from, to, label: 'Uses', description: 'Uses.' }),
+    ),
+  };
+  const html = renderArchitectureView(project, graph, createViewOptions());
+  const rows = [...html.matchAll(/<div class="graph-level">([\s\S]*?)<\/div>/g)].map(
+    // Read the card identifiers in the order they appear in each row.
+    ([, row]) => [...row.matchAll(/id="graph-node-([^"]+)"/g)].map(
+      // Keep each card identifier without the DOM prefix.
+      ([, id]) => id,
+    ),
+  );
+
+  assert.deepEqual(rows, [['queue', 'scanner'], ['executor', 'worker'], ['assistant', 'cache']]);
+});
+
 // Whitespace inside source code must remain exact even though its tags span several lines.
 test('source previews preserve indentation and empty lines while escaping source markup', () => {
   const lines = ['  const html = "<div>";', '', '\treturn html;'];
