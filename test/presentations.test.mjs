@@ -272,6 +272,12 @@ test('presentation HTTP APIs generate decks and export original JSON and standal
     assert.equal((await fetch(`${base}${route}/missing/export?format=json`)).status, 404);
     assert.equal((await post(`${route}/${deck.id}/export?format=json`, {})).status, 405);
     const actions = `/api/projects/${project.id}/analyses/presentations/${deck.id}`;
+    const title = 'Runtime <overview>';
+    assert.equal((await post(`${actions}/rename`, { title })).status, 200);
+    const renamed = await (await fetch(`${download}?format=json`)).json();
+    assert.deepEqual(renamed, { ...original, title });
+    const renamedHtml = await fetch(`${download}?format=html`);
+    assert.match(await renamedHtml.text(), /<title>Runtime &lt;overview&gt;<\/title>/);
     assert.equal((await post(`${actions}/duplicate`, {})).status, 200);
     assert.equal((await post(`${actions}/delete`, {})).status, 200);
     assert.equal((await fetch(`${download}?format=json`)).status, 404);

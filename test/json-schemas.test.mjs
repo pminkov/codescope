@@ -197,12 +197,33 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     assert.doesNotMatch(listHtml, /class="json-schema-card" open/);
     assert.equal([...listHtml.matchAll(/class="json-schema-card"/g)].length, 2);
 
+    const analysisPath = `/analyses/json-schemas/${single.id}`;
+    const title = 'Snapshot export contracts';
+    assert.equal((await post(`${analysisPath}/rename`, { title })).status, 200);
+    const renamedView = await (await fetch(`${base}${api}/saved`)).json();
+    const [renamed, sibling] = renamedView.jsonSchemaAnalyses;
+    assert.equal(renamed.id, single.id);
+    assert.equal(renamed.requestedQuestion, SINGLE_QUERY);
+    assert.equal(renamed.schemas[0].name, 'snapshot.json');
+    assert.equal(renamed.schemas[0].schemaJson, SCHEMA_JSON);
+    assert.deepEqual(sibling, multiple);
+    const renamedHtml = renderJsonSchemasView([renamed, sibling], renamed, options);
+    assert.ok(renamedHtml.includes(`<h2>${title}</h2>`));
+    assert.ok(renamedHtml.includes(`<strong>${title}</strong>`));
+    assert.ok(getAnalysisEntries(renamedView).some(
+      // Match the original result's entry in All Analyses.
+      (entry) => entry.id === single.id && entry.title === title,
+    ));
+
     schemaJson = '[1, 2]';
-    assert.equal((await post(`/analyses/json-schemas/${single.id}/rerun`, {})).status, 202);
+    const rerun = await post(`${analysisPath}/rerun`, {});
+    assert.equal(rerun.status, 202);
+    assert.equal((await rerun.json()).feature, SINGLE_QUERY);
     await waitForSchemaJob(store);
     const after = await store.view(project.id);
     assert.equal(after.job.status, 'failed');
     assert.match(after.job.message, /must be an object or boolean/);
+    assert.equal(after.jsonSchemaAnalyses[0].title, title);
     assert.equal(after.jsonSchemaAnalyses[0].schemas[0].schemaJson, SCHEMA_JSON);
   });
 

@@ -1,7 +1,7 @@
 import type { AnalysisMetadata } from '../../shared/analysis.js';
 import type { BrowserComparison } from '../browser-types.js';
 import { escapeHtml as escape } from '../content.js';
-import { RENAMABLE_DIAGRAM_KINDS } from '../analysis-types.js';
+import { RENAMABLE_ANALYSIS_KINDS } from '../analysis-types.js';
 import { renderIcon } from './icons.js';
 
 // Number a saved analysis by its position in the same list used for navigation.
@@ -169,18 +169,18 @@ export function renderAnalysisMenu(kind: string, id: string, { busy }: { busy: b
               `
             : ''
         }
-        ${RENAMABLE_DIAGRAM_KINDS.has(kind) ? /* HTML */ `
+        ${RENAMABLE_ANALYSIS_KINDS.has(kind) ? /* HTML */ `
           <button
             type="button"
             data-analysis-action="rename"
-            aria-label="Rename diagram"
+            aria-label="Rename analysis"
             aria-haspopup="dialog"
-            aria-controls="rename-diagram-dialog"
+            aria-controls="rename-analysis-dialog"
             ${attributes}
             ${disabled}
           >
             ${renderIcon('rename')}
-            <span><strong>Rename</strong><small>Change the diagram title</small></span>
+            <span><strong>Rename</strong><small>Change the analysis title</small></span>
           </button>
         ` : ''}
         <div class="actions-divider"></div>

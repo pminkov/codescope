@@ -102,8 +102,10 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
 };
 
 export const DEFAULT_PROJECT_TAB = 'code-scan';
-export const RENAMABLE_DIAGRAM_KINDS = new Set<string>(['architecture', 'sequences']);
-export const MAX_DIAGRAM_TITLE_LENGTH = 120;
+export const RENAMABLE_ANALYSIS_KINDS = new Set<string>([
+  'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'json-schemas', 'flows',
+]);
+export const MAX_ANALYSIS_TITLE_LENGTH = 120;
 export const PROJECT_TABS: ProjectTab[] = [
   'new-analysis', DEFAULT_PROJECT_TAB, ...Object.keys(ANALYSIS_TYPES) as AnalysisKind[], 'all',
 ];

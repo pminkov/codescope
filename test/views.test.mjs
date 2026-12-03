@@ -215,16 +215,17 @@ test('shared controls escape saved citations and gate actions', () => {
   }
   const sameLine = renderSourceDisclosure([REFERENCE, { ...REFERENCE, citationId: 'other' }]);
   assert.equal((sameLine.match(/class="line-reference/g) || []).length, 2);
-  const directoryMenu = renderAnalysisMenu('directories', 'directories', { busy: false });
-  assert.doesNotMatch(directoryMenu, /data-analysis-action="(?:run|duplicate|modify)"/);
-  assert.match(directoryMenu, /data-analysis-action="rerun"/);
-  const flowMenu = renderAnalysisMenu('flows', 'flow', { busy: true });
-  assert.equal((flowMenu.match(/\bdisabled\b/g) || []).length, 4);
-  assert.doesNotMatch(flowMenu, /data-analysis-action="rename"/);
-  for (const kind of ['architecture', 'sequences']) {
-    const menu = renderAnalysisMenu(kind, 'diagram', { busy: false });
-    const busyMenu = renderAnalysisMenu(kind, 'diagram', { busy: true });
-    assert.match(menu, /data-analysis-action="rename"[^>]*aria-controls="rename-diagram-dialog"/);
+  for (const kind of ['directories', 'endpoints']) {
+    const menu = renderAnalysisMenu(kind, kind, { busy: false });
+    assert.doesNotMatch(menu, /data-analysis-action="(?:run|duplicate|modify|rename)"/);
+    assert.match(menu, /data-analysis-action="rerun"/);
+  }
+  for (const kind of [
+    'architecture', 'sequences', 'areas', 'presentations', 'nouns', 'json-schemas', 'flows',
+  ]) {
+    const menu = renderAnalysisMenu(kind, 'saved', { busy: false });
+    const busyMenu = renderAnalysisMenu(kind, 'saved', { busy: true });
+    assert.match(menu, /data-analysis-action="rename"[^>]*aria-controls="rename-analysis-dialog"/);
     assert.match(busyMenu, /data-analysis-action="rename"[^>]*\bdisabled\b/);
   }
 });

@@ -14,7 +14,7 @@ import { scanDirectory, flattenTree, readSource, indexProject, fingerprint, proj
 import { runCodex, createSnapshot, validateAnalysis, analysisPrompt } from '../src/runner.mjs';
 import { SCHEMAS, validateSchema } from '../src/schemas.mjs';
 import { createEndpointsResult } from './endpoint-fixtures.mjs';
-import { MAX_DIAGRAM_TITLE_LENGTH, PROJECT_TABS } from '../public/analysis-types.js';
+import { MAX_ANALYSIS_TITLE_LENGTH, PROJECT_TABS } from '../public/analysis-types.js';
 
 // Create an isolated project directory and storage location for a test.
 async function createProjectFixture(context) {
@@ -3030,7 +3030,7 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   const savedUrl = `${base}/api/projects/${project.id}/saved`;
   const beforeRename = (await (await fetch(savedUrl)).json()).architectures[0];
   assert.equal((await fetch(base + renameDiagramUrl)).status, 405);
-  for (const title of [undefined, ' ', 42, 'two\nlines', 'x'.repeat(MAX_DIAGRAM_TITLE_LENGTH + 1)])
+  for (const title of [undefined, ' ', 42, 'two\nlines', 'x'.repeat(MAX_ANALYSIS_TITLE_LENGTH + 1)])
     assert.equal((await post(renameDiagramUrl, { title })).status, 400);
   assert.equal((await post(
     `/api/projects/${project.id}/analyses/architecture/missing/rename`,

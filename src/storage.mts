@@ -24,7 +24,7 @@ import {
   writeJson, readRegistry, readUnderstanding, readAnalysisFiles, readCitations,
   REGISTRY_SCHEMA_VERSION, UNDERSTANDING_SCHEMA_VERSION,
 } from './storage-format.mjs';
-import { MAX_DIAGRAM_TITLE_LENGTH, RENAMABLE_DIAGRAM_KINDS } from '../public/analysis-types.js';
+import { MAX_ANALYSIS_TITLE_LENGTH, RENAMABLE_ANALYSIS_KINDS } from '../public/analysis-types.js';
 
 export { readJson, writeJson } from './storage-format.mjs';
 
@@ -451,11 +451,12 @@ export class ProjectStore {
       (entry) => entry.id === deckId,
     );
     if (!deck) throw fail('Presentation not found.', 404);
-    const { baseline, coverage, ...content } = deck;
+    const { baseline, coverage, customTitle, ...content } = deck;
+    const exportDeck = { ...content, title: customTitle ?? content.title };
 
     return {
       projectName: project.name,
-      deck: expandCitationReferences(content, citations, baseline?.files),
+      deck: expandCitationReferences(exportDeck, citations, baseline?.files),
     };
   }
 
@@ -604,10 +605,10 @@ export class ProjectStore {
         throw fail('Describe the modification in 1–4,000 characters.');
     }
     if (action === 'rename') {
-      if (!RENAMABLE_DIAGRAM_KINDS.has(kind)) throw fail('This analysis cannot be renamed.');
-      if (!text || text.length > MAX_DIAGRAM_TITLE_LENGTH || /[\r\n]/.test(text))
+      if (!RENAMABLE_ANALYSIS_KINDS.has(kind)) throw fail('This analysis cannot be renamed.');
+      if (!text || text.length > MAX_ANALYSIS_TITLE_LENGTH || /[\r\n]/.test(text))
         throw fail(
-          `Enter a single-line diagram title up to ${MAX_DIAGRAM_TITLE_LENGTH} characters.`,
+          `Enter a single-line analysis title up to ${MAX_ANALYSIS_TITLE_LENGTH} characters.`,
         );
     }
     if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
@@ -633,7 +634,7 @@ export class ProjectStore {
           const currentTitle = 'title' in target.analysis ? target.analysis.title : undefined;
           if (text === (target.analysis.customTitle ?? currentTitle))
             return { kind, analysisId };
-          // Older diagrams can still rely on the generated title as their original request.
+          // Older results can still rely on the generated title as their original request.
           target.analysis.customTitle = text;
         } else if (action === 'duplicate') {
           if (!target.entries) throw fail('The directories analysis cannot be duplicated.');
