@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import ignore from 'ignore';
 import type { DirectoryNode, FileNode, ScanProgress } from '../shared/code-scan.js';
-import { isCodeFile, scanCodeFile } from './code-scan.mjs';
+import { CodeScanner, isCodeFile } from './code-scan.mjs';
 import type { CodeScanCache } from './code-scan-cache.mjs';
 import { MAX_PROJECT_FILES } from './schemas.mjs';
 
@@ -70,6 +70,9 @@ const NAMED_TEXT_FILES = new Set([
 export const EXCLUSIONS =
   'Respects .gitignore and .codescopeignore. Hidden files, secrets, dependencies, build ' +
   'outputs, and symlinks are excluded. Text previews are limited to 1 MB.';
+
+// Keep outlines warm across index requests in the scan worker and other callers.
+const codeScanner = new CodeScanner();
 
 // Create an error with the HTTP status expected by API handlers.
 export function fail(message: string, status = 400) {
@@ -354,7 +357,7 @@ class ProjectIndexer {
       source = await readIndexedSource(canonicalRoot, node.path);
       node.bytes = Buffer.byteLength(source.content);
       if (isCodeFile(node.path))
-        node.codeScan = scanCodeFile(node.path, source.content, parserCache);
+        node.codeScan = codeScanner.scanFile(node.path, source.content, parserCache);
     } catch (error) {
       node.readable = false;
       node.description = error instanceof Error ? error.message : String(error);

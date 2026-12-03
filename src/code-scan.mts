@@ -77,8 +77,6 @@ const FUNCTION_VALUES = new Set<SyntaxKind>([
 ]);
 const MAX_CACHED_FILES = 4096;
 const MAX_CACHED_SOURCE_CHARS = 32 * 1024 * 1024;
-const cachedScans = new Map<string, { result: FileScan; size: number }>();
-let cachedSourceChars = 0;
 
 // Identify executable and declarative source files, excluding HTML and configuration.
 export function isCodeFile(path: string) {
@@ -210,29 +208,40 @@ function parseCodeSource(extension: string, content: string): FileScan {
   return result;
 }
 
-// Reuse outlines by extension and the hash of the exact text supplied to the parser.
-export function scanCodeFile(path: string, content: string, parserCache?: CodeScanCache): FileScan {
-  const extension = extname(path).toLowerCase();
-  const key = `${extension}:${createHash('sha256').update(content).digest('hex')}`;
-  const cached = cachedScans.get(key);
-  const result = cached?.result ?? parserCache?.get(key) ?? parseCodeSource(extension, content);
-  parserCache?.record(key, result);
+// Scan source files and retain a bounded cache of outlines across project scans.
+export class CodeScanner {
+  #cachedScans = new Map<string, { result: FileScan; size: number }>();
+  #cachedSourceChars = 0;
 
-  // Retain large projects between visits while bounding both entry count and source volume.
-  if (!cached && content.length <= MAX_CACHED_SOURCE_CHARS) {
-    while (cachedScans.size >= MAX_CACHED_FILES ||
-      cachedSourceChars + content.length > MAX_CACHED_SOURCE_CHARS) {
-      const oldest = cachedScans.entries().next();
-      if (oldest.done) break;
-      const [key, scan] = oldest.value;
-      cachedSourceChars -= scan.size;
-      cachedScans.delete(key);
-    }
-    cachedScans.set(key, { result, size: content.length });
-    cachedSourceChars += content.length;
+  // Reuse outlines by extension and the hash of the exact text supplied to the parser.
+  scanFile(path: string, content: string, parserCache?: CodeScanCache): FileScan {
+    const extension = extname(path).toLowerCase();
+    const key = `${extension}:${createHash('sha256').update(content).digest('hex')}`;
+    const cached = this.#cachedScans.get(key);
+    const result = cached?.result ?? parserCache?.get(key) ?? parseCodeSource(extension, content);
+    parserCache?.record(key, result);
+
+    if (!cached) this.#cacheScan(key, result, content.length);
+
+    return result;
   }
 
-  return result;
+  // Evict the oldest outlines to bound both entry count and source volume.
+  #cacheScan(key: string, result: FileScan, size: number) {
+    if (size > MAX_CACHED_SOURCE_CHARS) return;
+
+    while (this.#cachedScans.size >= MAX_CACHED_FILES ||
+      this.#cachedSourceChars + size > MAX_CACHED_SOURCE_CHARS) {
+      const oldest = this.#cachedScans.entries().next();
+      if (oldest.done) break;
+      const [oldestKey, scan] = oldest.value;
+      this.#cachedSourceChars -= scan.size;
+      this.#cachedScans.delete(oldestKey);
+    }
+
+    this.#cachedScans.set(key, { result, size });
+    this.#cachedSourceChars += size;
+  }
 }
 
 // List only directories with direct source files, preserving their full relative paths.

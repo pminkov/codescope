@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { isCodeFile, scanCodeFile, buildCodeScan } from '../src/code-scan.mjs';
+import { CodeScanner, isCodeFile, buildCodeScan } from '../src/code-scan.mjs';
 import { indexProject } from '../src/analysis.mjs';
 import { ProjectScanner } from '../src/project-scanner.mjs';
 import { ProjectStore } from '../src/storage.mjs';
@@ -26,6 +26,7 @@ function renderFolder(project, path, expanded = new Set([''])) {
 
 // Exercise real syntax trees, ownership, source positions, and comment/string exclusions.
 test('Code Scan retains classes, methods, arrow functions, and nested declarations', () => {
+  const codeScanner = new CodeScanner();
   const source = [
     '// function pretend() {}',
     'const text = "class Fake { run() {} }";',
@@ -40,7 +41,7 @@ test('Code Scan retains classes, methods, arrow functions, and nested declaratio
     '};',
     '',
   ].join('\n');
-  const scan = scanCodeFile('app.ts', source);
+  const scan = codeScanner.scanFile('app.ts', source);
   assert.equal(scan.status, 'complete');
   assert.equal(scan.lines, 11);
   assert.equal(scan.nonBlankLines, 10);
@@ -53,17 +54,20 @@ test('Code Scan retains classes, methods, arrow functions, and nested declaratio
     ({ name }) => name,
   ), ['constructor', 'save', 'load']);
   assert.equal(scan.symbols[1].children[0].name, 'nested');
-  assert.equal(scanCodeFile('empty.js', '').lines, 0);
-  assert.equal(scanCodeFile('windows.js', 'const a = 1;\r\n\r\n').lines, 2);
-  const assignedClass = scanCodeFile('store.js', 'const Store = class { save() {} };');
+  assert.equal(codeScanner.scanFile('empty.js', '').lines, 0);
+  assert.equal(codeScanner.scanFile('windows.js', 'const a = 1;\r\n\r\n').lines, 2);
+  const assignedClass = codeScanner.scanFile('store.js', 'const Store = class { save() {} };');
   assert.equal(assignedClass.symbols[0].name, 'Store');
   assert.equal(assignedClass.symbols[0].children[0].name, 'save');
-  assert.equal(scanCodeFile('default.js', 'export default function() {}').symbols[0].name, 'default');
-  assert.equal(scanCodeFile('default.ts', 'export default class { save() {} }').symbols[0].name, 'default');
+  const defaultFunction = codeScanner.scanFile('default.js', 'export default function() {}');
+  const defaultClass = codeScanner.scanFile('default.ts', 'export default class { save() {} }');
+  assert.equal(defaultFunction.symbols[0].name, 'default');
+  assert.equal(defaultClass.symbols[0].name, 'default');
 });
 
 // Check language-specific class containers and nonlexical method ownership.
 test('Code Scan extracts declarations across supported source languages', () => {
+  const codeScanner = new CodeScanner();
   const EXAMPLES = [
     ['main.py', 'class Store:\n def save(self):\n  pass\ndef main(): pass', 'Store', 'save'],
     ['main.swift', 'struct Store { init() {}\n func save() {}\n}\nfunc main() {}', 'Store', 'save'],
@@ -77,7 +81,7 @@ test('Code Scan extracts declarations across supported source languages', () => 
     ['main.php', '<?php class Store { function save() {} }', 'Store', 'save'],
   ];
   for (const [path, source, owner, method] of EXAMPLES) {
-    const scan = scanCodeFile(path, source);
+    const scan = codeScanner.scanFile(path, source);
     assert.equal(scan.status, 'complete', path);
     const type = scan.symbols.find(
       // Locate the type regardless of other top-level declarations.
@@ -89,17 +93,20 @@ test('Code Scan extracts declarations across supported source languages', () => 
       (symbol) => symbol.name === method,
     ), path);
   }
-  assert.equal(scanCodeFile('main.c', 'int main(void) { return 0; }').symbols[0].name, 'main');
-  assert.equal(scanCodeFile('main.sh', 'main() { echo hi; }').symbols[0].name, 'main');
+  const cScan = codeScanner.scanFile('main.c', 'int main(void) { return 0; }');
+  assert.equal(cScan.symbols[0].name, 'main');
+  assert.equal(codeScanner.scanFile('main.sh', 'main() { echo hi; }').symbols[0].name, 'main');
 });
 
 // Preserve component source positions while leaving HTML templates out of extraction.
 test('Code Scan handles component scripts, unsupported languages, and syntax errors honestly', () => {
-  const scan = scanCodeFile('View.vue', '<template><p>Hello</p></template>\n<script lang="ts">\nfunction greet() {}\n</script>');
+  const codeScanner = new CodeScanner();
+  const scan = codeScanner.scanFile('View.vue',
+    '<template><p>Hello</p></template>\n<script lang="ts">\nfunction greet() {}\n</script>');
   assert.equal(scan.symbols[0].name, 'greet');
   assert.equal(scan.symbols[0].line, 3);
-  assert.equal(scanCodeFile('main.js', 'function broken( {').status, 'partial');
-  assert.equal(scanCodeFile('main.lua', 'function main() end').status, 'unsupported');
+  assert.equal(codeScanner.scanFile('main.js', 'function broken( {').status, 'partial');
+  assert.equal(codeScanner.scanFile('main.lua', 'function main() end').status, 'unsupported');
   for (const path of ['index.html', 'view.htm', 'README.md', 'package.json', 'styles.css', 'config.yaml']) {
     assert.equal(isCodeFile(path), false, path);
   }
@@ -212,7 +219,10 @@ test('parser results survive restart and follow edits, extensions, and deletion'
   const restored = await CodeScanCache.open(cachePath);
   const saved = restored.get(firstKey);
   assert.ok(saved);
-  assert.equal(scanCodeFile('main.js', content, restored), saved, 'reuse the deserialized outline');
+  const codeScanner = new CodeScanner();
+  assert.equal(codeScanner.scanFile('main.js', content, restored), saved);
+  assert.equal(codeScanner.scanFile('copy.js', content), saved, 'reuse the outline from memory');
+  assert.notEqual(new CodeScanner().scanFile('copy.js', content), saved, 'cache is per scanner');
 
   // Preserve the file length and timestamp to prove the cache key follows the actual text.
   const times = await stat(sourcePath);
@@ -264,10 +274,12 @@ test('a damaged or unavailable disk cache leaves source scanning usable', async 
 
 // Keep parent folders navigable and count all descendants without mixing their file lists.
 test('Code Scan shows subtree counts, child folders, and direct files with their functions', () => {
+  const codeScanner = new CodeScanner();
+
   // Give each file a unique function so the test can identify which folder owns it.
   const source = (path, name) => ({
     path, name: path.split('/').at(-1), type: 'file', readable: true,
-    codeScan: scanCodeFile(path, 'function ' + name + '() {\n}'),
+    codeScan: codeScanner.scanFile(path, 'function ' + name + '() {\n}'),
   });
 
   const tree = folder('', [
@@ -324,10 +336,12 @@ test('Code Scan shows subtree counts, child folders, and direct files with their
 
 // Summarize the entire source inventory, including files with no available declarations.
 test('Code Scan counts files and physical lines per language across directories', () => {
+  const codeScanner = new CodeScanner();
+
   // Build indexed files using the same language detection as a live scan.
   const sourceFile = (path, content = '') => ({
     type: 'file', name: path.split('/').at(-1), path,
-    readable: true, codeScan: scanCodeFile(path, content),
+    readable: true, codeScan: codeScanner.scanFile(path, content),
   });
 
   const tree = { path: '', children: [
@@ -367,15 +381,16 @@ test('Code Scan counts files and physical lines per language across directories'
 
 // Keep filtered counts, file outlines, and language controls in sync for a selected folder.
 test('Code Scan can restore hidden languages after clearing every selection', () => {
+  const codeScanner = new CodeScanner();
   const tree = folder('', [
     folder('src', [{
       type: 'file', path: 'src/app.ts', name: 'app.ts', readable: true,
-      codeScan: scanCodeFile('src/app.ts', 'function run() {}'),
+      codeScan: codeScanner.scanFile('src/app.ts', 'function run() {}'),
     }]),
     folder('test', [
       {
         type: 'file', path: 'test/check.mjs', name: 'check.mjs', readable: true,
-        codeScan: scanCodeFile('test/check.mjs', 'function check() {}'),
+        codeScan: codeScanner.scanFile('test/check.mjs', 'function check() {}'),
       },
       { type: 'file', path: 'test/large.mjs', name: 'large.mjs', readable: false },
       { type: 'file', path: 'test/notes.md', name: 'notes.md', readable: true },
@@ -420,9 +435,10 @@ test('Code Scan can restore hidden languages after clearing every selection', ()
 
 // Ensure source-linked outlines escape filenames and symbols and disclose partial counts.
 test('Code Scan renderer escapes content and exposes accessible directory and source controls', () => {
+  const codeScanner = new CodeScanner();
   const scan = { directories: [{ path: 'src/<unsafe>', files: [{
     path: 'src/<unsafe>/app.js', name: '<app>.js', readable: true,
-    ...scanCodeFile('app.js', 'class Store { save() {} }'),
+    ...codeScanner.scanFile('app.js', 'class Store { save() {} }'),
   }, { path: 'src/<unsafe>/huge.js', name: 'huge.js', readable: false,
     lines: null, nonBlankLines: null, symbols: [], status: 'unavailable' }] }] };
   const tree = folder('', [folder('src', [folder('src/<unsafe>', scan.directories[0].files)])]);
