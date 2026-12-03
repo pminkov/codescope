@@ -73,7 +73,7 @@ export async function scanDirectory(root, options = {}) {
   return new DirectoryScan(canonicalRoot, options).run();
 }
 
-// Track traversal limits and warnings for a single directory scan.
+// Walk a project directory and build a tree of files and folders eligible for indexing.
 class DirectoryScan {
   #canonicalRoot;
   #options;
