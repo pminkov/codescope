@@ -2893,6 +2893,16 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
       body: JSON.stringify(body),
     });
 
+  const runner = await fetch(`${base}/api/runner`);
+  assert.equal(runner.status, 200);
+  assert.deepEqual(await runner.json(), {
+    available: true, authenticated: true, message: 'Test runner',
+  });
+  const head = await fetch(`${base}/api/runner`, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('cache-control'), 'no-store');
+  assert.equal(await head.text(), '');
+
   const settings = await fetch(`${base}/api/settings`);
   assert.equal(settings.status, 200);
   assert.deepEqual(await settings.json(), {
@@ -3030,6 +3040,8 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   const firstDiagram = await runFixtureAnalysis(store, project.id, 'architecture', 'Explain main');
 
   const actionsUrl = `/api/projects/${project.id}/analyses/architecture/${firstDiagram.resultId}`;
+  const unknownKind = `/api/projects/${project.id}/analyses/unknown/missing/delete`;
+  assert.equal((await post(unknownKind, {})).status, 404);
   assert.equal((await fetch(`${base}${actionsUrl}/duplicate`)).status, 405);
   assert.equal((await fetch(`${base}${actionsUrl}/duplicate`, { method: 'POST' })).status, 415);
   assert.equal((await post(`${actionsUrl}/delete`, {}, { Origin: 'https://untrusted.example' })).status, 403);

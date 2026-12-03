@@ -8,15 +8,51 @@ import { AskService } from './ask.mjs';
 import { renderPresentationDocument } from '../public/views/presentations.js';
 import { ASSETS, browserAssetUrl } from './browser-assets.mjs';
 import { hasOwnKey, isRecord } from './json-record.mjs';
-import { ANALYSIS_TYPES, isAnalysisKind } from './project-saved-analyses.mjs';
+import { ANALYSIS_TYPES, isAnalysisKind, type AnalysisKind } from './project-saved-analyses.mjs';
 import { PROJECT_TABS } from '../public/analysis-types.js';
 
 const PAGE_ROUTE = new RegExp(
   '^/(?:projects/[a-zA-Z0-9_-]+/?$|(?:projects/[a-zA-Z0-9_-]+/)?' +
   `(?:${PROJECT_TABS.join('|')})(?:/|$))`,
 );
+const PROJECT_ROUTE = /^\/api\/projects\/([a-zA-Z0-9_-]+)(?:\/(.+))?$/;
+const JOB_PROMPTS_ROUTE = /^jobs\/([a-zA-Z0-9_-]+)\/prompts$/;
+const SAVED_ANALYSIS_ACTION_ROUTE =
+  /^analyses\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+)\/(rerun|modify|duplicate|rename|delete)$/;
+const PRESENTATION_EXPORT_ROUTE = /^presentations\/([a-zA-Z0-9_-]+)\/export$/;
+const DIAGRAM_NODE_DELETION_ROUTE =
+  /^architecture\/([a-zA-Z0-9_-]+)\/nodes\/([a-zA-Z0-9_-]+)\/delete$/;
 
-type SendJson = (value: unknown, status?: number) => void;
+const RESPONSE_HEADERS = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy':
+    "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; " +
+    "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+};
+const MAX_REQUEST_BODY_BYTES = 65536;
+const ANALYSIS_INPUT_FIELDS = {
+  directories: 'feature',
+  architecture: 'question',
+  flows: 'feature',
+  nouns: 'scope',
+  areas: 'scope',
+  sequences: 'question',
+  endpoints: 'scope',
+  presentations: 'topic',
+  'json-schemas': 'question',
+} as const satisfies Record<AnalysisKind, string>;
+
+interface RequestContext {
+  request: IncomingMessage;
+  response: ServerResponse;
+  url: URL;
+  send: (status: number, body: string | Buffer, type?: string) => void;
+  json: (value: unknown, status?: number) => void;
+}
+
+type ProjectReadRoute = '' | 'saved' | 'file-check' | 'scan-progress' | 'source';
 
 interface AppOptions {
   store?: ProjectStore;
@@ -31,7 +67,8 @@ async function readJsonBody(request: IncomingMessage) {
 
   for await (const chunk of request) {
     body += chunk;
-    if (Buffer.byteLength(body) > 65536) throw fail('Request body is too large.', 413);
+    if (Buffer.byteLength(body) > MAX_REQUEST_BODY_BYTES)
+      throw fail('Request body is too large.', 413);
   }
 
   try {
@@ -62,221 +99,257 @@ function validateRequest(request: IncomingMessage, response: ServerResponse) {
   return url;
 }
 
-// Handle project reads and mutations using their registered project ID.
-async function handleProjectRequest(
-  request: IncomingMessage, url: URL, store: ProjectStore, json: SendJson, id: string,
-  action?: string,
-) {
-  if (action === 'rename') {
-    if (request.method !== 'POST') throw fail('Use POST to rename a project.', 405);
-    const body = await readJsonBody(request);
+// Own the local HTTP server and the services that its routes use.
+export class CodeScopeApp {
+  readonly server;
+  #store: ProjectStore;
+  #questions: AskService;
+  #runnerStatus: () => Promise<unknown>;
 
-    return json(await store.renameProject(id, body.name));
+  // Create one listener with injectable project storage and assistant status.
+  constructor({
+    store = new ProjectStore(),
+    runnerStatus = store.assistantStatus.bind(store),
+  }: AppOptions = {}) {
+    this.#store = store;
+    this.#runnerStatus = runnerStatus;
+    this.#questions = new AskService(store);
+
+    const server = createServer(this.#handleRequest.bind(this));
+    // Cancel question workers when the HTTP listener finishes closing.
+    server.once('close', () => this.#questions.close());
+    this.server = Object.assign(server, { projectStore: store, questions: this.#questions });
   }
 
-  if (action === 'delete') {
+  // Apply the common HTTP checks and translate route failures into responses.
+  async #handleRequest(request: IncomingMessage, response: ServerResponse) {
+    // Send response headers for HEAD requests and omit the body.
+    const send: RequestContext['send'] = (status, body, type = 'application/json') => {
+      response.writeHead(status, {
+        ...RESPONSE_HEADERS, 'Content-Type': `${type}; charset=utf-8`,
+      });
+      response.end(request.method === 'HEAD' ? undefined : body);
+    };
+
+    // Skip serializing large inventories for browsers that have already navigated away.
+    const json: RequestContext['json'] = (value, status = 200) => {
+      if (!response.destroyed) send(status, JSON.stringify(value));
+    };
+
+    try {
+      const url = validateRequest(request, response);
+      // Await the route so async service failures reach the same error response.
+      await this.#dispatchRequest({ request, response, url, send, json });
+    } catch (error) {
+      if (response.destroyed) return;
+      const status = error instanceof Error && 'status' in error && typeof error.status === 'number'
+        ? error.status : undefined;
+      const message = error instanceof Error ? error.message : String(error);
+      if (!status) console.error('CodeScope request failed:', message);
+      if (response.headersSent) return response.end();
+      json(
+        {
+          error: status
+            ? message
+            : 'Could not load project data. Check the server terminal and try again.',
+        },
+        status || 500,
+      );
+    }
+  }
+
+  // Handle app-wide endpoints and delegate project routes and browser assets.
+  async #dispatchRequest(context: RequestContext) {
+    const { request, url, json } = context;
+    switch (url.pathname) {
+      case '/api/projects':
+        if (request.method === 'POST')
+          return json(await this.#store.add(await readJsonBody(request)), 201);
+        return json({ projects: await this.#store.list() });
+      case '/api/runner': {
+        if (request.method === 'POST')
+          return json(await this.#store.selectAssistant((await readJsonBody(request)).assistant));
+        const runnerStatus = this.#runnerStatus;
+        return json(await runnerStatus());
+      }
+      case '/api/settings':
+        if (request.method === 'POST') throw fail('Method not allowed.', 405);
+        return json(await this.#store.storageSettings(url.searchParams.get('projectId')));
+    }
+
+    const project = url.pathname.match(PROJECT_ROUTE);
+    if (project) {
+      const [, id, route = ''] = project;
+      return this.#dispatchProjectRoute(context, id, route);
+    }
+
+    return this.#serveBrowserAsset(context);
+  }
+
+  // Match routes beneath one registered project ID.
+  #dispatchProjectRoute(context: RequestContext, id: string, route: string) {
+    switch (route) {
+      case '':
+      case 'saved':
+      case 'file-check':
+      case 'scan-progress':
+      case 'source':
+        return this.#handleProjectRead(context, id, route);
+      case 'rename':
+      case 'delete':
+        return this.#handleProjectMutation(context, id, route);
+      case 'ask':
+        return this.#handleAsk(context, id);
+      case 'cancel':
+        return this.#handleAnalysisJob(context, id, route);
+    }
+    if (isAnalysisKind(route)) return this.#handleAnalysisJob(context, id, route);
+
+    const jobPrompts = route.match(JOB_PROMPTS_ROUTE);
+    if (jobPrompts) return this.#handleJobPrompts(context, id, jobPrompts[1]);
+
+    const analysisAction = route.match(SAVED_ANALYSIS_ACTION_ROUTE);
+    if (analysisAction) {
+      const [, kind, analysisId, action] = analysisAction;
+      if (isAnalysisKind(kind))
+        return this.#handleSavedAnalysisAction(context, id, kind, analysisId, action);
+    }
+
+    const presentation = route.match(PRESENTATION_EXPORT_ROUTE);
+    if (presentation) return this.#handlePresentationExport(context, id, presentation[1]);
+
+    const nodeDeletion = route.match(DIAGRAM_NODE_DELETION_ROUTE);
+    if (nodeDeletion)
+      return this.#handleDiagramNodeDeletion(context, id, nodeDeletion[1], nodeDeletion[2]);
+
+    return this.#serveBrowserAsset(context);
+  }
+
+  // Serve project views, scan progress, source previews, and captured excerpts.
+  async #handleProjectRead(
+    { request, url, json }: RequestContext, id: string, route: ProjectReadRoute,
+  ) {
+    if (request.method === 'POST') throw fail('Method not allowed.', 405);
+    switch (route) {
+      case 'saved':
+        return json(await this.#store.view(id, {
+          savedOnly: true, includeTree: url.searchParams.get('directories') === '1',
+        }));
+      case 'file-check':
+        return json(await this.#store.view(id, { includeTree: false }));
+      case 'scan-progress':
+        await this.#store.get(id);
+        return json({ progress: this.#store.scanner.progress(id) });
+      case 'source': {
+        if (url.searchParams.has('citationId'))
+          return json(await this.#store.citation(id, url.searchParams.get('citationId')));
+        const { root } = await this.#store.get(id);
+        const path = url.searchParams.get('path');
+        return json(await readSource(root, path, await scanDirectory(root)));
+      }
+      default:
+        return json(await this.#store.view(id));
+    }
+  }
+
+  // Rename a registered project or stop its active question and delete it.
+  async #handleProjectMutation(
+    { request, json }: RequestContext, id: string, action: 'rename' | 'delete',
+  ) {
+    if (action === 'rename') {
+      if (request.method !== 'POST') throw fail('Use POST to rename a project.', 405);
+      const body = await readJsonBody(request);
+      return json(await this.#store.renameProject(id, body.name));
+    }
+
     if (request.method !== 'POST') throw fail('Use POST to delete a project.', 405);
+    this.#questions.active.get(id)?.abort();
     await readJsonBody(request);
-
-    return json(await store.deleteProject(id));
+    return json(await this.#store.deleteProject(id));
   }
 
-  if (action && (isAnalysisKind(action) || action === 'cancel')) {
+  // Enqueue an analysis or cancel the current job for the project.
+  async #handleAnalysisJob(
+    { request, json }: RequestContext, id: string, action: AnalysisKind | 'cancel',
+  ) {
     if (request.method !== 'POST') throw fail('Use POST for this action.', 405);
     const body = await readJsonBody(request);
-    if (action === 'cancel') return json(await store.cancel(id));
+    if (action === 'cancel') return json(await this.#store.cancel(id));
 
-    return json(
-      await store.enqueue(
-        id,
-        ANALYSIS_TYPES[action].stage,
-        action === 'presentations' ? body.topic
-          : ['nouns', 'areas', 'endpoints'].includes(action) ? body.scope
-          : ['architecture', 'sequences', 'json-schemas'].includes(action)
-            ? body.question : body.feature,
-      ),
-      202,
+    const { stage } = ANALYSIS_TYPES[action];
+    return json(await this.#store.enqueue(id, stage, body[ANALYSIS_INPUT_FIELDS[action]]), 202);
+  }
+
+  // Stream the assistant's answer to a question about the current project view.
+  async #handleAsk({ request, response }: RequestContext, id: string) {
+    if (request.method !== 'POST') throw fail('Use POST to ask a question.', 405);
+    const body = await readJsonBody(request);
+    return this.#questions.stream(id, body, response, RESPONSE_HEADERS);
+  }
+
+  // Return the prompt and schema files saved for one job.
+  async #handleJobPrompts({ request, json }: RequestContext, id: string, jobId: string) {
+    if (request.method === 'POST') throw fail('Method not allowed.', 405);
+    return json(await this.#store.jobPrompts(id, jobId));
+  }
+
+  // Dispatch a saved-result action and report whether it started an asynchronous job.
+  async #handleSavedAnalysisAction(
+    { request, json }: RequestContext, id: string, kind: AnalysisKind, analysisId: string,
+    action: string,
+  ) {
+    if (request.method !== 'POST') throw fail('Use POST for analysis actions.', 405);
+    const body = await readJsonBody(request);
+    const input = action === 'rename' ? body.title : body.prompt;
+    const result = await this.#store.changeAnalysis(id, kind, analysisId, action, input);
+    return json(result, action === 'rerun' || action === 'modify' ? 202 : 200);
+  }
+
+  // Download a saved presentation as JSON or standalone HTML.
+  async #handlePresentationExport(
+    { request, response, url, send }: RequestContext, id: string, deckId: string,
+  ) {
+    if (request.method === 'POST') throw fail('Use GET to download a presentation.', 405);
+    const format = url.searchParams.get('format');
+    if (format !== 'html' && format !== 'json') throw fail('Choose HTML or JSON export.');
+
+    const { projectName, deck } = await this.#store.presentation(id, deckId);
+    const filename = `presentation-${deckId}.${format}`;
+    response.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    if (format === 'json') return send(200, JSON.stringify(deck, null, 2));
+
+    const [palette, slides] = await Promise.all([
+      readFile(browserAssetUrl('theme.css'), 'utf8'),
+      readFile(browserAssetUrl('presentation.css'), 'utf8'),
+    ]);
+    const html = renderPresentationDocument(
+      deck, projectName, `${palette}\n${slides}`, url.searchParams.get('theme') ?? undefined,
     );
+    return send(200, html, 'text/html');
   }
 
-  if (request.method === 'POST') throw fail('Method not allowed.', 405);
-  if (action === 'saved') return json(await store.view(id, {
-    savedOnly: true, includeTree: url.searchParams.get('directories') === '1',
-  }));
-  if (action === 'file-check') return json(await store.view(id, { includeTree: false }));
-  if (action === 'scan-progress') {
-    await store.get(id);
-    return json({ progress: store.scanner.progress(id) });
-  }
-  if (action === 'source' && url.searchParams.has('citationId'))
-    return json(await store.citation(id, url.searchParams.get('citationId')));
-  if (action === 'source') {
-    const { root } = await store.get(id);
-    return json(await readSource(root, url.searchParams.get('path'), await scanDirectory(root)));
+  // Delete one node from a saved architecture diagram.
+  async #handleDiagramNodeDeletion(
+    { request, json }: RequestContext, id: string, diagramId: string, nodeId: string,
+  ) {
+    if (request.method !== 'POST') throw fail('Use POST to delete a diagram node.', 405);
+    await readJsonBody(request);
+    return json(await this.#store.deleteArchitectureNode(id, diagramId, nodeId));
   }
 
-  return json(await store.view(id));
+  // Serve the browser entry page and explicitly allowed assets.
+  async #serveBrowserAsset({ request, url, send }: RequestContext) {
+    if (request.method === 'POST') throw fail('Not found.', 404);
+    const assetPath = PAGE_ROUTE.test(url.pathname) ? '/' : url.pathname;
+    const asset = hasOwnKey(ASSETS, assetPath) ? ASSETS[assetPath] : undefined;
+    if (!asset) throw fail('Not found.', 404);
+    send(200, await readFile(browserAssetUrl(asset[0])), asset[1]);
+  }
 }
 
-// Create the local HTTP server with injectable storage and integrations.
-export function createApp({
-  store = new ProjectStore(),
-  runnerStatus = store.assistantStatus.bind(store),
-}: AppOptions = {}) {
-  const questions = new AskService(store);
-  const server = createServer(
-    // Dispatch local API requests and serve the browser assets.
-    async (request, response) => {
-      const HEADERS = {
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'no-referrer',
-        'Content-Security-Policy':
-          "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-      };
-
-      // Write a response while suppressing its body for HEAD requests.
-      const send = (status: number, body: string | Buffer, type = 'application/json') => {
-        response.writeHead(status, { ...HEADERS, 'Content-Type': `${type}; charset=utf-8` });
-        response.end(request.method === 'HEAD' ? undefined : body);
-      };
-
-      // Skip serializing large inventories for browsers that have already navigated away.
-      const json: SendJson = (value, status = 200) => {
-        if (!response.destroyed) send(status, JSON.stringify(value));
-      };
-
-      try {
-        const url = validateRequest(request, response);
-        if (url.pathname === '/api/projects') {
-          if (request.method === 'POST')
-            return json(await store.add(await readJsonBody(request)), 201);
-          return json({ projects: await store.list() });
-        }
-
-        if (url.pathname === '/api/runner') {
-          if (request.method === 'POST')
-            return json(await store.selectAssistant((await readJsonBody(request)).assistant));
-          return json(await runnerStatus());
-        }
-
-        if (url.pathname === '/api/settings') {
-          if (request.method === 'POST') throw fail('Method not allowed.', 405);
-          return json(await store.storageSettings(url.searchParams.get('projectId')));
-        }
-
-        const ask = url.pathname.match(/^\/api\/projects\/([a-zA-Z0-9_-]+)\/ask$/);
-        if (ask) {
-          if (request.method !== 'POST') throw fail('Use POST to ask a question.', 405);
-
-          return await questions.stream(ask[1], await readJsonBody(request), response, HEADERS);
-        }
-
-        const jobPrompts = url.pathname.match(
-          /^\/api\/projects\/([a-zA-Z0-9_-]+)\/jobs\/([a-zA-Z0-9_-]+)\/prompts$/,
-        );
-        if (jobPrompts) {
-          if (request.method === 'POST') throw fail('Method not allowed.', 405);
-
-          return json(await store.jobPrompts(jobPrompts[1], jobPrompts[2]));
-        }
-
-        const analysisAction = url.pathname.match(
-          new RegExp(
-            '^/api/projects/([a-zA-Z0-9_-]+)/analyses/' +
-            '(directories|architecture|areas|flows|nouns|sequences|endpoints|presentations|' +
-            'json-schemas)/' +
-            '([a-zA-Z0-9_-]+)/(rerun|modify|duplicate|rename|delete)$',
-          ),
-        );
-        if (analysisAction) {
-          if (request.method !== 'POST') throw fail('Use POST for analysis actions.', 405);
-          const body = await readJsonBody(request);
-          const action = analysisAction[4];
-          const input = action === 'rename' ? body.title : body.prompt;
-
-          const [, id, kind, analysisId] = analysisAction;
-          return json(await store.changeAnalysis(id, kind, analysisId, action, input),
-            ['rerun', 'modify'].includes(action) ? 202 : 200);
-        }
-
-        const presentationExport = url.pathname.match(
-          /^\/api\/projects\/([a-zA-Z0-9_-]+)\/presentations\/([a-zA-Z0-9_-]+)\/export$/,
-        );
-        if (presentationExport) {
-          if (request.method === 'POST') throw fail('Use GET to download a presentation.', 405);
-          const format = url.searchParams.get('format');
-          if (format !== 'html' && format !== 'json') throw fail('Choose HTML or JSON export.');
-          const [, id, deckId] = presentationExport;
-          const { projectName, deck } = await store.presentation(id, deckId);
-          const filename = `presentation-${presentationExport[2]}.${format}`;
-          response.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-          if (format === 'json') return send(200, JSON.stringify(deck, null, 2));
-          const [palette, slides] = await Promise.all([
-            readFile(browserAssetUrl('theme.css'), 'utf8'),
-            readFile(browserAssetUrl('presentation.css'), 'utf8'),
-          ]);
-          const html = renderPresentationDocument(
-            deck, projectName, `${palette}\n${slides}`, url.searchParams.get('theme') ?? undefined,
-          );
-
-          return send(200, html, 'text/html');
-        }
-
-        // Delete individual nodes in a diagram.
-        const nodeDeletion = url.pathname.match(
-          /^\/api\/projects\/([a-zA-Z0-9_-]+)\/architecture\/([a-zA-Z0-9_-]+)\/nodes\/([a-zA-Z0-9_-]+)\/delete$/,
-        );
-        if (nodeDeletion) {
-          if (request.method !== 'POST') throw fail('Use POST to delete a diagram node.', 405);
-          await readJsonBody(request);
-
-          const [, id, diagramId, nodeId] = nodeDeletion;
-          return json(await store.deleteArchitectureNode(id, diagramId, nodeId));
-        }
-
-        const match = url.pathname.match(
-          new RegExp(
-            '^/api/projects/([a-zA-Z0-9_-]+)(?:/' +
-            '(saved|file-check|scan-progress|source|directories|flows|architecture|' +
-            'areas|nouns|sequences|endpoints|' +
-            'presentations|json-schemas|cancel|delete|rename))?$',
-          ),
-        );
-        if (match) {
-          if (match[2] === 'delete' && request.method === 'POST')
-            questions.active.get(match[1])?.abort();
-          // Await inside this handler so rejected route operations reach the JSON error response.
-          return await handleProjectRequest(request, url, store, json, match[1], match[2]);
-        }
-
-        if (request.method === 'POST') throw fail('Not found.', 404);
-        const assetPath = PAGE_ROUTE.test(url.pathname) ? '/' : url.pathname;
-        const asset = hasOwnKey(ASSETS, assetPath) ? ASSETS[assetPath] : undefined;
-        if (!asset) throw fail('Not found.', 404);
-        send(200, await readFile(browserAssetUrl(asset[0])), asset[1]);
-      } catch (error) {
-        if (response.destroyed) return;
-        const status = error instanceof Error && 'status' in error && typeof error.status === 'number'
-          ? error.status : undefined;
-        const message = error instanceof Error ? error.message : String(error);
-        if (!status) console.error('CodeScope request failed:', message);
-        if (response.headersSent) return response.end();
-        json(
-          {
-            error: status
-              ? message
-              : 'Could not load project data. Check the server terminal and try again.',
-          },
-          status || 500,
-        );
-      }
-    },
-  );
-  // Cancel question workers when the HTTP listener finishes closing.
-  server.once('close', () => questions.close());
-
-  return Object.assign(server, { projectStore: store, questions });
+// Return the local HTTP server for the CLI and callers that manage its listener directly.
+export function createApp(options?: AppOptions) {
+  return new CodeScopeApp(options).server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
