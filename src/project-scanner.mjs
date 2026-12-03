@@ -1,6 +1,7 @@
 import { fork } from 'node:child_process';
 
-// Share in-flight project views and keep native source parsing off the HTTP event loop.
+// Coordinate background scans that build a directory tree, hash file contents,
+// and extract code symbols.
 export class ProjectScanner {
   // Start the parser process lazily so registration and registry reads stay cheap.
   constructor(cachePathForProject) {
