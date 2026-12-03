@@ -1397,14 +1397,14 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   flex: none;
   align-items: center;
   gap: 6px;
+  min-inline-size: min-content;
   max-inline-size: 42%;
 }
 .json-schema-field-type { color: var(--accent); font-size: .8125rem; }
 .json-schema-required {
   flex: none;
-  max-inline-size: calc(100% - 6px);
   padding-block: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 .json-schema-preview-note, .json-schema-empty {
   color: var(--muted);
