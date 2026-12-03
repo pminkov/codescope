@@ -166,13 +166,6 @@ function schemaTypeLabel(schema: JsonSchema) {
   return '';
 }
 
-// Render array brackets as a distinct suffix on the type label.
-function renderSchemaType(type: string, inlineArray: boolean, className: string) {
-  if (!type) return '';
-  const suffix = inlineArray ? '<span class="json-schema-array-brackets">[]</span>' : '';
-  return `<code class="${className}">${escape(type)}${suffix}</code>`;
-}
-
 // Show a single-line description with a separate popover for the full text.
 function renderFieldDescription(
   name: string, description: string, id: string, elementDescription?: string,
@@ -228,8 +221,7 @@ function renderSchemaFields(schema: JsonSchema, entry: SchemaEntry, index: numbe
   function prepareSchemaRow(schema: JsonSchema, pointer: string) {
     const elements = inlineArrayElements(schema);
     return {
-      type: elements?.type ?? schemaTypeLabel(schema),
-      inlineArray: Boolean(elements),
+      type: elements ? `${elements.type}[]` : schemaTypeLabel(schema),
       elementDescription: elements && savedFieldDescription(`${pointer}/items`, elements.schema),
       fields: schemaFields(schema, pointer, elements?.schema),
     };
@@ -240,7 +232,7 @@ function renderSchemaFields(schema: JsonSchema, entry: SchemaEntry, index: numbe
     const { name, schema, pointer, required, fallback, isElementRule } = field;
     remaining--;
     const id = `schema-field-${index}-${remaining}`;
-    const { type, inlineArray, elementDescription, fields } = prepareSchemaRow(schema, pointer);
+    const { type, elementDescription, fields } = prepareSchemaRow(schema, pointer);
     const description = renderFieldDescription(
       name, fieldDescription(pointer, schema, fallback), id, elementDescription,
     );
@@ -263,7 +255,7 @@ function renderSchemaFields(schema: JsonSchema, entry: SchemaEntry, index: numbe
           ` : `<span class="json-schema-field-name">${label}</span>`}
           ${type || required ? /* HTML */ `
             <span class="json-schema-field-meta">
-              ${renderSchemaType(type, inlineArray, 'json-schema-field-type')}
+              ${type ? `<code class="json-schema-field-type">${escape(type)}</code>` : ''}
               ${required ? '<span class="json-schema-required">Required</span>' : ''}
             </span>
           ` : ''}
@@ -290,11 +282,11 @@ function renderSchemaFields(schema: JsonSchema, entry: SchemaEntry, index: numbe
     return rows.length ? `<ul class="json-schema-fields">${rows.join('')}</ul>` : '';
   }
 
-  const { type, inlineArray, elementDescription, fields } = prepareSchemaRow(schema, '');
+  const { type, elementDescription, fields } = prepareSchemaRow(schema, '');
 
   return /* HTML */ `
     <div class="json-schema-field-row json-schema-root-type">
-      ${renderSchemaType(type || 'Schema', inlineArray, 'json-schema-field-name')}
+      <code class="json-schema-field-name">${escape(type || 'Schema')}</code>
       ${renderFieldDescription(
         entry.name, fieldDescription('', schema), `schema-field-${index}-root`, elementDescription,
       )}
