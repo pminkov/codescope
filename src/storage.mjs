@@ -15,6 +15,7 @@ import {
   writeJson, readRegistry, readUnderstanding, readAnalysisFiles, readCitations,
   REGISTRY_SCHEMA_VERSION, UNDERSTANDING_SCHEMA_VERSION,
 } from './storage-format.mjs';
+import { MAX_DIAGRAM_TITLE_LENGTH, RENAMABLE_DIAGRAM_KINDS } from '../public/analysis-types.js';
 
 export { readJson, writeJson } from './storage-format.mjs';
 
@@ -495,18 +496,26 @@ export class ProjectStore {
     return structuredClone(job);
   }
 
-  // Rerun, modify, copy, or delete a saved result under the project's edit lock.
-  async changeAnalysis(id, kind, analysisId, action, prompt) {
+  // Apply one saved-result action under the project's edit lock.
+  async changeAnalysis(id, kind, analysisId, action, input) {
     const project = await this.get(id);
     if (!Object.hasOwn(ANALYSIS_TYPES, kind) ||
-        !['rerun', 'modify', 'duplicate', 'delete'].includes(action))
+        !['rerun', 'modify', 'duplicate', 'rename', 'delete'].includes(action))
       throw fail('Unknown analysis action.');
     if (kind === 'endpoints' && ['modify', 'duplicate'].includes(action))
       throw fail('Endpoints discovery can only be rerun or deleted.');
+    const text = typeof input === 'string' ? input.trim() : '';
     if (action === 'modify') {
       if (kind === 'directories') throw fail('Directory analysis cannot be modified with a prompt.');
-      if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 4000)
+      if (!text || input.length > 4000)
         throw fail('Describe the modification in 1–4,000 characters.');
+    }
+    if (action === 'rename') {
+      if (!RENAMABLE_DIAGRAM_KINDS.has(kind)) throw fail('This analysis cannot be renamed.');
+      if (!text || text.length > MAX_DIAGRAM_TITLE_LENGTH || /[\r\n]/.test(text))
+        throw fail(
+          `Enter a single-line diagram title up to ${MAX_DIAGRAM_TITLE_LENGTH} characters.`,
+        );
     }
     if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
     if (isJobActive(project.job))
@@ -521,17 +530,24 @@ export class ProjectStore {
         const target = locateSavedAnalysis(understanding, kind, analysisId);
         if (!target) throw fail('Analysis not found.', 404);
         if (['rerun', 'modify'].includes(action))
-          return this.queueAnalysisJob(project, ANALYSIS_TYPES[kind].stage,
-            savedAnalysisRequest(kind, target.analysis), analysisId,
-            action === 'modify' ? prompt.trim() : undefined);
+          return this.queueAnalysisJob(
+            project, ANALYSIS_TYPES[kind].stage, savedAnalysisRequest(kind, target.analysis),
+            analysisId, action === 'modify' ? text : undefined,
+          );
 
         let resultId = analysisId;
-        if (action === 'duplicate') {
+        if (action === 'rename') {
+          if (text === (target.analysis.customTitle ?? target.analysis.title))
+            return { kind, analysisId };
+          // Older diagrams can still rely on the generated title as their original request.
+          target.analysis.customTitle = text;
+        } else if (action === 'duplicate') {
           if (kind === 'directories') throw fail('The directories analysis cannot be duplicated.');
+          const title = copiedAnalysisTitle(target.entries, target.analysis);
           const copy = {
             ...structuredClone(target.analysis),
             id: randomUUID(),
-            title: copiedAnalysisTitle(target.entries, target.analysis.title),
+            ...(target.analysis.customTitle ? { customTitle: title } : { title }),
             createdAt: new Date().toISOString(),
           };
           target.entries.splice(target.index + 1, 0, copy);

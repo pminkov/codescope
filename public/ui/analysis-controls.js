@@ -1,4 +1,5 @@
 import { escapeHtml as escape } from '../content.js';
+import { RENAMABLE_DIAGRAM_KINDS } from '../analysis-types.js';
 import { renderIcon } from './icons.js';
 
 // Number a saved analysis by its position in the same list used for navigation.
@@ -161,6 +162,20 @@ export function renderAnalysisMenu(kind, id, { busy }) {
               `
             : ''
         }
+        ${RENAMABLE_DIAGRAM_KINDS.has(kind) ? /* HTML */ `
+          <button
+            type="button"
+            data-analysis-action="rename"
+            aria-label="Rename diagram"
+            aria-haspopup="dialog"
+            aria-controls="rename-diagram-dialog"
+            ${attributes}
+            ${disabled}
+          >
+            ${renderIcon('rename')}
+            <span><strong>Rename</strong><small>Change the diagram title</small></span>
+          </button>
+        ` : ''}
         <div class="actions-divider"></div>
         <button
           type="button"

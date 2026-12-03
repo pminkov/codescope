@@ -220,6 +220,13 @@ test('shared controls escape saved citations and gate actions', () => {
   assert.match(directoryMenu, /data-analysis-action="rerun"/);
   const flowMenu = renderAnalysisMenu('flows', 'flow', { busy: true });
   assert.equal((flowMenu.match(/\bdisabled\b/g) || []).length, 4);
+  assert.doesNotMatch(flowMenu, /data-analysis-action="rename"/);
+  for (const kind of ['architecture', 'sequences']) {
+    const menu = renderAnalysisMenu(kind, 'diagram', { busy: false });
+    const busyMenu = renderAnalysisMenu(kind, 'diagram', { busy: true });
+    assert.match(menu, /data-analysis-action="rename"[^>]*aria-controls="rename-diagram-dialog"/);
+    assert.match(busyMenu, /data-analysis-action="rename"[^>]*\bdisabled\b/);
+  }
 });
 
 // Every saved result offers read-only history, including while new changes are pending.

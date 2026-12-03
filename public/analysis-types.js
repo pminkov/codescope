@@ -69,6 +69,8 @@ export const ANALYSIS_TYPES = {
 };
 
 export const DEFAULT_PROJECT_TAB = 'code-scan';
+export const RENAMABLE_DIAGRAM_KINDS = new Set(['architecture', 'sequences']);
+export const MAX_DIAGRAM_TITLE_LENGTH = 120;
 export const PROJECT_TABS = [
   'new-analysis', DEFAULT_PROJECT_TAB, ...Object.keys(ANALYSIS_TYPES), 'all',
 ];

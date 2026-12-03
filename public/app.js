@@ -36,7 +36,7 @@ import {
 import { setupSequenceZoom } from './sequence-diagram.js';
 import { routeGraphEdges } from './graph-routing.js';
 import {
-  ANALYSIS_TYPES, DEFAULT_PROJECT_TAB, PROJECT_TABS, getProjectTabCounts,
+  ANALYSIS_TYPES, DEFAULT_PROJECT_TAB, MAX_DIAGRAM_TITLE_LENGTH, PROJECT_TABS, getProjectTabCounts,
 } from './analysis-types.js';
 import { buildScanDirectoryView, renderCodeScan } from './code-scan.js';
 import { renderScanLanguageRows } from './views/scan-languages.js';
@@ -101,6 +101,7 @@ const moreTrigger = tabOverflow.querySelector('summary');
 const projectTabItems = PROJECT_TABS.map(prepareProjectTab);
 const scanLanguagesDialog = selectElement('#scan-languages-dialog');
 const analysisPromptsDialog = selectElement('#analysis-prompts-dialog');
+const renameDiagramDialog = selectElement('#rename-diagram-dialog');
 let analysisPromptsMarkup;
 const presentationSlides = new Map();
 const modificationDrafts = new Map();
@@ -1548,6 +1549,7 @@ function clearPreviousProject(id) {
   for (const dialog of [
     'source', 'action', 'modify-analysis', 'rename-project', 'project-info', 'delete-node',
     'node', 'noun-details', 'sequence-details', 'analysis-changes', 'analysis-prompts',
+    'rename-diagram',
   ]) selectElement(`#${dialog}-dialog`).close('cancel');
 
   projectTabBar.hidden = true;
@@ -1662,6 +1664,8 @@ async function loadCurrentProject({
     scanLanguagesDialog.close();
   if (newAnalysisDialog.open && newAnalysisDialog.dataset.route !== currentRouteLocation())
     newAnalysisDialog.close();
+  if (renameDiagramDialog.open && renameDiagramDialog.dataset.route !== currentRouteLocation())
+    renameDiagramDialog.close('cancel');
   if (IS_DEMO) return render();
   clearTimeout(pollTimer);
   projectRequest?.abort();
@@ -1758,7 +1762,7 @@ function confirmProjectDeletion() {
   );
 }
 
-// Resolve the selected result's name for an explicit deletion confirmation.
+// Resolve the selected result's title by its stable ID.
 function analysisTitle(kind, id) {
   if (kind === 'directories') return 'Directories';
   return (
@@ -1911,6 +1915,29 @@ function promptForAnalysisModification(kind, id) {
   );
 }
 
+// Collect a new title for the opened diagram.
+function promptForDiagramTitle(kind, id) {
+  const input = selectElement('#diagram-title');
+  input.value = analysisTitle(kind, id);
+  input.maxLength = MAX_DIAGRAM_TITLE_LENGTH;
+  renameDiagramDialog.dataset.route = currentRouteLocation();
+  renameDiagramDialog.returnValue = '';
+
+  return new Promise(
+    // Read the new title only after an explicit save.
+    (resolve) => {
+      renameDiagramDialog.addEventListener(
+        'close',
+        // Dismissal leaves the saved title alone.
+        () => resolve(renameDiagramDialog.returnValue === 'save' ? input.value.trim() : null),
+        { once: true },
+      );
+      renameDiagramDialog.showModal();
+      input.select();
+    },
+  );
+}
+
 // Apply one menu action and select its resulting copy or remaining analyses.
 async function runAnalysisAction(action, kind, id) {
   if (
@@ -1929,19 +1956,27 @@ async function runAnalysisAction(action, kind, id) {
 
   try {
     if (action === 'delete' && !(await confirmAnalysisDeletion(analysisTitle(kind, id)))) return;
-    const prompt = action === 'modify' ? await promptForAnalysisModification(kind, id) : null;
-    if (action === 'modify' && !prompt) return;
+    let body = {};
+    if (action === 'modify') {
+      const prompt = await promptForAnalysisModification(kind, id);
+      if (!prompt) return;
+      body = { prompt };
+    } else if (action === 'rename') {
+      const title = await promptForDiagramTitle(kind, id);
+      if (!title) return;
+      body = { title };
+    }
     if (data?.id !== projectId || currentRouteLocation() !== pathname) return;
     render();
     const url = action === 'run' ? projectApiUrl(kind, projectId)
       : analysisActionUrl(projectId, kind, id, action);
-    const result = await postJson(url, action === 'modify' ? { prompt } : {});
+    const result = await postJson(url, body);
     const startsJob = ['run', 'rerun', 'modify'].includes(action);
     if (startsJob) watchAnalysisJob(projectId, result);
     if (action === 'modify') modificationDrafts.delete(`${projectId}:${kind}:${id}`);
     if (data?.id !== projectId || currentRoute().id !== projectId) return;
     if (startsJob) data.job = result;
-    else if (currentRouteLocation() === pathname)
+    else if (['duplicate', 'delete'].includes(action) && currentRouteLocation() === pathname)
       history.replaceState(
         null,
         '',
@@ -2764,6 +2799,12 @@ selectElement('#noun-details-dialog').addEventListener('click', (event) => {
 selectElement('#close-modify-analysis').addEventListener('click', () =>
   selectElement('#modify-analysis-dialog').close('cancel'),
 );
+
+// Dismiss the title form from either close control or its backdrop.
+renameDiagramDialog.addEventListener('click', (event) => {
+  if (event.target === renameDiagramDialog || event.target.closest('[data-close-rename-diagram]'))
+    renameDiagramDialog.close('cancel');
+});
 
 // Reject whitespace-only modification requests before closing the dialog.
 selectElement('#modify-analysis-form').addEventListener('submit', (event) => {

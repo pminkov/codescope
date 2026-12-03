@@ -870,7 +870,12 @@ button.analysis-changes:hover { border-color: currentColor; }
 #ask-send { border-color: var(--accent-line); color: var(--accent); }
 #ask-send:not(:hover) { background: var(--accent-bg); }
 #ask-send:hover { background: var(--hover); }
-#project-dialog, #rename-project-dialog { width: min(620px, calc(100vw - 30px)); height: auto; max-height: calc(100dvh - 50px); overflow-y: auto; }
+#project-dialog, #rename-project-dialog, #rename-diagram-dialog {
+  width: min(620px, calc(100vw - 30px));
+  height: auto;
+  max-height: calc(100dvh - 50px);
+  overflow-y: auto;
+}
 #action-dialog, #new-analysis-dialog, #demo-notice-dialog {
   width: min(600px, calc(100vw - 30px));
   height: fit-content;

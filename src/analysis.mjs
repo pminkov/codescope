@@ -437,13 +437,14 @@ class ProjectViewBuilder {
     if (!analysis) return null;
 
     const { index, citations } = this.#context;
-    const { baseline, coverage, ...content } = analysis;
+    const { baseline, coverage, customTitle, ...content } = analysis;
     const staleCitations = new Set();
     const expanded = expandCitationReferences(
       content, citations, baseline?.files, index.files, staleCitations,
     );
     const review = this.#compareAnalysisSource(baseline);
     if (staleCitations.size) review.staleCitations = [...staleCitations];
+    if (customTitle) expanded.title = customTitle;
 
     return { ...expanded, review };
   }

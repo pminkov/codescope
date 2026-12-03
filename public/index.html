@@ -472,6 +472,27 @@
     <dialog id="new-analysis-dialog" aria-labelledby="new-analysis-title">
       <form id="new-analysis-form"></form>
     </dialog>
+    <dialog id="rename-diagram-dialog" aria-labelledby="rename-diagram-title">
+      <form method="dialog">
+        <div class="source-heading">
+          <h2 id="rename-diagram-title">Rename diagram</h2>
+          <button
+            type="button"
+            class="icon-button"
+            aria-label="Close rename dialog"
+            data-close-rename-diagram
+          >×</button>
+        </div>
+        <div class="project-form-body">
+          <label for="diagram-title">Diagram title</label>
+          <input id="diagram-title" name="title" required pattern=".*\S.*" autofocus>
+        </div>
+        <div class="action-dialog-buttons">
+          <button type="button" class="button" data-close-rename-diagram>Cancel</button>
+          <button class="button primary" value="save">Save title</button>
+        </div>
+      </form>
+    </dialog>
     <dialog
       id="modify-analysis-dialog"
       class="analysis-prompt-dialog"

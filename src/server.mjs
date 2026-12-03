@@ -174,15 +174,17 @@ export function createApp({
           new RegExp(
             '^/api/projects/([a-zA-Z0-9_-]+)/analyses/' +
             '(directories|architecture|areas|flows|nouns|sequences|endpoints|presentations)/' +
-            '([a-zA-Z0-9_-]+)/(rerun|modify|duplicate|delete)$',
+            '([a-zA-Z0-9_-]+)/(rerun|modify|duplicate|rename|delete)$',
           ),
         );
         if (analysisAction) {
           if (request.method !== 'POST') throw fail('Use POST for analysis actions.', 405);
           const body = await readJsonBody(request);
+          const action = analysisAction[4];
+          const input = action === 'rename' ? body.title : body.prompt;
 
-          return json(await store.changeAnalysis(...analysisAction.slice(1), body.prompt),
-            ['rerun', 'modify'].includes(analysisAction[4]) ? 202 : 200);
+          return json(await store.changeAnalysis(...analysisAction.slice(1), input),
+            ['rerun', 'modify'].includes(action) ? 202 : 200);
         }
 
         const presentationExport = url.pathname.match(

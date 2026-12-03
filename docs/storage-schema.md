@@ -160,6 +160,8 @@ One directory guide, replaced on each directory analysis. Its action ID is
 Each diagram has `title`, `description`, `scope`, `nodes[]`, `edges[]`, and
 `notes[]`. New diagrams have a UUID and store the question in `requestedQuestion`.
 Older saved overviews can have `id: "overview"` and `requestedQuestion: null`.
+Architecture and sequence diagrams can also have a user-set `customTitle`.
+CodeScope displays it in place of the generated `title` and retains it on reruns.
 
 - A node has `id`, `title`, `kind`, `description`, `tags[]` (strings), and `sources[]`.
 - An edge has `from` and `to` (node IDs), `label`, `description`, `kind`

@@ -13,7 +13,7 @@ import { scanDirectory, flattenTree, readSource, indexProject, fingerprint, proj
 import { runCodex, createSnapshot, validateAnalysis, analysisPrompt } from '../src/runner.mjs';
 import { SCHEMAS, validateSchema } from '../src/schemas.mjs';
 import { createEndpointsResult } from './endpoint-fixtures.mjs';
-import { PROJECT_TABS } from '../public/analysis-types.js';
+import { MAX_DIAGRAM_TITLE_LENGTH, PROJECT_TABS } from '../public/analysis-types.js';
 
 // Create an isolated project directory and storage location for a test.
 async function createProjectFixture(context) {
@@ -447,6 +447,47 @@ test('analysis actions preserve result identity, requests, baselines, and unrela
     assert.deepEqual((await store.view(project.id))[collection], []);
     await assert.rejects(store.changeAnalysis(project.id, kind, 'missing', 'rerun'), { status: 404 });
   }
+});
+
+// Preserve a legacy diagram's rerun request and keep its custom title across reloads.
+test('renamed sequence diagrams keep their original request through restart and rerun', async (context) => {
+  const setup = await createProjectFixture(context);
+  const store = new ProjectStore({ ...setup, run: runFakeAnalysis });
+  // Drain background work if fixture setup or the rename fails.
+  context.after(() => store.close());
+  const project = await store.add({ path: setup.root });
+  const { resultId } = await runFixtureAnalysis(store, project.id, 'sequence', 'Show the call');
+  const path = store.path(project.id, 'understanding.json');
+  const saved = JSON.parse(await readFile(path, 'utf8'));
+  const originalTitle = saved.sequences[0].title;
+  delete saved.sequences[0].requestedQuestion;
+  await writeJson(path, saved);
+
+  const title = 'CLI request and response';
+  const oldJob = (await store.get(project.id)).job;
+  await store.changeAnalysis(project.id, 'sequences', resultId, 'rename', title);
+  assert.deepEqual((await store.get(project.id)).job, oldJob);
+  await store.close();
+
+  const restarted = new ProjectStore({
+    ...setup,
+    // Return a new generated title to confirm it cannot replace the user's display title.
+    run: async (options) => ({ ...await runFakeAnalysis(options), title: 'New generated title' }),
+  });
+  // Release the restarted store after the rerun finishes.
+  context.after(() => restarted.close());
+  const before = (await restarted.view(project.id, { savedOnly: true })).sequences[0];
+  assert.equal(before.title, title);
+
+  const job = await restarted.changeAnalysis(project.id, 'sequences', resultId, 'rerun');
+  assert.equal(job.feature, originalTitle);
+  // Wait until the rerun commits its replacement and job metadata.
+  await waitFor(() => !restarted.analysisJobs.isRunning);
+  assert.equal((await restarted.get(project.id)).job.status, 'completed');
+  const after = (await restarted.view(project.id, { savedOnly: true })).sequences[0];
+  assert.equal(after.id, resultId);
+  assert.equal(after.title, title);
+  assert.equal(JSON.parse(await readFile(path, 'utf8')).sequences[0].title, 'New generated title');
 });
 
 // Modify every saved result type with its prior content while preserving identity and scope.
@@ -2942,9 +2983,30 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   assert.equal((await post(`${actionsUrl}/delete`, {}, { Origin: 'https://untrusted.example' })).status, 403);
   assert.equal((await post(`/api/projects/${project.id}/analyses/sequences/missing/delete`, {})).status, 404);
   assert.equal((await post(`/api/projects/${project.id}/analyses/directories/directories/duplicate`, {})).status, 400);
+  const renameDiagramUrl = `${actionsUrl}/rename`;
+  const savedUrl = `${base}/api/projects/${project.id}/saved`;
+  const beforeRename = (await (await fetch(savedUrl)).json()).architectures[0];
+  assert.equal((await fetch(base + renameDiagramUrl)).status, 405);
+  for (const title of [undefined, ' ', 42, 'two\nlines', 'x'.repeat(MAX_DIAGRAM_TITLE_LENGTH + 1)])
+    assert.equal((await post(renameDiagramUrl, { title })).status, 400);
+  assert.equal((await post(
+    `/api/projects/${project.id}/analyses/architecture/missing/rename`,
+    { title: 'Architecture' },
+  )).status, 404);
+  const renamedDiagram = await post(renameDiagramUrl, { title: '  CLI structure <local>  ' });
+  assert.equal(renamedDiagram.status, 200);
+  assert.deepEqual(await renamedDiagram.json(), {
+    kind: 'architecture', analysisId: firstDiagram.resultId,
+  });
+  assert.deepEqual((await (await fetch(savedUrl)).json()).architectures, [
+    { ...beforeRename, title: 'CLI structure <local>' },
+  ]);
+
   const copyResponse = await post(`${actionsUrl}/duplicate`, {});
   assert.equal(copyResponse.status, 200);
   const copyId = (await copyResponse.json()).analysisId;
+  assert.equal((await (await fetch(savedUrl)).json()).architectures[1].title,
+    'CLI structure <local> (copy)');
   const copyUrl = `/api/projects/${project.id}/analyses/architecture/${copyId}`;
   const rerunResponse = await post(`${copyUrl}/rerun`, {});
   assert.equal(rerunResponse.status, 202);

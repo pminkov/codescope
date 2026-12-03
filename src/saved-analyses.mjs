@@ -51,7 +51,7 @@ export function savedAnalysisRevision(understanding, stage, job, citations) {
   );
   const target = locateSavedAnalysis(understanding, kind, job.analysisId);
   if (!target) throw fail('The selected analysis no longer exists.', 404);
-  const { baseline, coverage, builtInPrompt, modificationPrompts = [], ...content } =
+  const { baseline, coverage, builtInPrompt, customTitle, modificationPrompts = [], ...content } =
     target.analysis;
   if (!job.modificationPrompt && !modificationPrompts.length) return undefined;
 
@@ -63,11 +63,11 @@ export function savedAnalysisRevision(understanding, stage, job, citations) {
 }
 
 // Give repeated copies recognizable names while keeping every result's ID independent.
-export function copiedAnalysisTitle(entries, title) {
-  const base = String(title).replace(/ \(copy(?: \d+)?\)$/, '');
+export function copiedAnalysisTitle(entries, analysis) {
+  const base = String(analysis.customTitle ?? analysis.title).replace(/ \(copy(?: \d+)?\)$/, '');
   const titles = new Set(entries.map(
-    // Consider existing names only in the selected analysis type.
-    (entry) => entry.title,
+    // Compare visible titles in the selected analysis type.
+    (entry) => entry.customTitle ?? entry.title,
   ));
   let name = `${base} (copy)`;
   let number = 1;
