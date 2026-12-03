@@ -140,6 +140,15 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     const oldNote = 'Verbose output from an older analysis.';
     single.schemas[0].notes = [oldNote];
     const singleHtml = renderJsonSchemasView([single, multiple], single, options);
+    assert.deepEqual(
+      Array.from(
+        singleHtml.matchAll(/class="flow-option-number">(\d+)</g),
+        // Read the visible numbers in saved-query order.
+        ([, number]) => number,
+      ),
+      ['01', '02'],
+    );
+    assert.match(singleHtml, /JSON SCHEMAS\s*<span>\/<\/span> 01/);
     assert.match(singleHtml, /class="json-schema-card" open/);
     assert.match(singleHtml, /Required/);
     assert.match(singleHtml, /aria-label="About path\/id~tag"[\s\S]*Tag assigned by the/);
@@ -172,6 +181,7 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     assert.match(legacyHtml, /role="tooltip">\s*Identifier documented in the schema\./);
     assert.match(legacyHtml, /role="tooltip">\s*Rerun the analysis to explain this field\./);
     const listHtml = renderJsonSchemasView([single, multiple], multiple, options);
+    assert.match(listHtml, /JSON SCHEMAS\s*<span>\/<\/span> 02/);
     assert.doesNotMatch(listHtml, /class="json-schema-card" open/);
     assert.equal([...listHtml.matchAll(/class="json-schema-card"/g)].length, 2);
 
