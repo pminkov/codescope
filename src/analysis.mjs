@@ -343,7 +343,8 @@ export function projectView(project, index, understanding, job, citations = {}) 
   return new ProjectViewBuilder(project, index, understanding, job, citations).build();
 }
 
-// Assemble one project view using a shared source index and citation store.
+// Build the project view, which supplies the browser with project metadata, saved
+// analyses, job status, and the current source tree when available.
 class ProjectViewBuilder {
   #context;
 
