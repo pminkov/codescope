@@ -399,11 +399,6 @@ class ProjectViewBuilder {
     const treeVersion = fingerprint(JSON.stringify(inventory));
     if (!index.files) return { ...saved, tree, treeVersion };
 
-    const review = this.#summarizeSourceReviews([
-      directoryData, ...architectures, ...flows, ...nounAnalyses, ...sequences, ...endpointAnalyses,
-      ...presentations, ...areaAnalyses,
-    ]);
-
     return {
       ...saved,
       tree,
@@ -427,7 +422,6 @@ class ProjectViewBuilder {
         endpointAnalyses: endpointAnalyses.length,
         presentations: presentations.length,
       },
-      review,
       indexedAt: index.indexedAt,
       excluded: EXCLUSIONS,
     };
@@ -507,36 +501,6 @@ class ProjectViewBuilder {
       newFiles,
       unknownFiles,
       fileChanges,
-    };
-  }
-
-  // Combine per-analysis source reviews into the project header status.
-  #summarizeSourceReviews(analyses) {
-    const reviews = analyses.filter(Boolean).map(
-      // Use the comparison already built for each presented result.
-      (analysis) => analysis.review,
-    );
-    const availableReviews = reviews.filter(
-      // Results without historical hashes cannot establish source freshness.
-      (review) => review.available,
-    );
-    const changedFiles = [...new Set(availableReviews.flatMap(
-      // Count each modified or missing file once across saved analyses.
-      (review) => review.changedFiles,
-    ))].sort();
-    const newFiles = [...new Set(availableReviews.flatMap(
-      // Track additions in the changed-files dialog.
-      (review) => review.newFiles,
-    ))].sort();
-
-    return {
-      available: availableReviews.length > 0,
-      current: availableReviews.length > 0 && reviews.every(
-        // A project is current only when all saved results have a complete comparison.
-        (review) => review.current,
-      ),
-      changedFiles,
-      newFiles,
     };
   }
 }

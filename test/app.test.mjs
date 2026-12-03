@@ -737,7 +737,8 @@ test('projects persist, deduplicate paths, and detect stale sources', async (con
   await runFixtureAnalysis(store, project.id, 'architecture', 'Explain the CLI design');
   let view = await store.view(project.id);
   assert.equal(view.name, 'My CLI');
-  assert.equal(view.review.current, true);
+  assert.equal(view.directoryReview.current, true);
+  assert.equal(view.architectures[0].review.current, true);
   assert.equal(view.tree.title, 'Demo CLI');
   assert.equal(view.architectures[0].nodes[0].id, 'cli');
   assert.equal(view.architectures[0].nodes[0].sources[0].line, 1);
@@ -763,15 +764,17 @@ test('projects persist, deduplicate paths, and detect stale sources', async (con
     'export function main() { return "changed"; }\n',
   );
   view = await store.view(project.id);
-  assert.deepEqual(view.review.changedFiles, ['src/main.ts']);
+  assert.deepEqual(view.flows[0].review.changedFiles, ['src/main.ts']);
   assert.equal(view.flows[0].phases[0].steps[0].source.stale, true);
-  // Reanalyzing the diagram must not mark the old flow's references fresh.
+  // The new diagram and the earlier flow each use their own source baseline.
   await store.enqueue(project.id, 'architecture', 'Explain the CLI design');
   await waitFor(
     // Wait for reanalysis before checking older flow freshness.
     async () => (await store.get(project.id)).job.status === 'completed',
   );
-  assert.equal((await store.view(project.id)).review.current, false);
+  view = await store.view(project.id);
+  assert.equal(view.architectures[1].review.current, true);
+  assert.equal(view.flows[0].review.current, false);
   await store.close();
   const reopened = new ProjectStore({
     dataDirectory: setup.dataDirectory,
@@ -3085,6 +3088,7 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   assert.match((await duplicateName.json()).error, /project with this name/);
   assert.equal((await store.list()).length, 1);
   const view = await (await fetch(`${base}/api/projects/${project.id}`)).json();
+  assert.equal(Object.hasOwn(view, 'review'), false);
   assert.equal(view.codeScan.directories[0].path, 'src');
   assert.equal(view.codeScan.directories[0].files[0].symbols[0].name, 'main');
   assert.equal(view.architectures[0].nodes[0].title, 'CLI');
