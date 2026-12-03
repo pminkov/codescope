@@ -35,7 +35,7 @@ Visitors can open those excerpts from analysis citations. A `--full-source`
 export also includes full-file and Code Scan previews.
 
 ```sh
-npm run export-demo -- --project codescope --out ./drafts/demo --source src/server.mjs
+npm run export-demo -- --project codescope --out ./drafts/demo --source src/server.mts
 ```
 
 Visitors can open analysis forms and type questions in Ask. Submitting either

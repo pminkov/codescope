@@ -117,10 +117,13 @@ Saved job history includes source snapshots and prompts. The default
 ## Development
 
 ```sh
-npm run dev    # Restart on server changes
-npm run check  # Syntax checks
+npm run dev    # Recompile on edits and restart on server changes
+npm run check  # TypeScript and JavaScript syntax checks
 npm test       # Tests use a simulated Codex CLI
 ```
+
+`npm start`, `npm test`, and `npm run export-demo` build the JavaScript in `dist/`,
+including the TypeScript browser modules used by the local app and exported demos.
 
 ## Typesense showcase
 

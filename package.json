@@ -4,11 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "export-demo": "node scripts/export-demo.mjs",
-    "dev": "node --watch src/server.mjs",
-    "start": "node src/server.mjs",
-    "test": "node --test test/*.test.mjs",
-    "check": "node scripts/check.mjs"
+    "build": "tsc",
+    "export-demo": "npm run build --silent && node dist/scripts/export-demo.mjs",
+    "dev": "npm run build --silent && node scripts/dev.mjs",
+    "start": "npm run build --silent && node dist/src/server.mjs",
+    "test": "npm run build --silent && node --test dist/test/*.test.mjs",
+    "check": "tsc --noEmit && node scripts/check.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -28,5 +29,9 @@
     "@ast-grep/lang-swift": "^0.0.8",
     "@ast-grep/napi": "^0.51.3",
     "ignore": "^7.0.16"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "~5.9.3"
   }
 }

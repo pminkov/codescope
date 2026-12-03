@@ -5,7 +5,7 @@ To upgrade a project with legacy path and line references, recover their excerpt
 from the matching historical source and store them in `citations.json` first.
 Suppose a future version 4 renames `flows` to `flowAnalyses`.
 
-1. In [the storage format module](../src/storage-format.mjs), bump only the saved-analysis
+1. In [the storage format module](../src/storage-format.mts), bump only the saved-analysis
    schema version to 4. Keep treating an absent version as v1.
 2. In `readUnderstandingDocument`, apply each migration in order before checking the current
    version.

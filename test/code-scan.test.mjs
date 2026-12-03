@@ -8,7 +8,8 @@ import { indexProject } from '../src/analysis.mjs';
 import { ProjectScanner } from '../src/project-scanner.mjs';
 import { ProjectStore } from '../src/storage.mjs';
 import { loadParserCache } from '../src/parser-cache.mjs';
-import { buildScanDirectoryView, renderCodeScan } from '../public/code-scan.js';
+import { buildScanDirectoryView } from '../public/code-scan.js';
+import { renderCodeScan } from '../public/views/code-scan.js';
 import { renderScanLanguageRows, summarizeScanLanguages } from '../public/views/scan-languages.js';
 
 // Build directory fixtures with the same project-relative paths as the index.

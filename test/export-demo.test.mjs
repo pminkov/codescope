@@ -223,6 +223,10 @@ test('full-source export links uncited symbols to complete files and respects pr
     await symlink(join(root, 'excluded.js'), join(root, 'linked.js'));
 
     await runExport('--full-source');
+    for (const module of ['code-scan.js', 'views/code-scan.js', 'views/scan-languages.js']) {
+      const served = new URL(`../public/${module}`, import.meta.url);
+      assert.equal(await readFile(join(site, module), 'utf8'), await readFile(served, 'utf8'));
+    }
     const snapshotPath = join(site, 'project.json');
     const snapshotText = await readFile(snapshotPath, 'utf8');
     const { project, sourceFiles } = JSON.parse(snapshotText);

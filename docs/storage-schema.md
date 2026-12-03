@@ -140,7 +140,7 @@ When a project opens, CodeScope builds the live directory tree and Code Scan fro
 the current files. It compares those files with each analysis's baseline and includes
 the result as `sourceComparison` on the analysis or `directorySourceComparison` on
 the project for the directory analysis. The comparison's `analyzedAt` comes from
-the saved baseline. [Project view](../src/analysis.mjs)
+the saved baseline. [Project view](../src/analysis.mts)
 
 ### Analysis records
 
@@ -236,8 +236,8 @@ Each deck has `requestedTopic`, `formatVersion: 1`, `title`, `description`, and
 
 Generated results pass field, relationship, and citation checks before the storage
 writer saves them with analysis metadata. The generation schemas give the full text
-and array limits for each stage. [Generation schemas](../src/schemas.mjs) ·
-[Stage validation](../src/runner.mjs) · [Storage writer](../src/storage.mjs)
+and array limits for each stage. [Generation schemas](../src/schemas.mts) ·
+[Stage validation](../src/runner.mts) · [Storage writer](../src/storage.mts)
 
 ## `citations.json`
 
@@ -274,7 +274,7 @@ The cited line is `lines[line - excerptStartLine]`, so the example highlights
 after it. Generated IDs use `cit_` followed by a SHA-256 hex digest. References
 can share an excerpt across analyses, including when their display labels differ.
 The project view adds `hash` from the analysis baseline and computes `stale` by
-comparing it with the current file. [Citation capture and lookup](../src/citation-store.mjs)
+comparing it with the current file. [Citation capture and lookup](../src/citation-store.mts)
 
 CodeScope writes new excerpts before saving the analysis that references them.
 Every saved reference must resolve in the same project's citation map. Unreferenced
@@ -293,4 +293,4 @@ the first excerpt is captured, the reader treats a missing file as an empty map.
   Older records can omit collections, prompt metadata, or per-analysis baselines.
 - The readers reject unsupported versions and unresolved citations. Upgrading
   path-and-line-only references requires recovering excerpts from the matching
-  historical source. [Storage readers](../src/storage-format.mjs) · [Migration guide](storage-migrations.md)
+  historical source. [Storage readers](../src/storage-format.mts) · [Migration guide](storage-migrations.md)

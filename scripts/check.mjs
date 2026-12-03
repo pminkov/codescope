@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const EXTENSIONS = new Set(['.js', '.mjs']);
-const SOURCE_DIRECTORIES = ['src', 'public'];
+const SOURCE_DIRECTORIES = ['scripts', 'test'];
 
 // Find JavaScript files recursively without following symbolic links.
 function* findSourceFiles(directory) {

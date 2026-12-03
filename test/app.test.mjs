@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { once } from 'node:events';
 import { request as httpRequest } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
+import { Script } from 'node:vm';
 import { createApp } from '../src/server.mjs';
 import { ProjectStore, writeJson } from '../src/storage.mjs';
 import { captureCitations, expandCitationReferences } from '../src/citation-store.mjs';
@@ -2895,10 +2896,17 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   assert.equal(analysisListAsset.status, 200);
   assert.match(analysisListAsset.headers.get('content-type'), /text\/javascript/);
   assert.match(await analysisListAsset.text(), /export function getAnalysisEntries/);
-  const scanAsset = await fetch(`${base}/code-scan.js`);
+  const scanAsset = await fetch(`${base}/views/code-scan.js`);
   assert.equal(scanAsset.status, 200);
   assert.match(scanAsset.headers.get('content-type'), /text\/javascript/);
   assert.match(await scanAsset.text(), /export function renderCodeScan/);
+
+  const notificationWorker = await fetch(`${base}/analysis-notification-worker.js`);
+  assert.equal(notificationWorker.status, 200);
+  assert.match(notificationWorker.headers.get('content-type'), /text\/javascript/);
+  const workerSource = await notificationWorker.text();
+  // The notification worker is registered as a classic script, so it cannot contain ESM syntax.
+  assert.doesNotThrow(() => new Script(workerSource));
 
   // Traverse browser imports so extracted modules cannot silently return missing assets.
   const moduleUrls = new Set(['/app.js']);
