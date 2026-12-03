@@ -1422,7 +1422,6 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   border: 0;
   border-radius: 5px;
   background: transparent;
-  cursor: help;
 }
 .json-schema-field-help > button > span {
   display: grid;
