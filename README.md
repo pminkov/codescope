@@ -7,7 +7,9 @@
 
 <p align="center">
   CodeScope uses Codex or Claude Code to turn a local repository into diagrams and walkthroughs.
-  Follow a request across components, then open the source lines behind each step in your browser.
+  CodeScope keeps your data private, storing it only locally.
+  When you run an analysis or use Ask, your AI service (OpenAI or Anthropic) receives prompts
+  and some of your code.
 </p>
 
 **[Explore the CodeScope demo][codescope-demo]**
