@@ -92,7 +92,8 @@ async function handleProjectRequest(
         ANALYSIS_TYPES[action].stage,
         action === 'presentations' ? body.topic
           : ['nouns', 'areas', 'endpoints'].includes(action) ? body.scope
-          : ['architecture', 'sequences'].includes(action) ? body.question : body.feature,
+          : ['architecture', 'sequences', 'json-schemas'].includes(action)
+            ? body.question : body.feature,
       ),
       202,
     );
@@ -183,7 +184,8 @@ export function createApp({
         const analysisAction = url.pathname.match(
           new RegExp(
             '^/api/projects/([a-zA-Z0-9_-]+)/analyses/' +
-            '(directories|architecture|areas|flows|nouns|sequences|endpoints|presentations)/' +
+            '(directories|architecture|areas|flows|nouns|sequences|endpoints|presentations|' +
+            'json-schemas)/' +
             '([a-zA-Z0-9_-]+)/(rerun|modify|duplicate|rename|delete)$',
           ),
         );
@@ -238,7 +240,7 @@ export function createApp({
             '^/api/projects/([a-zA-Z0-9_-]+)(?:/' +
             '(saved|file-check|scan-progress|source|directories|flows|architecture|' +
             'areas|nouns|sequences|endpoints|' +
-            'presentations|cancel|delete|rename))?$',
+            'presentations|json-schemas|cancel|delete|rename))?$',
           ),
         );
         if (match) {

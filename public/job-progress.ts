@@ -18,6 +18,7 @@ const RESULT_TABS = {
   areas: ['areaAnalyses', 'areas'],
   sequence: ['sequences', 'sequences'],
   presentation: ['presentations', 'presentations'],
+  'json-schemas': ['jsonSchemaAnalyses', 'json-schemas'],
 } as const;
 
 // Identify work that can still be cancelled.

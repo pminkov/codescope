@@ -58,6 +58,7 @@ const createEmptyUnderstanding = (): ProjectUnderstanding => ({
   sequences: [],
   endpointAnalyses: [],
   presentations: [],
+  jsonSchemaAnalyses: [],
 });
 
 // Recognize jobs that are queued or currently running.
@@ -505,6 +506,9 @@ export class ProjectStore {
     if (kind === 'presentation' &&
       (typeof feature !== 'string' || !feature.trim() || feature.length > 4000))
       throw fail('Enter a presentation topic in 1–4,000 characters.');
+    if (kind === 'json-schemas' &&
+      (typeof feature !== 'string' || !feature.trim() || feature.length > 4000))
+      throw fail('Enter a JSON Schema query in 1–4,000 characters.');
     return this.queueAnalysisJob(project, kind, typeof feature === 'string' ? feature : undefined);
   }
 
@@ -517,7 +521,7 @@ export class ProjectStore {
     const job: AnalysisJob = {
       id: randomUUID(),
       kind,
-      feature: ['flow', 'architecture', 'nouns', 'areas', 'sequence', 'presentation'].includes(kind)
+      feature: !['directories', 'endpoints'].includes(kind)
         ? feature?.trim() || null : null,
       status: 'queued',
       stage: 'queued',

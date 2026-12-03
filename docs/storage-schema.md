@@ -47,7 +47,7 @@ marks a previously queued or running job as `interrupted`. Fields marked with
 | Field | Stored value |
 | --- | --- |
 | `id` | UUID string for this job |
-| `kind` | `directories`, `architecture`, `flow`, `nouns`, `areas`, `sequence`, `endpoints`, or `presentation` |
+| `kind` | `directories`, `architecture`, `flow`, `nouns`, `areas`, `sequence`, `endpoints`, `json-schemas`, or `presentation` |
 | `feature` | Request text, or `null` for an unscoped job |
 | `status` | `queued`, `running`, `completed`, `failed`, `cancelled`, or `interrupted` |
 | `stage` | `queued`, `indexing`, the requested analysis kind, or `ready`. |
@@ -62,7 +62,7 @@ marks a previously queued or running job as `interrupted`. Fields marked with
 ## `understanding.json`
 
 Every new project starts with `updatedAt: null`, `nextPrompts: {}`,
-`directoryAnalysis: null`, and seven empty arrays. Here is the same project after
+`directoryAnalysis: null`, and eight empty arrays. Here is the same project after
 a directory analysis. Its summary cites the return statement in `main.js`.
 
 ```json
@@ -107,7 +107,8 @@ a directory analysis. Its summary cites the return statement in `main.js`.
   "areaAnalyses": [],
   "sequences": [],
   "endpointAnalyses": [],
-  "presentations": []
+  "presentations": [],
+  "jsonSchemaAnalyses": []
 }
 ```
 
@@ -233,6 +234,15 @@ Each deck has `requestedTopic`, `formatVersion: 1`, `title`, `description`, and
   `title`, `nodes[]`, and `edges[]`. A node has `id`, `title`, `description`, `group`,
   and `layer` (integer 0–2). An edge has `from` and `to` (node IDs), `label`, and
   boolean `inferred`.
+
+#### `jsonSchemaAnalyses[]`
+
+Each analysis has a `requestedQuestion`, `title`, `description`, and `schemas[]`.
+Each schema has a `name`, `provenance` (`declared` or `inferred`), `schemaJson`,
+`fieldExplanations[]`, and `sources[]`. Each explanation has a `pointer` into
+`schemaJson` and a short `description`. Older analyses can omit the explanations.
+The `schemaJson` string preserves the schema document and its keywords. Sources
+point to the schema declaration or producer.
 
 Generated results pass field, relationship, and citation checks before the storage
 writer saves them with analysis metadata. The generation schemas give the full text

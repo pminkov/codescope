@@ -2,8 +2,8 @@ import type { AnalysisMetadata, CitationExcerpt } from '../shared/analysis.js';
 import type { DirectoryNode, FileNode, ScanProgress } from '../shared/code-scan.js';
 import type { AssistantStatus, JobPromptFile, JobPrompts } from '../shared/project.js';
 import type {
-  Architecture, AreaAnalysis, BrowserComparison, BrowserJob, BrowserProject, NounAnalysis,
-  Presentation, ProjectSummary, Sequence,
+  Architecture, AreaAnalysis, BrowserComparison, BrowserJob, BrowserProject, JsonSchemaAnalysis,
+  NounAnalysis, Presentation, ProjectSummary, Sequence,
 } from './browser-types.js';
 import { errorMessage, findElement, requireElement } from './ui/dom.js';
 
@@ -26,6 +26,7 @@ import { renderFlowsView } from './views/flows.js';
 import { renderNounsView, renderNounDetails } from './views/nouns.js';
 import { renderAreasView } from './views/areas.js';
 import { renderEndpointsView } from './views/endpoints.js';
+import { renderJsonSchemasView } from './views/json-schemas.js';
 import { renderSequencesView, renderSequenceDetails } from './views/sequences.js';
 import {
   renderPresentationsView,
@@ -153,6 +154,7 @@ const JOB_TYPE_LABELS: Partial<Record<BrowserJob['stage'], string>> = {
   areas: 'Areas',
   sequence: 'Sequence diagram',
   endpoints: 'Endpoints',
+  'json-schemas': 'JSON Schemas',
   presentation: 'Presentation',
 };
 const JOB_TABS: Partial<Record<BrowserJob['kind'], AnalysisKind>> = {
@@ -663,6 +665,64 @@ function renderEndpoints(project: BrowserProject) {
   });
 }
 
+// Resolve the saved query that owns the visible schema list and its copy controls.
+function getSelectedJsonSchemaAnalysis(): JsonSchemaAnalysis | undefined {
+  const analyses = data?.jsonSchemaAnalyses || [];
+  const { selection } = currentRoute();
+  return analyses.find(
+    // Use the selected query ID before falling back to the first saved query.
+    (analysis) => analysis.id === selection,
+  ) || analyses[0];
+}
+
+// Render the schemas produced for the current saved query.
+function renderJsonSchemas(project: BrowserProject) {
+  const selected = getSelectedJsonSchemaAnalysis();
+  if (!selected) return;
+
+  requireElement('#view').innerHTML = renderJsonSchemasView(project.jsonSchemaAnalyses, selected, {
+    projectUrl,
+    actionsBusy: isAnalysisBusy(),
+  });
+}
+
+// Copy the schema text verbatim, or select it in the raw view if clipboard access fails.
+async function copyJsonSchema(button: HTMLButtonElement) {
+  const index = Number(button.dataset.copySchema);
+  const entry = getSelectedJsonSchemaAnalysis()?.schemas[index];
+  const card = button.closest('.json-schema-card');
+  if (!entry || !card) return;
+
+  const status = requireElement('.json-schema-copy-status', card);
+  try {
+    await navigator.clipboard.writeText(entry.schemaJson);
+    status.textContent = 'Copied.';
+  } catch {
+    if (!button.isConnected) return;
+    requireElement<HTMLDetailsElement>('.json-schema-raw', card).open = true;
+    const range = document.createRange();
+    range.selectNodeContents(requireElement('.json-schema-raw code', card));
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    status.textContent = 'Copy the selected JSON.';
+  }
+}
+
+// Reopen field help on reentry and fit its tooltip into the space beside the badge.
+function prepareSchemaFieldHelp(event: PointerEvent | FocusEvent) {
+  if (!(event.target instanceof Element)) return;
+  const help = event.target.closest<HTMLElement>('.json-schema-field-help');
+  const previous = event.relatedTarget;
+  if (!help || (previous instanceof Node && help.contains(previous))) return;
+
+  delete help.dataset.dismissed;
+  const cardRight = help.closest('.json-schema-body')?.getBoundingClientRect().right ?? Infinity;
+  const viewportRight = document.documentElement.clientWidth;
+  const width = Math.max(0, Math.min(cardRight, viewportRight) - help.getBoundingClientRect().right);
+  help.style.setProperty('--schema-tooltip-space', `${width}px`);
+}
+
 // Restore the selected sequence diagram using the same fallback as its navigation.
 function getSelectedSequence(): Sequence | undefined {
   const analyses = data?.sequences || [];
@@ -1116,6 +1176,7 @@ function render() {
   else if (tab === 'areas') renderAreas(data);
   else if (tab === 'nouns') renderNouns(data);
   else if (tab === 'endpoints') renderEndpoints(data);
+  else if (tab === 'json-schemas') renderJsonSchemas(data);
   else if (tab === 'sequences') renderSequences(data);
   else if (tab === 'presentations') renderPresentations(data);
   else if (tab === 'code-scan') renderCodeScanView(data);
@@ -1838,7 +1899,7 @@ function confirmProjectDeletion() {
   requireElement('#action-title').textContent = 'Delete project?';
   requireElement('#action-description').textContent =
     `Delete “${data.name}” from CodeScope? This removes its saved explanations, diagrams, ` +
-    'flows, areas, noun and endpoint analyses, sequences, presentations, ' +
+    'flows, areas, noun and endpoint analyses, sequences, presentations, JSON Schema analyses, ' +
     'and debugging job history. ' +
     'This cannot be undone.';
   requireElement('#action-usage').textContent =
@@ -2708,9 +2769,35 @@ document.addEventListener('click', (event) => {
     if (!menu.contains(target)) menu.open = false;
   });
 
+  const schemaHelp = target.closest<HTMLButtonElement>('[data-schema-field-help]');
+  const pinnedHelp = findElement<HTMLButtonElement>('[data-schema-field-help][aria-pressed="true"]');
+  if (pinnedHelp && pinnedHelp !== schemaHelp && !pinnedHelp.parentElement?.contains(target)) {
+    pinnedHelp.setAttribute('aria-pressed', 'false');
+  }
+  if (schemaHelp) {
+    schemaHelp.parentElement?.removeAttribute('data-dismissed');
+    schemaHelp.setAttribute('aria-pressed', schemaHelp === pinnedHelp ? 'false' : 'true');
+    return;
+  }
+  const schemaToggle = target.closest<HTMLButtonElement>('[data-schema-field-toggle]');
+  if (schemaToggle) {
+    const children = document.getElementById(schemaToggle.getAttribute('aria-controls') || '');
+    if (children) {
+      const expanded = children.hidden;
+      children.hidden = !expanded;
+      schemaToggle.setAttribute('aria-expanded', String(expanded));
+    }
+    return;
+  }
+
   const slideButton = target.closest<HTMLButtonElement>('[data-presentation-slide]');
   if (slideButton) {
     changePresentationSlide(Number(slideButton.dataset.presentationSlide));
+    return;
+  }
+  const copySchemaButton = target.closest<HTMLButtonElement>('[data-copy-schema]');
+  if (copySchemaButton) {
+    void copyJsonSchema(copySchemaButton);
     return;
   }
   const presentationAction = target.closest<HTMLButtonElement>('[data-presentation-action]');
@@ -3210,9 +3297,20 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+// Size and restore tooltips whenever a field help control is entered.
+document.addEventListener('pointerover', prepareSchemaFieldHelp);
+document.addEventListener('focusin', prepareSchemaFieldHelp);
+
 // Focus directory search on the slash shortcut when no dialog or text input is active.
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
+    const fieldHelp = document.querySelectorAll<HTMLElement>(
+      '.json-schema-field-help:is(:hover, :focus-within, :has([aria-pressed="true"]))',
+    );
+    for (const help of fieldHelp) {
+      help.dataset.dismissed = '';
+      findElement('button', help)?.setAttribute('aria-pressed', 'false');
+    }
     // Return keyboard focus to the dropdown's trigger when dismissing it.
     document.querySelectorAll<HTMLDetailsElement>('.actions-dropdown[open]').forEach((menu) => {
       menu.open = false;

@@ -18,6 +18,9 @@ export const ANALYSIS_TYPES = {
   sequences: { collection: 'sequences', stage: 'sequence', request: 'requestedQuestion' },
   endpoints: { collection: 'endpointAnalyses', stage: 'endpoints', request: null },
   presentations: { collection: 'presentations', stage: 'presentation', request: 'requestedTopic' },
+  'json-schemas': {
+    collection: 'jsonSchemaAnalyses', stage: 'json-schemas', request: 'requestedQuestion',
+  },
 } as const;
 
 export type AnalysisKind = keyof typeof ANALYSIS_TYPES;
@@ -169,6 +172,14 @@ export function mergeStageResult(
       ...analysisContent(value), ...metadata,
       id: key,
       requestedTopic: job.feature,
+      createdAt: timestamp,
+    });
+  } else if (stage === 'json-schemas') {
+    key = randomUUID();
+    (understanding.jsonSchemaAnalyses ||= []).push({
+      ...analysisContent(value), ...metadata,
+      id: key,
+      requestedQuestion: job.feature,
       createdAt: timestamp,
     });
   } else if (stage === 'sequence') {

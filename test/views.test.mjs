@@ -76,11 +76,11 @@ function createViewOptions() {
   };
 }
 
-// Keep the eight actions in reading order, including the two first-run inventories.
+// Keep actions in reading order, including the two first-run inventories.
 test('New Analysis lists aligned actions with plain New buttons for scoped results', () => {
   const expected = [
     'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'endpoints',
-    'flows', 'directories',
+    'json-schemas', 'flows', 'directories',
   ];
   for (const busy of [false, true]) {
     const html = renderNewAnalysisView(getProjectTabCounts({}), busy);

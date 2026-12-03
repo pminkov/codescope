@@ -95,6 +95,7 @@ export interface AnalysisCollections {
   sequences: SavedAnalysis<'sequence'>[];
   endpointAnalyses: SavedAnalysis<'endpoints'>[];
   presentations: SavedAnalysis<'presentation'>[];
+  jsonSchemaAnalyses: SavedAnalysis<'json-schemas'>[];
 }
 
 export type SavedAnalysis<K extends Exclude<AnalysisStage, 'directories'>> =

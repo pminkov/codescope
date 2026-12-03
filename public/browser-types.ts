@@ -54,4 +54,5 @@ export type NounAnalysis = ProjectView['nounAnalyses'][number];
 export type Sequence = ProjectView['sequences'][number];
 export type Endpoints = ProjectView['endpointAnalyses'][number];
 export type Presentation = ProjectView['presentations'][number];
+export type JsonSchemaAnalysis = ProjectView['jsonSchemaAnalyses'][number];
 export type Slide = Presentation['slides'][number];

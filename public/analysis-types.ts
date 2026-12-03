@@ -3,7 +3,7 @@ import type { ProjectView } from '../shared/project.js';
 
 export type AnalysisKind =
   'areas' | 'presentations' | 'nouns' | 'sequences' | 'architecture' | 'endpoints' | 'flows' |
-  'directories';
+  'json-schemas' | 'directories';
 export type ProjectTab = AnalysisKind | 'new-analysis' | 'code-scan' | 'all';
 export type TabCounts = Partial<Record<ProjectTab, number>>;
 
@@ -73,6 +73,15 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     description: 'Find REST routes by server, with each route’s handler, request, and response.',
     title: 'Discover endpoints',
     rerunTitle: 'Rediscover endpoints',
+  },
+  'json-schemas': {
+    label: 'JSON Schemas', icon: 'json-schema', collection: 'jsonSchemaAnalyses',
+    description: 'Find JSON outputs and derive their schemas from the code that produces them.',
+    title: 'New JSON Schema analysis',
+    field: 'question',
+    promptLabel: 'Which JSON outputs do you want to inspect?',
+    placeholder: 'Schema of the export file, or schemas of all API responses…',
+    submit: 'Find schemas',
   },
   flows: {
     label: 'Code flows', icon: 'flow', collection: 'flows',

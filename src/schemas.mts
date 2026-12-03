@@ -79,6 +79,22 @@ const NEXT_PROMPTS = objectSchema({
 });
 
 export const SCHEMAS = {
+  'json-schemas': objectSchema({
+    nextPrompts: NEXT_PROMPTS,
+    title: { ...TEXT, maxLength: 120 },
+    description: { ...TEXT, maxLength: 1200 },
+    schemas: arraySchema(objectSchema({
+      name: { ...TEXT, maxLength: 200 },
+      provenance: { type: 'string', enum: ['declared', 'inferred'] },
+      // Encode the schema as text so strict structured output permits arbitrary keywords.
+      schemaJson: { ...TEXT, maxLength: 120_000 },
+      fieldExplanations: arraySchema(objectSchema({
+        pointer: { ...STRING, pattern: '^(?:/(?:[^~/]|~[01])*)*$' },
+        description: { ...TEXT, maxLength: 240, pattern: '\\S' },
+      }), 1000),
+      sources: { ...arraySchema(SOURCE, 16), minItems: 1 },
+    }), 100),
+  }),
   areas: objectSchema({
     nextPrompts: NEXT_PROMPTS,
     title: { ...TEXT, maxLength: 120 },

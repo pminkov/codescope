@@ -1,0 +1,182 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { getAnalysisEntries } from '../public/analysis-list.js';
+import { getJobAnalysisTargets } from '../public/job-progress.js';
+import { renderJsonSchemasView } from '../public/views/json-schemas.js';
+import { createApp } from '../src/server.mjs';
+import { ProjectStore } from '../src/storage.mjs';
+
+const SINGLE_QUERY = 'Schema of snapshot.json';
+const MULTIPLE_QUERY = 'Schemas of all exports';
+const SCHEMA_JSON = JSON.stringify({
+  type: 'object',
+  description: 'Preserve  spaces, [writer.js:1], and <script>alert(1)</script>.',
+  required: ['sources'],
+  additionalProperties: false,
+  properties: {
+    sources: { type: 'array', items: { type: 'string' } },
+    'path/id~tag': { type: 'string', description: 'Identifier documented in the schema.' },
+  },
+}, null, 2);
+const FIELD_EXPLANATIONS = [
+  { pointer: '', description: 'Snapshot export payload.' },
+  { pointer: '/properties/sources', description: 'Files used to build the snapshot.' },
+  { pointer: '/properties/sources/items', description: 'One input path.' },
+  { pointer: '/properties/path~1id~0tag', description: 'Tag assigned by the snapshot writer.' },
+];
+
+// Provide schema results whose payload keys overlap with CodeScope citation fields.
+function createSchemaResult(query, schemaJson) {
+  const sources = [
+    { path: 'writer.js', line: 1, symbol: 'writeSnapshot' },
+    { path: 'format.js', line: 1, symbol: 'formatSnapshot' },
+  ];
+  const schemas = [{
+    name: 'snapshot.json', provenance: 'inferred', schemaJson,
+    fieldExplanations: FIELD_EXPLANATIONS, sources,
+  }];
+  if (query === MULTIPLE_QUERY) schemas.push({
+    name: 'permissive.json', provenance: 'declared', schemaJson: 'true',
+    fieldExplanations: [{ pointer: '', description: 'Allows any input value.' }], sources,
+  });
+  return {
+    title: query,
+    description: 'Contracts for the JSON exports.',
+    schemas,
+    nextPrompts: {
+      architecture: 'Explain the export subsystem.',
+      nouns: 'Identify the export format concepts.',
+      flows: 'Trace writing the export file.',
+      sequences: 'Diagram a snapshot export.',
+    },
+  };
+}
+
+// Wait for a saved result or failure to reach the registry.
+async function waitForSchemaJob(store) {
+  const deadline = Date.now() + 8000;
+  while (store.analysisJobs.isRunning || store.analysisJobs.pendingCount) {
+    if (Date.now() > deadline) throw new Error('JSON Schema job timed out.');
+    await delay(10);
+  }
+}
+
+// Exercise the HTTP entry point, saved results, citations, and both preview layouts.
+test('JSON Schema queries save one or many source-backed schemas without rewriting JSON',
+  async (context) => {
+    const directory = await mkdtemp(join(tmpdir(), 'codescope-json-schemas-'));
+    const root = join(directory, 'source');
+    await mkdir(root);
+    await writeFile(join(root, 'writer.js'), 'export function writeSnapshot() {}\n');
+    await writeFile(join(root, 'format.js'), 'export function formatSnapshot() {}\n');
+    await writeFile(join(root, 'snapshot.json'), '{"sampleOnlyKey": true}\n');
+    let schemaJson = SCHEMA_JSON;
+    const run = context.mock.fn(
+      // Return the requested cardinality while exercising the real job and storage pipeline.
+      ({ prompt }) => createSchemaResult(
+        prompt.includes(MULTIPLE_QUERY) ? MULTIPLE_QUERY : SINGLE_QUERY, schemaJson,
+      ),
+    );
+    const store = new ProjectStore({ dataDirectory: join(directory, 'data'), run });
+    const app = createApp({ store });
+    // Stop the fixture listener and worker before removing their files.
+    context.after(async () => {
+      app.closeAllConnections();
+      if (app.listening) await new Promise(
+        // Wait for the listener to release the socket.
+        (resolve) => app.close(resolve),
+      );
+      await store.close();
+      await rm(directory, { recursive: true, force: true });
+    });
+    const project = await store.add({ path: root });
+    app.listen(0, '127.0.0.1');
+    await once(app, 'listening');
+
+    const base = `http://127.0.0.1:${app.address().port}`;
+    const api = `/api/projects/${project.id}`;
+    // Post user queries and actions to their normal app routes.
+    const post = (path, body) => fetch(`${base}${api}${path}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    assert.equal((await post('/json-schemas', { question: '   ' })).status, 400);
+    for (const question of [SINGLE_QUERY, MULTIPLE_QUERY]) {
+      assert.equal((await post('/json-schemas', { question })).status, 202);
+      await waitForSchemaJob(store);
+    }
+    const [{ arguments: [{ prompt }] }] = run.mock.calls;
+    assert.match(prompt, /Start with targeted searches/);
+    assert.match(prompt, /Skip generated JSON files/);
+    assert.match(prompt, /Use lower camelCase for names under \$defs in inferred schemas/);
+    assert.ok(prompt.includes('"#/$defs/analysisJob"'));
+    assert.match(prompt, /fieldExplanations.*exact JSON Pointers/);
+    assert.doesNotMatch(prompt, /Available source files:|sampleOnlyKey|understanding\.json/);
+
+    const view = await (await fetch(`${base}${api}/saved`)).json();
+    assert.equal(view.job.status, 'completed');
+    const [single, multiple] = view.jsonSchemaAnalyses;
+    assert.equal(single.requestedQuestion, SINGLE_QUERY);
+    assert.equal(single.schemas[0].schemaJson, SCHEMA_JSON);
+    assert.deepEqual(single.schemas[0].fieldExplanations, FIELD_EXPLANATIONS);
+    assert.equal(Object.hasOwn(single.schemas[0], 'notes'), false);
+    assert.ok(single.schemas[0].sources[0].citationId);
+    assert.equal(multiple.schemas[1].schemaJson, 'true');
+    assert.equal(getAnalysisEntries(view)[0].tab, 'json-schemas');
+    assert.equal(getJobAnalysisTargets(view)[0].selection, multiple.id);
+    assert.equal((await fetch(`${base}/projects/${project.id}/json-schemas/${single.id}`)).status,
+      200);
+    assert.equal((await fetch(`${base}/views/json-schemas.js`)).status, 200);
+
+    const options = {
+      // Keep rendered links deterministic for the fixture.
+      projectUrl: (tab, id) => `/projects/example/${tab}/${id}`,
+      actionsBusy: false,
+    };
+    const oldNote = 'Verbose output from an older analysis.';
+    single.schemas[0].notes = [oldNote];
+    const singleHtml = renderJsonSchemasView([single, multiple], single, options);
+    assert.match(singleHtml, /class="json-schema-card" open/);
+    assert.match(singleHtml, /Required/);
+    assert.match(singleHtml, /data-copy-schema="0"/);
+    assert.match(singleHtml, /aria-label="About path\/id~tag"[\s\S]*Tag assigned by the/);
+    assert.match(singleHtml, /aria-label="About items"[\s\S]*One input path\./);
+    const [, fieldMeta] = singleHtml.match(
+      /<span class="json-schema-field-meta">([\s\S]*?)<\/code>/,
+    );
+    assert.match(fieldMeta, /data-schema-field-help[\s\S]*class="json-schema-field-type"/);
+    assert.match(singleHtml, /data-schema-field-toggle[\s\S]*aria-expanded="false"/);
+    assert.match(singleHtml, /Allows only named properties and properties that match a pattern/);
+    assert.equal([...singleHtml.matchAll(/role="tooltip"/g)].length, FIELD_EXPLANATIONS.length + 1);
+    const header = singleHtml.match(
+      /<summary class="json-schema-summary">([\s\S]*?)<\/summary>/,
+    )[1];
+    assert.doesNotMatch(header, /writer\.js/);
+    assert.match(singleHtml, /Raw JSON<\/summary>[\s\S]*Relevant source code<\/summary>/);
+    const [schemaMarkup, sourcesMarkup] = singleHtml.split('Relevant source code</summary>');
+    assert.doesNotMatch(schemaMarkup, /data-citation-id=/);
+    assert.match(sourcesMarkup, /data-path="writer\.js"/);
+    assert.match(sourcesMarkup, /data-path="format\.js"/);
+    assert.ok(!singleHtml.includes(oldNote));
+    assert.doesNotMatch(singleHtml, /<script>/);
+
+    delete single.schemas[0].fieldExplanations;
+    const legacyHtml = renderJsonSchemasView([single, multiple], single, options);
+    assert.match(legacyHtml, /role="tooltip">\s*Identifier documented in the schema\./);
+    assert.match(legacyHtml, /role="tooltip">\s*Rerun the analysis to explain this field\./);
+    const listHtml = renderJsonSchemasView([single, multiple], multiple, options);
+    assert.doesNotMatch(listHtml, /class="json-schema-card" open/);
+    assert.equal([...listHtml.matchAll(/class="json-schema-card"/g)].length, 2);
+
+    schemaJson = '[1, 2]';
+    assert.equal((await post(`/analyses/json-schemas/${single.id}/rerun`, {})).status, 202);
+    await waitForSchemaJob(store);
+    const after = await store.view(project.id);
+    assert.equal(after.job.status, 'failed');
+    assert.match(after.job.message, /must be an object or boolean/);
+    assert.equal(after.jsonSchemaAnalyses[0].schemas[0].schemaJson, SCHEMA_JSON);
+  });

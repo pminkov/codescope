@@ -30,6 +30,10 @@ const ICONS = {
   code: /* HTML */ `
     <path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 20" />
   `,
+  'json-schema': /* HTML */ `
+    <path d="M9 4H8a2 2 0 0 0-2 2v3a3 3 0 0 1-3 3 3 3 0 0 1 3 3v3a2 2 0 0 0 2 2h1" />
+    <path d="M15 4h1a2 2 0 0 1 2 2v3a3 3 0 0 0 3 3 3 3 0 0 0-3 3v3a2 2 0 0 1-2 2h-1" />
+  `,
   scan: /* HTML */ `
     <path d="M4 7V4h3m10 0h3v3m0 10v3h-3M7 20H4v-3M7 8h10M7 12h10M7 16h6" />
   `,

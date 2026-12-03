@@ -205,6 +205,7 @@ function analysisHistory(understanding: Partial<ProjectUnderstanding>) {
     sequences: understanding.sequences || [],
     endpoints: (understanding.endpointAnalyses || []).slice(-1),
     presentations: understanding.presentations || [],
+    'json-schemas': understanding.jsonSchemaAnalyses || [],
   };
 
   return Object.fromEntries(Object.entries(groups).map(
@@ -223,6 +224,37 @@ function analysisHistory(understanding: Partial<ProjectUnderstanding>) {
 // Build the task instruction used for a user request or a built-in whole-project analysis.
 export function buildAnalysisTask(stage: AnalysisStage, feature?: string | null) {
   return {
+    'json-schemas': [
+      `Find the JSON outputs requested by this query: ${JSON.stringify(feature)}.`,
+      'Start with targeted searches for names and terms from the query. Follow matching',
+      'producers, serializers, validators, and schema definitions. For broad queries, use',
+      'relevant entry points or registries where available. Expand the search only as needed.',
+      'Skip generated JSON files and derive the contract from the producer and its definitions.',
+      'Return one entry per matching output. Use a name that identifies the output uniquely.',
+      'Use declared provenance for a schema that governs the output and preserve its dialect',
+      'and constraints. Use inferred provenance when deriving the schema from the production',
+      'code, and express it in JSON Schema draft 2020-12. Include only supported guarantees.',
+      'Use lower camelCase for names under $defs in inferred schemas. For example, name',
+      'the definition for AnalysisJob "analysisJob". Use that spelling in local references',
+      'such as "#/$defs/analysisJob" and explanation pointers such as "/$defs/analysisJob".',
+      'Use the actual serialized names for output properties.',
+      'Capture optional and conditional fields accurately.',
+      'Cite the relevant definitions or producers in each entry. Put the schema itself in',
+      'schemaJson as pretty-printed JSON text, with no Markdown fences.',
+      'In fieldExplanations, explain what every field and nested schema node represents',
+      'in a short sentence or fragment grounded in the producer. Include array items, named schema',
+      'definitions, conditional branches, and boolean schemas such as additionalProperties.',
+      'Lead with what the field means or does. Skip boilerplate openings such as "This field",',
+      '"This record", and "This value". Examples include "Tracks a request from queueing to',
+      'completion." and "When the record was last updated."',
+      'Use exact JSON Pointers into schemaJson, such as "/properties/status" or',
+      '"/properties/items/items/properties/id", with no leading #. Escape ~ as ~0 and /',
+      'as ~1 within a segment. Use "" for the root schema and "/required/0" for the first',
+      'required name if it has no entry in properties. Keep explanations out of schemaJson',
+      'unless they are already present in the schema declaration.',
+      'Use one short sentence in the result description to summarize what matched. If you',
+      'find no supported matches, return an empty list and use that sentence to explain why.',
+    ].join(' '),
     areas: [
       `Partition ${feature ? `this scope: ${JSON.stringify(feature)}` : 'the whole project'}`,
       'into a small hierarchy of areas, grouped by responsibility rather than folders.',
@@ -335,6 +367,21 @@ export function analysisPrompt(
       'limitation locally without snapshot statistics.',
     ].join(' ')
     : 'Disclose meaningful gaps in your descriptions.';
+  const sourceGuidance = stage === 'json-schemas'
+    ? 'Limit content searches to source files and declared schema definitions.'
+    : 'Read READMEs, manifests, entrypoints and relevant implementation files before explaining\n' +
+      'behavior.';
+  const sourceInventory = stage === 'json-schemas' ? '' : `\nIndexed directories: ${JSON.stringify(
+    flattenTree(index.tree)
+      .filter(
+        // Select indexed directories for the analysis prompt.
+        (node) => node.type === 'directory',
+      )
+      .map(
+        // List directory paths without their index metadata.
+        (node) => node.path,
+      ),
+  )}\nAvailable source files: ${JSON.stringify(Object.keys(snapshot.sources))}\n`;
 
   return `You are the read-only code analysis engine for CodeScope.
 Return only the JSON requested by the provided schema.
@@ -350,8 +397,8 @@ services, or invoke skills. Use only source-reading/searching commands within th
 Do not run project scripts, package installation, tests, or network requests. Do not inspect
 parent folders, home directories, credentials, or the original project.
 
-Read READMEs, manifests, entrypoints and relevant implementation files before explaining
-behavior. Use clear, concrete language. Use the available structured source, sources, and
+${sourceGuidance}
+Use clear, concrete language. Use the available structured source, sources, and
 calls fields for evidence, with snapshot-relative paths and exact one-based line numbers.
 Never append raw [file:line] markers to prose or labels. Inline backticks are allowed only
 around short code terms, paths, or symbols. Set symbol to the exact function/class name or
@@ -361,18 +408,7 @@ and state uncertainty. Never include secret values.
 Coverage: ${snapshot.coverage.included} of ${snapshot.coverage.total} indexed text files
 are included (${snapshot.coverage.bytes} bytes). Some files may be absent due to size
 limits or excluded instruction files. ${coverageGuidance}
-
-Indexed directories: ${JSON.stringify(
-    flattenTree(index.tree)
-      .filter(
-        // Select indexed directories for the analysis prompt.
-        (node) => node.type === 'directory',
-      )
-      .map(
-        // List directory paths without their index metadata.
-        (node) => node.path,
-      ),
-  )}\nAvailable source files: ${JSON.stringify(Object.keys(snapshot.sources))}\n`;
+${sourceInventory}`;
 }
 
 // Validate generated shapes, graph references, and source citations.
@@ -391,6 +427,18 @@ function validateStageResult(
   } as NormalizedResult;
   const { stage, value } = result;
   if (stage === 'presentation') validatePresentation(value);
+  if (stage === 'json-schemas') {
+    for (const { name, schemaJson } of value.schemas) {
+      let schema: unknown;
+      try {
+        schema = JSON.parse(schemaJson);
+      } catch {
+        throw new Error(`JSON Schema for ${name} must contain valid JSON.`);
+      }
+      if (typeof schema !== 'boolean' && !isRecord(schema))
+        throw new Error(`JSON Schema for ${name} must be an object or boolean.`);
+    }
+  }
   const indexed = new Set(
     flattenTree(index.tree).map(
       // Collect every indexed path for entrypoint validation.

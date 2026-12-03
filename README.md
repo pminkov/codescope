@@ -52,6 +52,7 @@ See how CodeScope analyzes the open-source [Typesense search engine][typesense-r
 | [Nouns][nouns] | Look up the project's domain concepts to see what each one means, what it does, and how it relates to the others. |
 | [Sequences][sequences] | Follow the order of calls, replies, and asynchronous handoffs between participants in an interaction. |
 | [Endpoints][endpoints] | Look up REST routes by server, HTTP method, and path, then inspect each route's handler, request, and response. |
+| JSON Schemas | Ask for one or more JSON outputs, inspect schemas derived from their producers, and copy the raw JSON. |
 | [Presentation][presentations] | Turn a topic into a slide deck with diagrams, speaker notes, and references to the code. |
 
 Choose a saved type to open its results, or [All analyses][all] to browse newest first.

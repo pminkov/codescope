@@ -35,6 +35,8 @@ const PROTECTED_FIELDS = new Set([
   'coverage',
   'modificationPrompts',
   'nextPrompts',
+  'schemaJson',
+  'pointer',
 ]);
 
 // Remove inline citation markers and return their structured evidence.

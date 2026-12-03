@@ -36,6 +36,7 @@ export function getAnalysisEntries(project: BrowserProject) {
     ['nounAnalyses', 'nouns', 'Nouns', 'nouns'],
     ['sequences', 'sequences', 'Sequence diagram', 'sequences'],
     ['presentations', 'presentations', 'Presentation', 'presentation'],
+    ['jsonSchemaAnalyses', 'json-schemas', 'JSON Schemas', 'json-schema'],
   ] as const) {
     for (const analysis of project[collection] || []) {
       entries.push({

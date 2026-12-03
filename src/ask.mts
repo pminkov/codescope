@@ -114,6 +114,7 @@ export function selectedAskContext(view: ProjectView, context: AskContext) {
     nouns: view.nounAnalyses, sequences: view.sequences,
     endpoints: view.endpointAnalyses || [],
     presentations: view.presentations || [],
+    'json-schemas': view.jsonSchemaAnalyses || [],
   };
   const collection = hasOwnKey(collections, context.view) ? collections[context.view] : undefined;
   if (collection) {

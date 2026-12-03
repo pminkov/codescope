@@ -1268,6 +1268,213 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 /* Share spacing so switching analysis types keeps Actions on the same right edge. */
 .workspace > article { min-width: 0; padding: var(--analysis-content-padding); }
 
+.json-schemas-saved { margin-top: 18px; }
+.json-schemas-saved .flow-option { overflow-wrap: anywhere; }
+.json-schema-list { display: grid; gap: 10px; }
+.json-schema-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  min-width: 0;
+}
+.json-schema-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 13px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.json-schema-summary::-webkit-details-marker,
+.json-schema-disclosure > summary::-webkit-details-marker { display: none; }
+.json-schema-summary:hover,
+.json-schema-disclosure > summary:hover {
+  background: var(--hover);
+}
+.json-schema-summary > .icon,
+.json-schema-field-toggle > .icon,
+.json-schema-disclosure > summary > .icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--faint);
+}
+.json-schema-card[open] > summary > .icon,
+.json-schema-field-toggle[aria-expanded='true'] > .icon,
+.json-schema-disclosure[open] > summary > .icon { transform: rotate(90deg); }
+.json-schema-name { min-width: 0; overflow-wrap: anywhere; }
+.json-schema-origin, .json-schema-required {
+  width: fit-content;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 6px;
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1.4;
+}
+.json-schema-origin.is-declared {
+  border-color: var(--accent-line);
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+.json-schema-body {
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  padding: 14px 16px 16px;
+}
+.json-schema-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.json-schema-tools .json-schema-copy { margin-left: auto; font-size: .875rem; }
+.json-schema-copy-status { color: var(--muted); font-size: .8125rem; }
+.json-schema-copy-status:empty { display: none; }
+.json-schema-root-type { margin: 14px 0 8px; color: var(--accent); }
+.json-schema-root-type code { overflow-wrap: anywhere; }
+.json-schema-fields {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.json-schema-fields > li + li { border-top: 1px solid var(--soft-border); }
+.json-schema-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-height: 34px;
+  padding: 5px 8px 5px 25px;
+  line-height: 1.4;
+}
+.json-schema-field-name, .json-schema-field-type { overflow-wrap: anywhere; min-width: 0; }
+.json-schema-field-toggle {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+}
+.json-schema-field-toggle > .icon {
+  position: absolute;
+  inset-block-start: calc(0.7em - 6px);
+  inset-inline-start: -19px;
+}
+.json-schema-field-toggle:hover { color: var(--accent); }
+.json-schema-field-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: min(10rem, 100%);
+  max-inline-size: 100%;
+}
+.json-schema-field-type { color: var(--accent); font-size: .8125rem; }
+.json-schema-required { flex: none; padding-block: 0; }
+.json-schema-preview-note, .json-schema-empty {
+  color: var(--muted);
+  font-size: .875rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.json-schema-field-help {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.json-schema-field-help > button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  cursor: help;
+}
+.json-schema-field-help > button > span {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--action-fill);
+  color: var(--action-text);
+  font: 650 .6875rem/1 system-ui, sans-serif;
+}
+.json-schema-field-help > button:is(:hover, :focus-visible, [aria-pressed='true']) > span {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.json-schema-field-tooltip {
+  position: absolute;
+  z-index: 8;
+  inset-block-start: 50%;
+  inset-inline-start: 100%;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: min(21rem, var(--schema-tooltip-space, calc(100vw - 5rem)));
+  max-height: min(40vh, 14rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-raised);
+  box-shadow: 0 4px 14px var(--shadow);
+  color: var(--text);
+  font-size: .875rem;
+  line-height: 1.5;
+  visibility: hidden;
+}
+.json-schema-field-help:not([data-dismissed]) > :is(:focus-visible, [aria-pressed='true'])
+  + .json-schema-field-tooltip { visibility: visible; }
+@media (hover: hover) {
+  .json-schema-field-help:not([data-dismissed]):hover .json-schema-field-tooltip {
+    visibility: visible;
+  }
+}
+.json-schema-branch .json-schema-fields {
+  border-left: 1px solid var(--accent-line);
+  margin: 0 0 8px 12px;
+  padding-left: 8px;
+}
+.json-schema-disclosure {
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--input);
+}
+.json-schema-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  cursor: pointer;
+  font-size: .875rem;
+}
+.json-schema-source-links, .json-schema-raw pre {
+  padding: 12px;
+  border-top: 1px solid var(--border);
+}
+.json-schema-source-links {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.json-schema-raw pre {
+  max-height: 32rem;
+  overflow: auto;
+  margin: 0;
+  color: var(--code);
+  font: .8125rem/1.55 ui-monospace, monospace;
+}
+
+@media (max-width: 800px) {
+  .json-schemas-saved { flex-direction: column; }
+  .json-schema-summary { grid-template-columns: auto minmax(0, 1fr); }
+  .json-schema-origin { grid-column: 2; }
+  .json-schema-branch .json-schema-fields { margin-left: 6px; padding-left: 4px; }
+}
+
 /* Share dropdown styling between project, progress, and analysis actions. */
 .content-heading > div:first-child { min-width: 0; }
 .actions-dropdown { position: relative; flex-shrink: 0; }
