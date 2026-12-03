@@ -8,6 +8,7 @@
     "export-demo": "npm run build --silent && node dist/scripts/export-demo.mjs",
     "dev": "npm run build --silent && node scripts/dev.mjs",
     "start": "npm run build --silent && node dist/src/server.mjs",
+    "processes": "node scripts/processes.mjs",
     "test": "npm run build --silent && node --test dist/test/*.test.mjs",
     "check": "tsc --noEmit && node scripts/check.mjs"
   },
