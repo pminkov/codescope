@@ -1,6 +1,10 @@
 import type { JsonSchemaAnalysis, ViewActions } from '../browser-types.js';
 import { escapeHtml as escape, formatText } from '../content.js';
-import { renderAnalysisControls, renderAnalysisFreshness } from '../ui/analysis-controls.js';
+import {
+  renderAnalysisControls,
+  renderAnalysisFreshness,
+  renderAnalysisLabel,
+} from '../ui/analysis-controls.js';
 import { renderIcon } from '../ui/icons.js';
 import { renderSourceButton, renderSourceList } from '../ui/source-links.js';
 
@@ -291,12 +295,13 @@ export function renderJsonSchemasView(
         <nav class="flow-options json-schemas-saved" aria-label="Saved queries">
           ${analyses.map(
             // Link to each saved query independently of the outputs it matched.
-            (analysis) => /* HTML */ `
+            (analysis, index) => /* HTML */ `
               <a
                 class="flow-option ${analysis.id === id ? 'active' : ''}"
                 href="${projectUrl('json-schemas', analysis.id)}"
                 ${analysis.id === id ? 'aria-current="page"' : ''}
               >
+                <span class="flow-option-number">${String(index + 1).padStart(2, '0')}</span>
                 <strong>${escape(analysis.title)}</strong>
               </a>
             `,
@@ -306,6 +311,7 @@ export function renderJsonSchemasView(
       <article>
         <div class="content-heading">
           <div>
+            ${renderAnalysisLabel('JSON SCHEMAS', analyses, id)}
             <h2>${escape(title)}</h2>
             <p class="lead">${formatText(description)}</p>
           </div>
