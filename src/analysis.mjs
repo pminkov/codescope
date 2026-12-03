@@ -67,15 +67,6 @@ export async function validateRoot(value) {
   }
 }
 
-// Recognize filenames that should be excluded from indexing.
-export function sensitiveFile(name) {
-  return (
-    /(?:^|[._-])(secrets?|credentials?|private[-_]?key)(?:[._-]|$)/i.test(name) ||
-    /\.(pem|key|p12|pfx|keystore)$/i.test(name) ||
-    /^id_(rsa|ed25519|ecdsa)/.test(name)
-  );
-}
-
 // Build a bounded directory tree using nested ignore rules.
 export async function scanDirectory(root, options = {}) {
   const canonicalRoot = await realpath(root);
@@ -134,7 +125,7 @@ class DirectoryScan {
         entry.name.startsWith('.') ||
         OMITTED.has(entry.name) ||
         entry.isSymbolicLink() ||
-        sensitiveFile(entry.name)
+        this.#isSensitiveFile(entry.name)
       )
         continue;
       const childPath = path ? `${path}/${entry.name}` : entry.name;
@@ -185,6 +176,15 @@ class DirectoryScan {
         0,
       ),
     };
+  }
+
+  // Recognize filenames that should be excluded from indexing.
+  #isSensitiveFile(name) {
+    return (
+      /(?:^|[._-])(secrets?|credentials?|private[-_]?key)(?:[._-]|$)/i.test(name) ||
+      /\.(pem|key|p12|pfx|keystore)$/i.test(name) ||
+      /^id_(rsa|ed25519|ecdsa)/.test(name)
+    );
   }
 
   // Load the rules, including negations, that apply below this directory.
