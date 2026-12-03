@@ -212,7 +212,7 @@ test('presentation HTTP APIs generate decks and export original JSON and standal
     assert.equal(scans.mock.callCount(), 0);
     assert.equal(saved.tree, undefined);
     assert.equal(savedDeck.sourceComparison.pending, true);
-    assert.ok(savedDeck.sourceComparison.reviewedAt);
+    assert.ok(savedDeck.sourceComparison.analyzedAt);
     assert.equal(savedDeck.slides[0].sources[0].stale, undefined);
     const pending = renderPresentationsView(saved, savedDeck, {
       // Use the presentation's direct link for this pending workspace.
@@ -240,6 +240,7 @@ test('presentation HTTP APIs generate decks and export original JSON and standal
     const checked = await (await fetch(`${api}/file-check`)).json();
     const checkedDeck = checked.presentations[0];
     assert.equal(checked.tree, undefined);
+    assert.equal(checkedDeck.sourceComparison.analyzedAt, savedDeck.sourceComparison.analyzedAt);
     assert.deepEqual(checkedDeck.sourceComparison.changedFiles, ['src/main.ts']);
     const savedCitation = savedDeck.slides[0].sources[0].citationId;
     assert.ok(checkedDeck.sourceComparison.staleCitations.includes(savedCitation));

@@ -301,13 +301,13 @@ function openAnalysisChanges() {
   const analysis = getSelectedAnalysis();
   const comparison = analysis?.sourceComparison;
   if (!comparison?.available) return;
-  const { reviewedAt, changedFiles, newFiles } = comparison;
+  const { analyzedAt, changedFiles, newFiles } = comparison;
   const paths = [...new Set([...changedFiles, ...newFiles])].sort();
   const dialog = selectElement('#analysis-changes-dialog');
   const date = selectElement('#analysis-changes-date');
-  date.hidden = !reviewedAt;
-  date.dateTime = reviewedAt || '';
-  date.textContent = reviewedAt ? `Analyzed ${formatAnalysisDate(reviewedAt)}` : '';
+  date.hidden = !analyzedAt;
+  date.dateTime = analyzedAt || '';
+  date.textContent = analyzedAt ? `Analyzed ${formatAnalysisDate(analyzedAt)}` : '';
 
   selectElement('#analysis-changes-name').textContent = analysis.title;
   selectElement('#analysis-changes-title').textContent =

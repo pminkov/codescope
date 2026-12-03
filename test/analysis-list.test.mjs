@@ -6,7 +6,7 @@ import { getAnalysisEntries } from '../public/analysis-list.js';
 function savedAnalysis(id, analyzedAt, createdAt = '2026-01-01T00:00:00Z') {
   return {
     id, title: id, description: `Description of ${id}`, createdAt,
-    sourceComparison: { reviewedAt: analyzedAt },
+    sourceComparison: { analyzedAt },
   };
 }
 
@@ -15,7 +15,7 @@ test('all results sort by analysis time across types, including reruns and copie
   const project = {
     hasDirectoryAnalysis: true,
     description: 'Project directory explanations',
-    directorySourceComparison: { reviewedAt: '2026-11-15T10:00:00Z' },
+    directorySourceComparison: { analyzedAt: '2026-11-15T10:00:00Z' },
     architectures: [
       savedAnalysis('overview', '2026-11-14T10:00:00Z'),
       savedAnalysis('rerun', '2026-11-20T10:00:00Z'),
@@ -65,7 +65,7 @@ test('projects without saved results produce an empty list', () => {
   assert.deepEqual(getAnalysisEntries({}), []);
   assert.deepEqual(getAnalysisEntries({
     hasDirectoryAnalysis: false,
-    directorySourceComparison: { reviewedAt: '2026-11-20T10:00:00Z' },
+    directorySourceComparison: { analyzedAt: '2026-11-20T10:00:00Z' },
     architectures: [], flows: [], nounAnalyses: [], sequences: [],
   }), []);
 });

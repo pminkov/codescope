@@ -470,8 +470,9 @@ class ProjectViewBuilder {
   // Compare the saved file hashes for one analysis against the current index.
   #compareAnalysisSource(baseline) {
     const currentHashes = this.#context.index.files;
+    const analyzedAt = baseline?.analyzedAt || null;
     if (!currentHashes) return {
-      pending: Boolean(baseline), available: false, reviewedAt: baseline?.analyzedAt || null,
+      pending: Boolean(baseline), available: false, analyzedAt,
     };
 
     const available = Boolean(baseline);
@@ -496,7 +497,7 @@ class ProjectViewBuilder {
 
     return {
       available,
-      reviewedAt: baseline?.analyzedAt || null,
+      analyzedAt,
       current: available && !changedFiles.length && !newFiles.length && !unknownFiles.length,
       changedFiles: changedFiles.sort(),
       newFiles,

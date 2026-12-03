@@ -5,7 +5,7 @@ export function getAnalysisEntries(project) {
     entries.push({
       tab: 'directories', id: '', label: 'Directories', icon: 'folder',
       title: 'Directory analysis', description: project.description,
-      analyzedAt: project.directorySourceComparison?.reviewedAt,
+      analyzedAt: project.directorySourceComparison?.analyzedAt,
     });
   }
 
@@ -13,7 +13,7 @@ export function getAnalysisEntries(project) {
   if (endpoints) entries.push({
     tab: 'endpoints', id: '', label: 'Endpoints', icon: 'endpoints',
     title: endpoints.title, description: endpoints.description,
-    analyzedAt: endpoints.sourceComparison?.reviewedAt,
+    analyzedAt: endpoints.sourceComparison?.analyzedAt,
   });
 
   for (const [collection, tab, label, icon] of [
@@ -28,7 +28,7 @@ export function getAnalysisEntries(project) {
       entries.push({
         tab, id: analysis.id, label, icon,
         title: analysis.title, description: analysis.description,
-        analyzedAt: analysis.sourceComparison?.reviewedAt,
+        analyzedAt: analysis.sourceComparison?.analyzedAt,
       });
     }
   }

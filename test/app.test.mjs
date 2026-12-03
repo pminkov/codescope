@@ -1082,7 +1082,7 @@ test('analysis freshness preserves each result baseline and lists all changed fi
   assert.equal(view.flows[0].sourceComparison.current, true);
   assert.equal(view.nounAnalyses[0].sourceComparison.current, true);
   assert.deepEqual(view.nounAnalyses[0].sourceComparison.newFiles, []);
-  const oldDate = view.nounAnalyses[0].sourceComparison.reviewedAt;
+  const originalAnalyzedAt = view.nounAnalyses[0].sourceComparison.analyzedAt;
   const oldSourceVersion = view.sourceVersion;
   const file = store.path(project.id, 'understanding.json');
   await writeFile(join(setup.root, 'src/main.ts'), 'export function main() { return "new"; }\n');
@@ -1102,7 +1102,7 @@ test('analysis freshness preserves each result baseline and lists all changed fi
   await waitForIdle();
   view = await store.view(project.id);
   assert.equal(view.nounAnalyses[0].sourceComparison.current, false);
-  assert.equal(view.nounAnalyses[0].sourceComparison.reviewedAt, oldDate);
+  assert.equal(view.nounAnalyses[0].sourceComparison.analyzedAt, originalAnalyzedAt);
   assert.equal(view.nounAnalyses[0].sourceComparison.newFiles.length, 10);
   assert.deepEqual(view.nounAnalyses[1].sourceComparison.changedFiles, []);
   assert.deepEqual(view.nounAnalyses[1].sourceComparison.newFiles, []);
