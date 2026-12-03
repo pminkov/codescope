@@ -675,14 +675,23 @@ function stepSequenceMessage(direction) {
     });
 }
 
-// Render the selected sequence and restore its zoom preferences.
+// Render the selected sequence while keeping open sections and zoom on a refresh.
 function renderSequences() {
   const selected = getSelectedSequence();
-  selectElement('#view').innerHTML = renderSequencesView(data, selected, {
+  const view = selectElement('#view');
+  const sections = view.querySelector('.sequence-sections');
+  const sectionStates = new Map();
+  if (selected && sections?.dataset.sequenceAnalysis === selected.id) {
+    for (const section of sections.querySelectorAll('[data-sequence-section]'))
+      sectionStates.set(section.dataset.sequenceSection, section.open);
+  }
+
+  view.innerHTML = renderSequencesView(data, selected, {
     projectUrl,
     actionsBusy: isAnalysisBusy(),
+    sectionStates,
   });
-  const figure = selectElement('.sequence-figure');
+  const figure = view.querySelector('.sequence-figure');
   if (figure) {
     const key = `${data.id}:${selected.id}`;
     if (!sequenceZoomPreferences.has(key))

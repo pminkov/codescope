@@ -26,8 +26,8 @@ export function renderSourceButton(reference, label) {
   `;
 }
 
-// Group deduplicated source citations into a collapsible disclosure.
-export function renderSourceDisclosure(sources = [], exclude = []) {
+// Group citations by file and skip duplicates and separately displayed references.
+function groupSourceReferences(sources, exclude) {
   const groups = new Map();
 
   for (const source of sources) {
@@ -49,6 +49,32 @@ export function renderSourceDisclosure(sources = [], exclude = []) {
       group.push(source);
   }
 
+  return groups;
+}
+
+// Render the grouped references for a disclosure body.
+function renderSourceGroups(groups) {
+  return /* HTML */ `
+    <ul class="source-list">
+      ${[...groups]
+        .map(
+          // Render each file's grouped source references.
+          ([path, references]) => renderSourceGroup(path, references),
+        )
+        .join('')}
+    </ul>
+  `;
+}
+
+// Render citations inside a caller's disclosure without adding a second toggle.
+export function renderSourceList(sources = []) {
+  const groups = groupSourceReferences(sources, []);
+  return groups.size ? renderSourceGroups(groups) : '';
+}
+
+// Present source references in the standard compact disclosure.
+export function renderSourceDisclosure(sources = [], exclude = []) {
+  const groups = groupSourceReferences(sources, exclude);
   if (!groups.size) return '';
 
   return /* HTML */ `
@@ -57,14 +83,7 @@ export function renderSourceDisclosure(sources = [], exclude = []) {
         ${renderIcon('chevron')}Sources
         <span>${groups.size} ${groups.size === 1 ? 'file' : 'files'}</span>
       </summary>
-      <ul>
-        ${[...groups]
-          .map(
-            // Render each file's grouped source references.
-            ([path, references]) => renderSourceGroup(path, references),
-          )
-          .join('')}
-      </ul>
+      ${renderSourceGroups(groups)}
     </details>
   `;
 }

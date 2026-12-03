@@ -315,6 +315,58 @@ test('flow templates keep numbered phases, collapsed steps, and encoded related 
   assert.deepEqual([...options.detailState], [['flow:first', false]]);
 });
 
+// Keep sequence disclosures in reading order and match the opening and closing callouts.
+test('sequence sections share a disclosure, with only the diagram open by default', () => {
+  const project = createViewProject();
+  const analysis = {
+    id: 'sequence',
+    title: 'Process job',
+    description: 'Run queued work.',
+    precondition: 'A job is queued.',
+    outcome: 'The job **finishes**.',
+    sources: [{ ...REFERENCE, citationId: 'cit_overall' }],
+    participants: [{
+      id: 'worker', name: 'Worker', description: 'Processes jobs.', sources: [REFERENCE],
+    }],
+    messages: [{
+      from: 'worker', to: 'worker', kind: 'call', label: 'Process',
+      description: 'Runs the job.', sources: [REFERENCE],
+    }],
+    notes: ['The worker retries on failure.'],
+  };
+  project.sequences = [analysis];
+  const options = createViewOptions();
+  const html = renderSequencesView(project, analysis, options);
+  const sections = [...html.matchAll(
+    /class="analysis-disclosure sequence-section"\s+data-sequence-section="(\w+)"([^>]*)>/g,
+  )];
+  const sectionStates = sections.map(
+    // Read the initial expansion state for each section in document order.
+    ([, id, attributes]) => [id, attributes.trim()],
+  );
+  assert.deepEqual(sectionStates, [
+    ['diagram', 'open'], ['participants', ''], ['messages', ''], ['sources', ''], ['notes', ''],
+  ]);
+  const timeline = html.slice(sections[2].index, sections[3].index);
+  assert.match(timeline, /Events timeline · 1\s*<\/summary>/);
+  const sourceSection = html.slice(sections[3].index, sections[4].index);
+  assert.match(sourceSection, /Relevant source code\s*<\/summary>/);
+  assert.match(sourceSection, /<ul class="source-list">/);
+  assert.match(sourceSection, /data-citation-id="cit_overall"/);
+  assert.doesNotMatch(sourceSection, /source-disclosure/);
+  assert.equal((html.match(/data-citation-id="cit_overall"/g) || []).length, 1);
+  assert.match(html, /<div class="precondition">\s*<span>STARTS WITH<\/span>/);
+  assert.match(
+    html.slice(sections.at(-1).index),
+    /<div class="precondition">\s*<span>OUTCOME<\/span>\s*<p>The job <strong>finishes<\/strong>/,
+  );
+
+  options.sectionStates = new Map([['diagram', false], ['notes', true]]);
+  const refreshed = renderSequencesView(project, analysis, options);
+  assert.match(refreshed, /data-sequence-section="diagram"\s*>/);
+  assert.match(refreshed, /data-sequence-section="notes"\s+open\s*>/);
+});
+
 // Detail renderers keep safe inline formatting and readable participant endpoints.
 test('noun and sequence dialogs render escaped model text and source-linked details', () => {
   const noun = {

@@ -1,6 +1,6 @@
 import { escapeHtml as escape, formatText } from '../content.js';
 import { renderIcon } from '../ui/icons.js';
-import { renderSourceDisclosure } from '../ui/source-links.js';
+import { renderSourceDisclosure, renderSourceList } from '../ui/source-links.js';
 import {
   renderAnalysisControls,
   renderAnalysisFreshness,
@@ -58,8 +58,157 @@ function renderSequenceMessage(message, index, names) {
   `;
 }
 
+// Present the diagram and its controls when the analysis found an interaction.
+function renderSequenceFigure(analysis) {
+  if (!analysis.messages.length || !analysis.participants.length)
+    return /* HTML */ `
+      <div class="sequence-section-body">
+        <p class="sequence-empty">No implemented interaction was found for this request.</p>
+      </div>
+    `;
+
+  return /* HTML */ `
+    <figure class="sequence-figure">
+      <figcaption>
+        <span>Solid: call · Dashed: reply · Open arrow: async · Amber: inferred</span>
+        ${renderSequenceZoomControls()}
+      </figcaption>
+      <div
+        class="sequence-scroll"
+        tabindex="0"
+        role="region"
+        aria-label="Scrollable sequence diagram"
+      >
+        ${renderSequenceDiagram(analysis)}
+      </div>
+    </figure>
+  `;
+}
+
+// Describe the participants and retain their implementation evidence.
+function renderSequenceParticipants(participants) {
+  return /* HTML */ `
+    <div class="sequence-section-body sequence-participants">
+      ${participants.length
+        ? participants
+            .map(
+              // Render each participant with its source references.
+              (participant) => /* HTML */ `
+                <section>
+                  <h3>${escape(participant.name)}</h3>
+                  <p>${formatText(participant.description)}</p>
+                  ${renderSourceDisclosure(participant.sources)}
+                </section>
+              `,
+            )
+            .join('')
+        : /* HTML */ `<p class="sequence-empty">No participants were identified.</p>`}
+    </div>
+  `;
+}
+
+// Match message numbers and endpoint names to the arrows in the diagram.
+function renderSequenceMessages(analysis) {
+  const names = new Map(
+    analysis.participants.map(
+      // Translate message endpoint IDs into readable participant names.
+      (participant) => [participant.id, participant.name],
+    ),
+  );
+
+  return /* HTML */ `
+    <div class="sequence-section-body sequence-messages">
+      ${analysis.messages.length
+        ? analysis.messages
+            .map(
+              // Render message details in diagram order.
+              (message, index) => renderSequenceMessage(message, index, names),
+            )
+            .join('')
+        : /* HTML */ `<p class="sequence-empty">No events were identified.</p>`}
+    </div>
+  `;
+}
+
+// Present citations for the overall sequence directly in the section body.
+function renderSequenceSources(sources) {
+  const citations = renderSourceList(sources);
+
+  return /* HTML */ `
+    <div class="sequence-section-body">
+      ${citations || /* HTML */ `<p class="sequence-empty">No source references were recorded.</p>`}
+    </div>
+  `;
+}
+
+// List branches, loops, and other observations about the interaction.
+function renderSequenceNotes(notes) {
+  return /* HTML */ `
+    <div class="sequence-section-body sequence-notes">
+      ${notes.length
+        ? /* HTML */ `
+            <ul>
+              ${notes
+                .map(
+                  // Preserve inline formatting in each observation.
+                  (note) => /* HTML */ `<li>${formatText(note)}</li>`,
+                )
+                .join('')}
+            </ul>
+          `
+        : /* HTML */ `<p class="sequence-empty">No notes or branches were recorded.</p>`}
+    </div>
+  `;
+}
+
+// Give every top-level sequence section the same disclosure control.
+function renderSequenceSections(analysis, sectionStates) {
+  const sections = [
+    { id: 'diagram', title: 'Diagram', body: renderSequenceFigure(analysis) },
+    {
+      id: 'participants',
+      title: `Participants · ${analysis.participants.length}`,
+      body: renderSequenceParticipants(analysis.participants),
+    },
+    {
+      id: 'messages',
+      title: `Events timeline · ${analysis.messages.length}`,
+      body: renderSequenceMessages(analysis),
+    },
+    {
+      id: 'sources',
+      title: 'Relevant source code',
+      body: renderSequenceSources(analysis.sources),
+    },
+    { id: 'notes', title: 'Notes and branches', body: renderSequenceNotes(analysis.notes) },
+  ];
+
+  return /* HTML */ `
+    <div class="sequence-sections" data-sequence-analysis="${escape(analysis.id)}">
+      ${sections
+        .map(
+          // Open only the diagram on first view and restore choices on a refresh.
+          ({ id, title, body }) => /* HTML */ `
+            <details
+              class="analysis-disclosure sequence-section"
+              data-sequence-section="${id}"
+              ${(sectionStates?.get(id) ?? (id === 'diagram')) ? 'open' : ''}
+            >
+              <summary>
+                ${renderIcon('chevron')}
+                ${escape(title)}
+              </summary>
+              ${body}
+            </details>
+          `,
+        )
+        .join('')}
+    </div>
+  `;
+}
+
 // Compose sequence navigation, lifelines, and evidence without installing controls.
-export function renderSequencesView(project, selected, { projectUrl, actionsBusy }) {
+export function renderSequencesView(project, selected, { projectUrl, actionsBusy, sectionStates }) {
   const analyses = project.sequences || [];
   const busy = ['queued', 'running'].includes(project.job?.status);
   const navigation = /* HTML */ `
@@ -95,19 +244,12 @@ export function renderSequencesView(project, selected, { projectUrl, actionsBusy
   `;
 
   if (selected) {
-    const names = new Map(
-      selected.participants.map(
-        // Translate message endpoint IDs into readable participant names.
-        (participant) => [participant.id, participant.name],
-      ),
-    );
     content = /* HTML */ `
       <div class="content-heading">
         <div>
           ${renderAnalysisLabel('SEQUENCE ANALYSIS', analyses, selected.id)}
           <h2>${escape(selected.title)}</h2>
           <p class="lead">${formatText(selected.description)}</p>
-          ${renderSourceDisclosure(selected.sources)}
         </div>
         ${renderAnalysisControls('sequences', selected.id, {
           busy: actionsBusy,
@@ -119,75 +261,11 @@ export function renderSequencesView(project, selected, { projectUrl, actionsBusy
         <span>STARTS WITH</span>
         <p>${formatText(selected.precondition)}</p>
       </div>
-      ${
-        selected.messages.length
-          ? /* HTML */ `
-              <figure class="sequence-figure">
-                <figcaption>
-                  <span>Solid: call · Dashed: reply · Open arrow: async · Amber: inferred</span>
-                  ${renderSequenceZoomControls()}
-                </figcaption>
-                <div
-                  class="sequence-scroll"
-                  tabindex="0"
-                  role="region"
-                  aria-label="Scrollable sequence diagram"
-                >
-                  ${renderSequenceDiagram(selected)}
-                </div>
-              </figure>
-              <details class="sequence-participants">
-                <summary>Participants · ${selected.participants.length}</summary>
-                ${selected.participants
-                  .map(
-                    // Describe each lifeline and retain its implementation evidence.
-                    (participant) => /* HTML */ `
-                      <section>
-                        <h3>${escape(participant.name)}</h3>
-                        <p>${formatText(participant.description)}</p>
-                        ${renderSourceDisclosure(participant.sources)}
-                      </section>
-                    `,
-                  )
-                  .join('')}
-              </details>
-              <details class="sequence-messages">
-                <summary>Messages and sources · ${selected.messages.length}</summary>
-                ${selected.messages
-                  .map(
-                    // Match message numbers to the arrows in the diagram.
-                    (message, index) => renderSequenceMessage(message, index, names),
-                  )
-                  .join('')}
-              </details>
-            `
-          : /* HTML */ `
-              <p class="lead">No implemented interaction was found for this request.</p>
-            `
-      }
-      <div class="outcome">
-        <span>${renderIcon('check')} OUTCOME</span>
+      ${renderSequenceSections(selected, sectionStates)}
+      <div class="precondition">
+        <span>OUTCOME</span>
         <p>${formatText(selected.outcome)}</p>
       </div>
-      ${
-        selected.notes.length
-          ? /* HTML */ `
-              <section class="noun-notes">
-                <h3>Notes and branches</h3>
-                <ul>
-                  ${selected.notes
-                    .map(
-                      // Explain loops, alternative paths, concurrency, and coverage limitations.
-                      (note) => /* HTML */ `
-                        <li>${formatText(note)}</li>
-                      `,
-                    )
-                    .join('')}
-                </ul>
-              </section>
-            `
-          : ''
-      }
     `;
   }
 
