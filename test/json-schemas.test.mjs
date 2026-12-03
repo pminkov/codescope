@@ -142,7 +142,6 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     const singleHtml = renderJsonSchemasView([single, multiple], single, options);
     assert.match(singleHtml, /class="json-schema-card" open/);
     assert.match(singleHtml, /Required/);
-    assert.match(singleHtml, /data-copy-schema="0"/);
     assert.match(singleHtml, /aria-label="About path\/id~tag"[\s\S]*Tag assigned by the/);
     assert.match(singleHtml, /aria-label="About items"[\s\S]*One input path\./);
     const [, fieldMeta] = singleHtml.match(
@@ -155,6 +154,10 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     const header = singleHtml.match(
       /<summary class="json-schema-summary">([\s\S]*?)<\/summary>/,
     )[1];
+    assert.match(
+      header,
+      /Inferred from code[\s\S]*data-copy-schema="0"\s*>\s*<svg[\s\S]*?<\/svg>\s*Copy JSON/,
+    );
     assert.doesNotMatch(header, /writer\.js/);
     assert.match(singleHtml, /Raw JSON<\/summary>[\s\S]*Relevant source code<\/summary>/);
     const [schemaMarkup, sourcesMarkup] = singleHtml.split('Relevant source code</summary>');

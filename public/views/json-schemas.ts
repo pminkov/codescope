@@ -246,17 +246,18 @@ function renderSchemaEntry(entry: SchemaEntry, index: number, open: boolean) {
       <summary class="json-schema-summary">
         ${renderIcon('chevron')}
         <strong class="json-schema-name">${escape(name)}</strong>
-        <span class="json-schema-origin ${provenance === 'declared' ? 'is-declared' : ''}">
-          ${provenance === 'declared' ? 'Declared' : 'Inferred from code'}
-        </span>
-      </summary>
-      <div class="json-schema-body">
-        <div class="json-schema-tools">
+        <span class="json-schema-tools">
+          <span class="json-schema-origin ${provenance === 'declared' ? 'is-declared' : ''}">
+            ${provenance === 'declared' ? 'Declared' : 'Inferred from code'}
+          </span>
           <button type="button" class="button json-schema-copy" data-copy-schema="${index}">
+            ${renderIcon('duplicate')}
             Copy JSON
           </button>
-          <span class="json-schema-copy-status" role="status"></span>
-        </div>
+        </span>
+        <span class="json-schema-copy-status" role="status"></span>
+      </summary>
+      <div class="json-schema-body">
         ${isJsonSchema(schema) ? renderSchemaFields(schema, entry, index) : ''}
         <details class="json-schema-disclosure json-schema-raw">
           <summary>${renderIcon('chevron')}Raw JSON</summary>

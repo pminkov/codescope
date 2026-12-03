@@ -707,7 +707,7 @@ function renderJsonSchemas(project: BrowserProject) {
 async function copyJsonSchema(button: HTMLButtonElement) {
   const index = Number(button.dataset.copySchema);
   const entry = getSelectedJsonSchemaAnalysis()?.schemas[index];
-  const card = button.closest('.json-schema-card');
+  const card = button.closest<HTMLDetailsElement>('.json-schema-card');
   if (!entry || !card) return;
 
   const status = requireElement('.json-schema-copy-status', card);
@@ -716,6 +716,7 @@ async function copyJsonSchema(button: HTMLButtonElement) {
     status.textContent = 'Copied.';
   } catch {
     if (!button.isConnected) return;
+    card.open = true;
     requireElement<HTMLDetailsElement>('.json-schema-raw', card).open = true;
     const range = document.createRange();
     range.selectNodeContents(requireElement('.json-schema-raw code', card));
@@ -2836,6 +2837,7 @@ document.addEventListener('click', (event) => {
   }
   const copySchemaButton = target.closest<HTMLButtonElement>('[data-copy-schema]');
   if (copySchemaButton) {
+    event.preventDefault();
     void copyJsonSchema(copySchemaButton);
     return;
   }
