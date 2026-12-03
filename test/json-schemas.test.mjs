@@ -13,7 +13,6 @@ import { ProjectStore } from '../src/storage.mjs';
 
 const SINGLE_QUERY = 'Schema of snapshot.json';
 const MULTIPLE_QUERY = 'Schemas of all exports';
-const ARRAY_BRACKETS = '<span class="json-schema-array-brackets">[]</span>';
 const SCHEMA_JSON = JSON.stringify({
   type: 'object',
   description: 'Preserve  spaces, [writer.js:1], and <script>alert(1)</script>.',
@@ -156,9 +155,7 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     assert.match(singleHtml, /class="json-schema-card" open/);
     assert.match(singleHtml, /Required/);
     assert.match(singleHtml, /aria-label="path\/id~tag description"\s*>Tag assigned by the/);
-    assert.ok(singleHtml.includes(
-      `<code class="json-schema-field-type">string${ARRAY_BRACKETS}</code>`,
-    ));
+    assert.ok(singleHtml.includes('<code class="json-schema-field-type">string[]</code>'));
     assert.doesNotMatch(singleHtml, /aria-label="items description"/);
     const [, previewId] = singleHtml.match(
       /popovertarget="([^"]+)"\s*>Files used to build the snapshot\. One per path\.<\/button>/,
@@ -244,8 +241,8 @@ test('schema preview puts uniform array types on their rows and promotes object 
     actionsBusy: false,
   });
 
-  assert.ok(markup.includes(`<code class="json-schema-field-name">object${ARRAY_BRACKETS}</code>`));
-  assert.ok(markup.includes(`<code class="json-schema-field-type">object${ARRAY_BRACKETS}</code>`));
+  assert.ok(markup.includes('<code class="json-schema-field-name">object[]</code>'));
+  assert.ok(markup.includes('<code class="json-schema-field-type">object[]</code>'));
   const [, branchId] = markup.match(
     /aria-controls="([^"]+)"\s*>\s*<svg[\s\S]*?<\/svg>\s*<code>nodes<\/code>/,
   );
@@ -254,9 +251,7 @@ test('schema preview puts uniform array types on their rows and promotes object 
   const [firstNodeField] = nodeFields.split('</li>');
   assert.match(firstNodeField, /class="json-schema-field-name"><code>id<\/code><\/span>/);
   assert.match(nodeFields, /aria-label="id description"\s*>Node identifier\./);
-  assert.ok(nodeFields.includes(
-    `<code class="json-schema-field-type">string${ARRAY_BRACKETS}</code>`,
-  ));
+  assert.ok(nodeFields.includes('<code class="json-schema-field-type">string[]</code>'));
   assert.equal([...markup.matchAll(/<code>items<\/code>/g)].length, 1);
   assert.match(markup, /class="json-schema-field-name">Element 1<\/span>/);
   assert.match(markup, /class="json-schema-field-name">Remaining elements<\/span>/);
