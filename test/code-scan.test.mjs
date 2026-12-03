@@ -339,6 +339,7 @@ test('Code Scan counts files and physical lines per language across directories'
     const html = renderFolder({ tree, codeScan: scan }, path);
     assert.match(html, /aria-controls="scan-languages-dialog"/);
     assert.match(html, /id="scan-language-names">C, Elixir, TypeScript</);
+    assert.doesNotMatch(html, /scan-language-hidden-count/);
     assert.match(html, /<dt>Source files<\/dt><dd>5<\/dd>/);
     assert.match(html, /<dt>Lines<\/dt><dd>4<\/dd>/);
   }
@@ -389,6 +390,7 @@ test('Code Scan can restore hidden languages after clearing every selection', ()
   };
   const html = renderCodeScan(filtered, options);
   assert.match(html, /id="scan-language-names">TypeScript</);
+  assert.match(html, /class="scan-language-hidden-count">\s*\+ 1 hidden/);
   assert.match(html, /No source files match the selected languages/);
   assert.match(html, /data-source="test\/notes.md"/);
   assert.doesNotMatch(html, /check\.mjs|large\.mjs/);
@@ -402,6 +404,7 @@ test('Code Scan can restore hidden languages after clearing every selection', ()
   const emptyHtml = renderCodeScan(empty, options);
   assert.match(emptyHtml, /aria-controls="scan-languages-dialog"/);
   assert.match(emptyHtml, /id="scan-language-names">No languages selected</);
+  assert.match(emptyHtml, /class="scan-language-hidden-count">\s*\+ 2 hidden/);
 
   hiddenLanguages.delete('JavaScript');
   const restored = buildScanDirectoryView(project, 'test', hiddenLanguages);

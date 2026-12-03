@@ -347,7 +347,28 @@ kbd { color: var(--faint); border: 1px solid var(--border); border-radius: 3px; 
 }
 #scan-languages-label .icon { width: 12px; height: 12px; }
 .scan-languages:hover #scan-languages-label { text-decoration: underline; }
-.scan-language-help { margin: 0 0 12px; color: var(--muted); font-size: .875rem; }
+.scan-language-hidden-count {
+  display: inline-block;
+  margin-inline-start: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--selected-tab-border);
+  border-radius: 6px;
+  background: var(--selected-tab-bg);
+  color: var(--muted);
+  font-size: .75rem;
+  white-space: nowrap;
+}
+.scan-language-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.scan-language-help { margin: 0; color: var(--muted); font-size: .875rem; }
+.scan-language-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.scan-language-actions .button { padding: 5px 9px; font-size: .875rem; }
 .scan-language-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .scan-language-table :is(th, td) { padding: 8px; text-align: end; }
 .scan-language-table th:first-child { padding-inline-start: 0; text-align: start; }

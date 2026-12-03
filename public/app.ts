@@ -3269,6 +3269,24 @@ scanLanguageRows.addEventListener('change', (event) => {
   renderCodeScanView(data, { refreshLanguageRows: false });
 });
 
+// Apply a bulk selection while keeping the dialog controls and their focus in place.
+scanLanguagesDialog.addEventListener('click', (event) => {
+  const target = event.target;
+  if (!(target instanceof Element) || !data ||
+      scanLanguagesDialog.dataset.route !== currentRouteLocation()) return;
+  const action = target.closest<HTMLButtonElement>('[data-scan-select]');
+  if (!action) return;
+
+  const checked = action.dataset.scanSelect === 'all';
+  const checkboxes = scanLanguageRows.querySelectorAll<HTMLInputElement>('[data-scan-language]');
+  hiddenScanLanguages.clear();
+  for (const checkbox of checkboxes) {
+    checkbox.checked = checked;
+    if (!checked) hiddenScanLanguages.add(checkbox.value);
+  }
+  renderCodeScanView(data, { refreshLanguageRows: false });
+});
+
 // Restore focus when the workspace replaced the Languages button while its dialog was open.
 scanLanguagesDialog.addEventListener('close', () => {
   if (!scanLanguagesDialog.open && scanLanguagesDialog.dataset.route === currentRouteLocation())

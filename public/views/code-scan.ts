@@ -157,6 +157,7 @@ export function renderCodeScan(
     // Show the alphabetical language list in the sidebar.
     (row) => row.language,
   ).join(', ') || 'No languages selected';
+  const hiddenCount = totals.languages.length - totals.visibleLanguages.length;
 
   return /* HTML */ `
     <div class="workspace scan-workspace">
@@ -175,12 +176,19 @@ export function renderCodeScan(
               type="button"
               class="scan-languages"
               aria-labelledby="scan-languages-label"
-              aria-describedby="scan-language-names"
+              aria-describedby="scan-language-selection"
               aria-haspopup="dialog"
               aria-controls="scan-languages-dialog"
             >
               <span id="scan-languages-label">Languages ${renderIcon('chevron')}</span>
-              <span id="scan-language-names">${escape(languageList)}</span>
+              <span id="scan-language-selection">
+                <span id="scan-language-names">${escape(languageList)}</span>
+                ${hiddenCount ? /* HTML */ `
+                  <span class="scan-language-hidden-count">
+                    + ${hiddenCount.toLocaleString()} hidden
+                  </span>
+                ` : ''}
+              </span>
             </button>
           ` : '<p>No source code found.</p>'}
           ${totals.missing ? /* HTML */ `
