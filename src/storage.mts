@@ -16,14 +16,11 @@ import type { ProjectIndex } from './project-index.mjs';
 import { ProjectScanner } from './project-scanner.mjs';
 import type { AssistantRunner } from './runner.mjs';
 import { DEFAULT_DATA_DIRECTORY } from './runtime-paths.mjs';
-import {
-  ANALYSIS_TYPES, copiedAnalysisTitle, isAnalysisKind, locateSavedAnalysis, savedAnalysisRequest,
-} from './saved-analyses.mjs';
+import { ANALYSIS_TYPES, ProjectSavedAnalyses } from './project-saved-analyses.mjs';
 import {
   writeJson, readRegistry, readUnderstanding, readAnalysisFiles, readCitations,
   REGISTRY_SCHEMA_VERSION, UNDERSTANDING_SCHEMA_VERSION,
 } from './storage-format.mjs';
-import { MAX_ANALYSIS_TITLE_LENGTH, RENAMABLE_ANALYSIS_KINDS } from '../public/analysis-types.js';
 
 export { readJson, writeJson } from './storage-format.mjs';
 
@@ -592,24 +589,8 @@ export class ProjectStore {
   // Apply one saved-result action under the project's edit lock.
   async changeAnalysis(id: string, kind: string, analysisId: string, action: string, input: unknown) {
     const project = await this.get(id);
-    if (!isAnalysisKind(kind) ||
-        !['rerun', 'modify', 'duplicate', 'rename', 'delete'].includes(action))
-      throw fail('Unknown analysis action.');
-    if (kind === 'endpoints' && ['modify', 'duplicate'].includes(action))
-      throw fail('Endpoints discovery can only be rerun or deleted.');
-    const text = typeof input === 'string' ? input.trim() : '';
-    if (action === 'modify') {
-      if (kind === 'directories') throw fail('Directory analysis cannot be modified with a prompt.');
-      if (!text || typeof input !== 'string' || input.length > 4000)
-        throw fail('Describe the modification in 1–4,000 characters.');
-    }
-    if (action === 'rename') {
-      if (!RENAMABLE_ANALYSIS_KINDS.has(kind)) throw fail('This analysis cannot be renamed.');
-      if (!text || text.length > MAX_ANALYSIS_TITLE_LENGTH || /[\r\n]/.test(text))
-        throw fail(
-          `Enter a single-line analysis title up to ${MAX_ANALYSIS_TITLE_LENGTH} characters.`,
-        );
-    }
+    const { kind: analysisKind, action: analysisAction, text } =
+      ProjectSavedAnalyses.validateAction(kind, action, input);
     if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
     if (isJobActive(project.job))
       throw fail('Wait for the current analysis to finish or cancel it first.', 409);
@@ -620,40 +601,19 @@ export class ProjectStore {
         const understanding = await readUnderstanding(
           this.path(id, 'understanding.json'), createEmptyUnderstanding(),
         );
-        const target = locateSavedAnalysis(understanding, kind, analysisId);
-        if (!target) throw fail('Analysis not found.', 404);
-        if (['rerun', 'modify'].includes(action))
+        const analyses = new ProjectSavedAnalyses(understanding);
+        if (analysisAction === 'rerun' || analysisAction === 'modify') {
+          const { stage, feature } = analyses.requestForRerun(analysisKind, analysisId);
           return this.queueAnalysisJob(
-            project, ANALYSIS_TYPES[kind].stage, savedAnalysisRequest(kind, target.analysis),
-            analysisId, action === 'modify' ? text : undefined,
+            project, stage, feature, analysisId, analysisAction === 'modify' ? text : undefined,
           );
+        }
 
-        let resultId = analysisId;
-        if (action === 'rename') {
-          const currentTitle = 'title' in target.analysis ? target.analysis.title : undefined;
-          if (text === (target.analysis.customTitle ?? currentTitle))
-            return { kind, analysisId };
-          // Older results can still rely on the generated title as their original request.
-          target.analysis.customTitle = text;
-        } else if (action === 'duplicate') {
-          if (!target.entries) throw fail('The directories analysis cannot be duplicated.');
-          const title = copiedAnalysisTitle(target.entries, target.analysis);
-          const copy = {
-            ...structuredClone(target.analysis),
-            id: randomUUID(),
-            ...(target.analysis.customTitle ? { customTitle: title } : { title }),
-            createdAt: new Date().toISOString(),
-          };
-          target.entries.splice(target.index + 1, 0, copy);
-          resultId = copy.id;
-        } else if (kind === 'directories') understanding.directoryAnalysis = null;
-        else if (kind === 'endpoints') understanding.endpointAnalyses = [];
-        else target.entries?.splice(target.index, 1);
+        const { analysisId: resultId, changed } =
+          analyses.applyEdit(analysisKind, analysisId, analysisAction, text);
+        if (changed) await this.saveUnderstanding(id, understanding);
 
-        understanding.updatedAt = new Date().toISOString();
-        await this.saveUnderstanding(id, understanding);
-
-        return { kind, analysisId: resultId };
+        return { kind: analysisKind, analysisId: resultId };
       }
     )();
     this.edits.set(id, operation);
@@ -679,32 +639,11 @@ export class ProjectStore {
           this.path(id, 'understanding.json'),
           createEmptyUnderstanding(),
         );
-        const graph = (understanding.architectures || []).find(
-          // Find the saved diagram by its stable ID.
-          (entry) => entry.id === diagramId,
-        );
-        if (!graph) throw fail('Architecture diagram not found.', 404);
-        if (
-          !graph.nodes.some(
-            // Confirm that the selected diagram still contains the node.
-            (node) => node.id === nodeId,
-          )
-        )
-          throw fail('Diagram node not found.', 404);
-        const edges = graph.edges.filter(
-          // Keep connections that do not touch the deleted node.
-          (edge) => edge.from !== nodeId && edge.to !== nodeId,
-        );
-        const deletedConnections = graph.edges.length - edges.length;
-        graph.nodes = graph.nodes.filter(
-          // Keep all diagram nodes except the selected one.
-          (node) => node.id !== nodeId,
-        );
-        graph.edges = edges;
-        understanding.updatedAt = new Date().toISOString();
+        const analyses = new ProjectSavedAnalyses(understanding);
+        const deletion = analyses.deleteArchitectureNode(diagramId, nodeId);
         await this.saveUnderstanding(id, understanding);
 
-        return { deletedNodeId: nodeId, deletedConnections };
+        return deletion;
       }
     )();
     this.edits.set(id, edit);

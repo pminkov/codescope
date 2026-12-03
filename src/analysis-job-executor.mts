@@ -5,7 +5,7 @@ import { prepareJobHistory, pruneJobHistory } from './job-history.mjs';
 import type { ProjectIndex } from './project-index.mjs';
 import type { ProjectScanner } from './project-scanner.mjs';
 import { analyzeStage, assistantName, createSnapshot, type AssistantRunner } from './runner.mjs';
-import { mergeStageResult, savedAnalysisRevision } from './saved-analyses.mjs';
+import { ProjectSavedAnalyses } from './project-saved-analyses.mjs';
 import { writeCitations, writeJson } from './storage-format.mjs';
 import type { ProjectStore } from './storage.mjs';
 
@@ -113,6 +113,7 @@ export class AnalysisJobExecutor {
     const { projectPath, updateJob, loadProjectAnalyses, saveUnderstanding } = this.#persistence;
     const stage = job.kind;
     const { understanding, citations } = await loadProjectAnalyses(project, signal);
+    const analyses = new ProjectSavedAnalyses(understanding);
     const projectDirectory = projectPath(project.id, '.');
 
     signal.throwIfAborted();
@@ -131,7 +132,7 @@ export class AnalysisJobExecutor {
       jobDirectory: directory,
       feature: job.feature,
       understanding,
-      revision: savedAnalysisRevision(understanding, stage, job, citations),
+      revision: analyses.revisionForJob(job, citations),
       signal,
       run,
 
@@ -146,7 +147,7 @@ export class AnalysisJobExecutor {
     signal.throwIfAborted();
     // Publish evidence first so an interrupted save can leave only unreferenced excerpts.
     const { added, result } = citations.captureAnalysisResult(validated, snapshot);
-    const resultId = mergeStageResult(understanding, result, job, index, snapshot);
+    const resultId = analyses.mergeStageResult(result, job, index, snapshot);
     if (added) await writeCitations(projectDirectory, citations);
     await saveUnderstanding(project.id, understanding);
     await updateJob(job, { resultId });

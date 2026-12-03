@@ -8,7 +8,7 @@ import { AskService } from './ask.mjs';
 import { renderPresentationDocument } from '../public/views/presentations.js';
 import { ASSETS, browserAssetUrl } from './browser-assets.mjs';
 import { hasOwnKey, isRecord } from './json-record.mjs';
-import { ANALYSIS_TYPES, isAnalysisKind } from './saved-analyses.mjs';
+import { ANALYSIS_TYPES, isAnalysisKind } from './project-saved-analyses.mjs';
 import { PROJECT_TABS } from '../public/analysis-types.js';
 
 const PAGE_ROUTE = new RegExp(

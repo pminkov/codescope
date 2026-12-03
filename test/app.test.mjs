@@ -463,6 +463,13 @@ test('renamed sequence diagrams keep their original request through restart and 
   delete saved.sequences[0].requestedQuestion;
   await writeJson(path, saved);
 
+  const saveUnderstanding = context.mock.method(store, 'saveUnderstanding');
+  const unchanged = await store.changeAnalysis(
+    project.id, 'sequences', resultId, 'rename', originalTitle,
+  );
+  assert.deepEqual(unchanged, { kind: 'sequences', analysisId: resultId });
+  assert.equal(saveUnderstanding.mock.callCount(), 0);
+
   const title = 'CLI request and response';
   const oldJob = (await store.get(project.id)).job;
   await store.changeAnalysis(project.id, 'sequences', resultId, 'rename', title);
