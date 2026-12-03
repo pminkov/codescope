@@ -155,7 +155,8 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     assert.match(singleHtml, /class="json-schema-card" open/);
     assert.match(singleHtml, /Required/);
     assert.match(singleHtml, /aria-label="path\/id~tag description"\s*>Tag assigned by the/);
-    assert.match(singleHtml, /aria-label="items description"\s*>One input path\./);
+    assert.match(singleHtml, /class="json-schema-field-type">array of strings<\/span>/);
+    assert.doesNotMatch(singleHtml, /aria-label="items description"/);
     const [, previewId] = singleHtml.match(
       /popovertarget="([^"]+)"\s*>Files used to build the snapshot\. One per path\.<\/button>/,
     );
@@ -165,11 +166,12 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     assert.equal(previewId, popoverId);
     assert.match(
       singleHtml,
-      /aria-label="sources description"\s*>Files used to build the snapshot\.<br>One per path\./,
+      /aria-label="sources description"\s*>Files used[^<]*<br>One per path\.<br>/,
     );
-    assert.match(singleHtml, /data-schema-field-toggle[\s\S]*aria-expanded="false"/);
+    assert.match(singleHtml, /<strong>Each element<\/strong><br>One input path\./);
+    assert.doesNotMatch(singleHtml, /data-schema-field-toggle/);
     assert.match(singleHtml, /Allows only named properties and properties that match a pattern/);
-    assert.equal([...singleHtml.matchAll(/\bpopovertarget=/g)].length, FIELD_EXPLANATIONS.length + 1);
+    assert.equal([...singleHtml.matchAll(/\bpopovertarget=/g)].length, FIELD_EXPLANATIONS.length);
     const header = singleHtml.match(
       /<summary class="json-schema-summary">([\s\S]*?)<\/summary>/,
     )[1];
@@ -203,3 +205,54 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     assert.match(after.job.message, /must be an object or boolean/);
     assert.equal(after.jsonSchemaAnalyses[0].schemas[0].schemaJson, SCHEMA_JSON);
   });
+
+// Exercise inline array types alongside literal field names and positional element rules.
+test('schema preview puts uniform array types on their rows and promotes object fields', () => {
+  const schemaJson = JSON.stringify({
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        nodes: {
+          type: ['array'],
+          items: {
+            type: ['object'],
+            required: ['id', 'tags'],
+            properties: {
+              id: { type: 'string' },
+              items: { type: 'integer' },
+              tags: { type: 'array', items: { type: 'string' } },
+            },
+          },
+        },
+        coordinates: {
+          type: 'array', prefixItems: [{ type: 'number' }], items: false,
+        },
+      },
+    },
+  });
+  const analysis = { id: 'shape', ...createSchemaResult(SINGLE_QUERY, schemaJson) };
+  analysis.schemas[0].fieldExplanations = [{
+    pointer: '/items/properties/nodes/items/properties/id', description: 'Node identifier.',
+  }];
+  const markup = renderJsonSchemasView([analysis], analysis, {
+    // Keep links local to the fixture.
+    projectUrl: () => '#shape',
+    actionsBusy: false,
+  });
+
+  assert.match(markup, /class="json-schema-field-name">array of objects<\/span>/);
+  assert.match(markup, /class="json-schema-field-type">array of objects<\/span>/);
+  const [, branchId] = markup.match(
+    /aria-controls="([^"]+)"\s*>\s*<svg[\s\S]*?<\/svg>\s*<code>nodes<\/code>/,
+  );
+  const [, nodeFields] = markup.split(`id="${branchId}" hidden>`);
+  assert.match(nodeFields, /^<ul class="json-schema-fields">\s*<li>/);
+  const [firstNodeField] = nodeFields.split('</li>');
+  assert.match(firstNodeField, /class="json-schema-field-name"><code>id<\/code><\/span>/);
+  assert.match(nodeFields, /aria-label="id description"\s*>Node identifier\./);
+  assert.match(nodeFields, /class="json-schema-field-type">array of strings<\/span>/);
+  assert.equal([...markup.matchAll(/<code>items<\/code>/g)].length, 1);
+  assert.match(markup, /class="json-schema-field-name">Element 1<\/span>/);
+  assert.match(markup, /class="json-schema-field-name">Remaining elements<\/span>/);
+});
