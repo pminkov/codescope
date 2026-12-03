@@ -45,15 +45,16 @@ async function loadExportProject(project, output, onSourceFile) {
 // Select display fields explicitly so saved prompts and local job metadata stay private.
 function selectDemoProject(view) {
   const { id, name, description, scope, tree, codeScan, hasDirectoryAnalysis,
-    directoryReview, descriptionSources } = view;
+    directorySourceComparison, descriptionSources } = view;
   const project = { id, name, description, scope, tree, codeScan, hasDirectoryAnalysis,
-    directoryReview, descriptionSources };
+    directorySourceComparison, descriptionSources };
 
   for (const [collection, schema] of Object.entries(COLLECTIONS)) {
     const { nextPrompts, ...displayFields } = SCHEMAS[schema].properties;
     // Normalized results can also have evidence attached to the analysis itself.
     project[collection] = view[collection].map((analysis) => {
-      const result = { id: analysis.id, review: analysis.review, sources: analysis.sources };
+      const { id, sourceComparison, sources } = analysis;
+      const result = { id, sourceComparison, sources };
       for (const key of Object.keys(displayFields)) result[key] = analysis[key];
       return result;
     });

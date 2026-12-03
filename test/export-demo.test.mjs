@@ -66,7 +66,10 @@ test('static export selects one project, preserves the registry, and replaces op
     await runExport('--source', 'README.md');
     const snapshotPath = join(site, 'project.json');
     const first = await readFile(snapshotPath, 'utf8');
-    assert.deepEqual(JSON.parse(first).citations, {
+    const { project, citations: publishedCitations } = JSON.parse(first);
+    assert.equal(project.directorySourceComparison.available, false);
+    assert.equal(project.architectures[0].sourceComparison.available, true);
+    assert.deepEqual(publishedCitations, {
       readme: { excerptStartLine: 2, hasMoreAfter: true, lines: ['public one', 'public two'] },
     });
     assert.ok(!first.includes(root));

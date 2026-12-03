@@ -121,10 +121,10 @@ export function renderPresentationsView(project, selected, {
             <p>${formatText(selected.description)}</p>
           </div>
           ${renderAnalysisControls('presentations', selected.id, {
-            busy: actionsBusy, review: selected.review,
+            busy: actionsBusy, sourceComparison: selected.sourceComparison,
           })}
         </div>
-        ${renderAnalysisFreshness(selected.review)}
+        ${renderAnalysisFreshness(selected.sourceComparison)}
         <div class="presentation-toolbar">
           <button type="button" class="button" data-presentation-action="present">
             Present

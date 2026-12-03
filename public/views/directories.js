@@ -47,7 +47,8 @@ function renderFileRow(file) {
 // Compose a directory's summary, evidence, folders, and file inventory.
 function renderDirectoryContent(project, node, { projectUrl, directoryUrl, actionsBusy }) {
   const isProjectRoot = node.path === project.tree.path;
-  const freshness = project.hasDirectoryAnalysis ? renderAnalysisFreshness(project.directoryReview)
+  const freshness = project.hasDirectoryAnalysis
+    ? renderAnalysisFreshness(project.directorySourceComparison)
     : '';
   const folders = node.children.filter(
     // Select the current directory's subdirectories for their cards.
@@ -74,7 +75,7 @@ function renderDirectoryContent(project, node, { projectUrl, directoryUrl, actio
       </div>
       ${project.hasDirectoryAnalysis ? renderAnalysisControls('directories', 'directories', {
         busy: actionsBusy,
-        review: project.directoryReview,
+        sourceComparison: project.directorySourceComparison,
       }) : ''}
     </div>
     ${freshness ? /* HTML */ `

@@ -86,13 +86,13 @@ test('presentations persist JSON, refresh citations, and support saved-result ac
     assert.notEqual(second.id, first.id);
     await writeFile(join(root, 'src/main.ts'), 'export function main() { return "updated"; }\n');
     view = await store.view(project.id);
-    assert.equal(view.presentations[0].review.current, false);
+    assert.equal(view.presentations[0].sourceComparison.current, false);
     assert.equal(view.presentations[0].slides[0].sources[0].stale, true);
     await store.changeAnalysis(project.id, 'presentations', first.id, 'modify', 'Focus on main().');
     await waitForPresentation(store);
     view = await store.view(project.id);
     assert.equal(view.presentations[0].id, first.id);
-    assert.equal(view.presentations[0].review.current, true);
+    assert.equal(view.presentations[0].sourceComparison.current, true);
     assert.deepEqual(view.presentations[0].modificationPrompts, ['Focus on main().']);
     assert.match(run.mock.calls[2].arguments[0].prompt, /Focus on main/);
     await store.changeAnalysis(project.id, 'presentations', first.id, 'rerun');
@@ -211,8 +211,8 @@ test('presentation HTTP APIs generate decks and export original JSON and standal
     const savedDeck = saved.presentations[0];
     assert.equal(scans.mock.callCount(), 0);
     assert.equal(saved.tree, undefined);
-    assert.equal(savedDeck.review.pending, true);
-    assert.ok(savedDeck.review.reviewedAt);
+    assert.equal(savedDeck.sourceComparison.pending, true);
+    assert.ok(savedDeck.sourceComparison.reviewedAt);
     assert.equal(savedDeck.slides[0].sources[0].stale, undefined);
     const pending = renderPresentationsView(saved, savedDeck, {
       // Use the presentation's direct link for this pending workspace.
@@ -235,14 +235,14 @@ test('presentation HTTP APIs generate decks and export original JSON and standal
     assert.equal(exported.formatVersion, 1);
     assert.equal(Object.hasOwn(exported, 'baseline'), false);
     assert.equal(Object.hasOwn(exported, 'coverage'), false);
-    assert.equal(Object.hasOwn(exported, 'review'), false);
+    assert.equal(Object.hasOwn(exported, 'sourceComparison'), false);
     await rm(join(root, 'src/main.ts'));
     const checked = await (await fetch(`${api}/file-check`)).json();
     const checkedDeck = checked.presentations[0];
     assert.equal(checked.tree, undefined);
-    assert.deepEqual(checkedDeck.review.changedFiles, ['src/main.ts']);
+    assert.deepEqual(checkedDeck.sourceComparison.changedFiles, ['src/main.ts']);
     const savedCitation = savedDeck.slides[0].sources[0].citationId;
-    assert.ok(checkedDeck.review.staleCitations.includes(savedCitation));
+    assert.ok(checkedDeck.sourceComparison.staleCitations.includes(savedCitation));
     const source = (await store.view(project.id)).presentations[0].slides[0].sources[0];
     assert.equal(source.line, 1);
     assert.equal(source.stale, true);

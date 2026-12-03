@@ -128,10 +128,10 @@ function renderAreasContent(project, selected, { areaId, actionsBusy, projectUrl
         ${renderSourceDisclosure(selected.sources)}
       </div>
       ${renderAnalysisControls('areas', selected.id, {
-        busy: actionsBusy, review: selected.review,
+        busy: actionsBusy, sourceComparison: selected.sourceComparison,
       })}
     </div>
-    ${renderAnalysisFreshness(selected.review)}
+    ${renderAnalysisFreshness(selected.sourceComparison)}
     ${renderAreaBreadcrumb(selected, trail, projectUrl)}
     ${current ? /* HTML */ `
       <section class="area-detail">

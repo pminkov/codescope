@@ -79,10 +79,10 @@ function renderEndpointsContent(project, selected, actionsBusy) {
       </div>
       ${renderAnalysisControls('endpoints', selected.id, {
         busy: actionsBusy,
-        review: selected.review,
+        sourceComparison: selected.sourceComparison,
       })}
     </div>
-    ${renderAnalysisFreshness(selected.review)}
+    ${renderAnalysisFreshness(selected.sourceComparison)}
     <div class="endpoints-scope">
       <p>${formatText(selected.scope)}</p>
       <span>

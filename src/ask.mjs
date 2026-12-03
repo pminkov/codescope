@@ -86,7 +86,7 @@ export function selectedAskContext(view, context) {
       (area) => area.id === areaId,
     );
     if (areaId && !selectedArea) throw fail('The selected area no longer exists.', 404);
-    const { review, ...content } = analysis;
+    const { sourceComparison, ...content } = analysis;
 
     return { ...content, selectedArea: selectedArea || null };
   }
@@ -104,7 +104,7 @@ export function selectedAskContext(view, context) {
     ) || (!context.selection ? collection[0] : null);
     if (!analysis && context.selection) throw fail('The selected analysis no longer exists.', 404);
     if (!analysis) return null;
-    const { review, ...content } = analysis;
+    const { sourceComparison, ...content } = analysis;
 
     return content;
   }

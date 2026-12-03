@@ -372,7 +372,8 @@ class ProjectViewBuilder {
       descriptionSources: directoryData?.sources || [],
       appName: project.name,
       scope: directoryData?.scope || `Analysis of ${project.name}.`,
-      directoryReview: directoryData?.review || this.#compareAnalysisSource(null),
+      directorySourceComparison:
+        directoryData?.sourceComparison || this.#compareAnalysisSource(null),
       directoryBuiltInPrompt: directoryData?.builtInPrompt,
       hasDirectoryAnalysis: Boolean(understanding.directoryAnalysis),
       flows,
@@ -437,11 +438,11 @@ class ProjectViewBuilder {
     const expanded = expandCitationReferences(
       content, citations, baseline?.files, index.files, staleCitations,
     );
-    const review = this.#compareAnalysisSource(baseline);
-    if (staleCitations.size) review.staleCitations = [...staleCitations];
+    const sourceComparison = this.#compareAnalysisSource(baseline);
+    if (staleCitations.size) sourceComparison.staleCitations = [...staleCitations];
     if (customTitle) expanded.title = customTitle;
 
-    return { ...expanded, review };
+    return { ...expanded, sourceComparison };
   }
 
   // Overlay saved descriptions on a copy of the live directory tree.

@@ -371,7 +371,7 @@ test('analysis actions preserve result identity, requests, baselines, and unrela
     assert.equal((await store.view(project.id))[collection].find(
       // A duplicate retains its original source comparison until it is rerun.
       (entry) => entry.id === copy.id,
-    ).review.current, false);
+    ).sourceComparison.current, false);
     const beforeRerun = await saved();
     const calls = [];
     // Record the exact stage and request while simulating a new analysis result.
@@ -737,8 +737,8 @@ test('projects persist, deduplicate paths, and detect stale sources', async (con
   await runFixtureAnalysis(store, project.id, 'architecture', 'Explain the CLI design');
   let view = await store.view(project.id);
   assert.equal(view.name, 'My CLI');
-  assert.equal(view.directoryReview.current, true);
-  assert.equal(view.architectures[0].review.current, true);
+  assert.equal(view.directorySourceComparison.current, true);
+  assert.equal(view.architectures[0].sourceComparison.current, true);
   assert.equal(view.tree.title, 'Demo CLI');
   assert.equal(view.architectures[0].nodes[0].id, 'cli');
   assert.equal(view.architectures[0].nodes[0].sources[0].line, 1);
@@ -764,7 +764,7 @@ test('projects persist, deduplicate paths, and detect stale sources', async (con
     'export function main() { return "changed"; }\n',
   );
   view = await store.view(project.id);
-  assert.deepEqual(view.flows[0].review.changedFiles, ['src/main.ts']);
+  assert.deepEqual(view.flows[0].sourceComparison.changedFiles, ['src/main.ts']);
   assert.equal(view.flows[0].phases[0].steps[0].source.stale, true);
   // The new diagram and the earlier flow each use their own source baseline.
   await store.enqueue(project.id, 'architecture', 'Explain the CLI design');
@@ -773,8 +773,8 @@ test('projects persist, deduplicate paths, and detect stale sources', async (con
     async () => (await store.get(project.id)).job.status === 'completed',
   );
   view = await store.view(project.id);
-  assert.equal(view.architectures[1].review.current, true);
-  assert.equal(view.flows[0].review.current, false);
+  assert.equal(view.architectures[1].sourceComparison.current, true);
+  assert.equal(view.flows[0].sourceComparison.current, false);
   await store.close();
   const reopened = new ProjectStore({
     dataDirectory: setup.dataDirectory,
@@ -807,7 +807,7 @@ test('directory-only reruns re-index source and preserve other analyses through 
   await writeFile(join(setup.root, 'src/main.ts'), 'export function main() { return "updated"; }\n');
   await mkdir(join(setup.root, 'new'));
   await writeFile(join(setup.root, 'new/added.ts'), 'export const added = true;\n');
-  assert.equal((await store.view(project.id)).directoryReview.current, false);
+  assert.equal((await store.view(project.id)).directorySourceComparison.current, false);
   const stages = [];
 
   // Record the only model stage requested and verify its new source snapshot.
@@ -832,8 +832,8 @@ test('directory-only reruns re-index source and preserve other analyses through 
   for (const key of ['architectures', 'flows', 'nounAnalyses', 'sequences'])
     assert.deepEqual(updated[key], before[key]);
   const view = await store.view(project.id);
-  assert.equal(view.directoryReview.current, true);
-  assert.equal(view.architectures[0].review.current, false);
+  assert.equal(view.directorySourceComparison.current, true);
+  assert.equal(view.architectures[0].sourceComparison.current, false);
   assert.equal(view.flows[0].phases[0].steps[0].source.stale, true);
   assert.equal(view.tree.children.some(
     // Confirm the live inventory includes the newly created directory.
@@ -1076,13 +1076,13 @@ test('analysis freshness preserves each result baseline and lists all changed fi
   await store.enqueue(project.id, 'nouns');
   await waitForIdle();
   let view = await store.view(project.id);
-  assert.equal(view.directoryReview.current, true);
-  assert.equal(view.architectures[0].review.current, true);
-  assert.equal(view.architectures[1].review.current, true);
-  assert.equal(view.flows[0].review.current, true);
-  assert.equal(view.nounAnalyses[0].review.current, true);
-  assert.deepEqual(view.nounAnalyses[0].review.newFiles, []);
-  const oldDate = view.nounAnalyses[0].review.reviewedAt;
+  assert.equal(view.directorySourceComparison.current, true);
+  assert.equal(view.architectures[0].sourceComparison.current, true);
+  assert.equal(view.architectures[1].sourceComparison.current, true);
+  assert.equal(view.flows[0].sourceComparison.current, true);
+  assert.equal(view.nounAnalyses[0].sourceComparison.current, true);
+  assert.deepEqual(view.nounAnalyses[0].sourceComparison.newFiles, []);
+  const oldDate = view.nounAnalyses[0].sourceComparison.reviewedAt;
   const oldSourceVersion = view.sourceVersion;
   const file = store.path(project.id, 'understanding.json');
   await writeFile(join(setup.root, 'src/main.ts'), 'export function main() { return "new"; }\n');
@@ -1092,35 +1092,36 @@ test('analysis freshness preserves each result baseline and lists all changed fi
     await writeFile(join(setup.root, `src/new-${number}.ts`), 'export const added = true;\n');
   view = await store.view(project.id);
   assert.notEqual(view.sourceVersion, oldSourceVersion);
-  assert.deepEqual(view.nounAnalyses[0].review.changedFiles, ['README.md', 'src/main.ts']);
-  assert.equal(view.nounAnalyses[0].review.fileChanges['README.md'], 'removed');
-  assert.equal(view.nounAnalyses[0].review.fileChanges['src/main.ts'], 'modified');
-  assert.equal(view.nounAnalyses[0].review.fileChanges['src/new-0.ts'], 'added');
-  assert.equal(view.nounAnalyses[0].review.newFiles.length, 10);
+  assert.deepEqual(view.nounAnalyses[0].sourceComparison.changedFiles,
+    ['README.md', 'src/main.ts']);
+  assert.equal(view.nounAnalyses[0].sourceComparison.fileChanges['README.md'], 'removed');
+  assert.equal(view.nounAnalyses[0].sourceComparison.fileChanges['src/main.ts'], 'modified');
+  assert.equal(view.nounAnalyses[0].sourceComparison.fileChanges['src/new-0.ts'], 'added');
+  assert.equal(view.nounAnalyses[0].sourceComparison.newFiles.length, 10);
   await store.enqueue(project.id, 'nouns');
   await waitForIdle();
   view = await store.view(project.id);
-  assert.equal(view.nounAnalyses[0].review.current, false);
-  assert.equal(view.nounAnalyses[0].review.reviewedAt, oldDate);
-  assert.equal(view.nounAnalyses[0].review.newFiles.length, 10);
-  assert.deepEqual(view.nounAnalyses[1].review.changedFiles, []);
-  assert.deepEqual(view.nounAnalyses[1].review.newFiles, []);
-  assert.equal(view.nounAnalyses[1].review.current, true);
-  assert.equal(view.directoryReview.current, false);
-  assert.equal(view.architectures[0].review.current, false);
-  assert.equal(view.architectures[1].review.current, false);
-  assert.equal(view.flows[0].review.current, false);
+  assert.equal(view.nounAnalyses[0].sourceComparison.current, false);
+  assert.equal(view.nounAnalyses[0].sourceComparison.reviewedAt, oldDate);
+  assert.equal(view.nounAnalyses[0].sourceComparison.newFiles.length, 10);
+  assert.deepEqual(view.nounAnalyses[1].sourceComparison.changedFiles, []);
+  assert.deepEqual(view.nounAnalyses[1].sourceComparison.newFiles, []);
+  assert.equal(view.nounAnalyses[1].sourceComparison.current, true);
+  assert.equal(view.directorySourceComparison.current, false);
+  assert.equal(view.architectures[0].sourceComparison.current, false);
+  assert.equal(view.architectures[1].sourceComparison.current, false);
+  assert.equal(view.flows[0].sourceComparison.current, false);
 
   await runFixtureAnalysis(store, project.id, 'directories');
   await store.changeAnalysis(project.id, 'architecture', baselineDiagram.resultId, 'rerun');
   await waitForIdle();
   view = await store.view(project.id);
-  assert.equal(view.directoryReview.current, true);
-  assert.equal(view.architectures[0].review.current, true);
-  assert.equal(view.architectures[1].review.current, false);
-  assert.equal(view.flows[0].review.current, false);
-  assert.equal(view.nounAnalyses[0].review.current, false);
-  assert.equal(view.nounAnalyses[1].review.current, true);
+  assert.equal(view.directorySourceComparison.current, true);
+  assert.equal(view.architectures[0].sourceComparison.current, true);
+  assert.equal(view.architectures[1].sourceComparison.current, false);
+  assert.equal(view.flows[0].sourceComparison.current, false);
+  assert.equal(view.nounAnalyses[0].sourceComparison.current, false);
+  assert.equal(view.nounAnalyses[1].sourceComparison.current, true);
   const saved = JSON.parse(await readFile(file, 'utf8'));
   assert.ok(saved.nounAnalyses[1].baseline.files['AGENTS.md']);
   assert.equal(saved.nounAnalyses[0].baseline.files['src/new-0.ts'], undefined);
@@ -1132,15 +1133,15 @@ test('analysis freshness preserves each result baseline and lists all changed fi
   delete saved.nounAnalyses[1].baseline;
   await writeJson(file, saved);
   view = await store.view(project.id);
-  assert.equal(view.directoryReview.current, true);
-  assert.equal(view.nounAnalyses[1].review.available, false);
-  assert.equal(view.nounAnalyses[1].review.current, false);
+  assert.equal(view.directorySourceComparison.current, true);
+  assert.equal(view.nounAnalyses[1].sourceComparison.available, false);
+  assert.equal(view.nounAnalyses[1].sourceComparison.current, false);
   await store.close();
   const reopened = new ProjectStore({ dataDirectory: setup.dataDirectory });
   // Close the restored store after checking persisted comparison baselines.
   context.after(() => reopened.close());
-  assert.deepEqual((await reopened.view(project.id)).nounAnalyses[0].review,
-    view.nounAnalyses[0].review);
+  assert.deepEqual((await reopened.view(project.id)).nounAnalyses[0].sourceComparison,
+    view.nounAnalyses[0].sourceComparison);
 });
 
 // Distinguish file read failures from content modifications and removals in the UI.
@@ -1159,9 +1160,10 @@ test('freshness reports an unreadable file separately from a modified file', asy
   index.files['README.md'] = null;
   const view = projectView({ root: setup.root, name: 'Demo' }, index,
     { nounAnalyses: [analysis] }, null, citations);
-  assert.deepEqual(view.nounAnalyses[0].review.changedFiles, ['README.md']);
-  assert.deepEqual(view.nounAnalyses[0].review.fileChanges, { 'README.md': 'unreadable' });
-  assert.equal(view.nounAnalyses[0].review.current, false);
+  assert.deepEqual(view.nounAnalyses[0].sourceComparison.changedFiles, ['README.md']);
+  assert.deepEqual(view.nounAnalyses[0].sourceComparison.fileChanges,
+    { 'README.md': 'unreadable' });
+  assert.equal(view.nounAnalyses[0].sourceComparison.current, false);
 });
 
 // Verify baselines cover files beyond citations, preview limits, and snapshot limits.
@@ -1200,7 +1202,7 @@ test('full baselines detect uncited, binary, oversized, and snapshot-omitted fil
   await writeFile(join(setup.root, 'large.txt'), 'y'.repeat(1024 * 1024 + 1));
   await writeFile(join(setup.root, 'ignored.txt'), 'ignored change');
   const view = await store.view(project.id);
-  assert.deepEqual(view.directoryReview.changedFiles,
+  assert.deepEqual(view.directorySourceComparison.changedFiles,
     ['AGENTS.md', omitted, 'image.bin', 'large.txt']);
   assert.equal(await readFile(path, 'utf8'), savedText);
   await assert.rejects(readFile(store.path(project.id, 'index.json')), { code: 'ENOENT' });
@@ -1234,7 +1236,7 @@ test('analysis baselines and citations retain snapshot hashes when live files ch
   assert.deepEqual(Object.keys(citations), [citationId]);
   assert.deepEqual(citations[citationId].lines, [original.trimEnd()]);
   const view = await store.view(project.id);
-  assert.deepEqual(view.directoryReview.changedFiles, ['src/main.ts']);
+  assert.deepEqual(view.directorySourceComparison.changedFiles, ['src/main.ts']);
   assert.equal(view.tree.sources[0].stale, true);
 });
 
@@ -1318,9 +1320,9 @@ test('analyses with unavailable historical hashes show an incomplete comparison'
   // Finish startup writes before removing the fixture.
   context.after(() => store.close());
   const view = await store.view(project.id);
-  assert.equal(view.directoryReview.current, false);
-  assert.deepEqual(view.directoryReview.unknownFiles, ['README.md']);
-  assert.deepEqual(view.directoryReview.changedFiles, []);
+  assert.equal(view.directorySourceComparison.current, false);
+  assert.deepEqual(view.directorySourceComparison.unknownFiles, ['README.md']);
+  assert.deepEqual(view.directorySourceComparison.changedFiles, []);
   const saved = JSON.parse(await readFile(join(projectDirectory, 'understanding.json'), 'utf8'));
   assert.equal(saved.directoryAnalysis.baseline.files['README.md'], null);
 });
@@ -1820,7 +1822,7 @@ test('sequences run on demand and preserve diagrams and baselines across job lif
   const changed = await store.view(project.id);
   assert.equal(changed.sequences.length, 2);
   assert.equal(changed.sequences[0].messages[0].sources[0].stale, true);
-  assert.deepEqual(changed.sequences[0].review.changedFiles, ['src/main.ts']);
+  assert.deepEqual(changed.sequences[0].sourceComparison.changedFiles, ['src/main.ts']);
   await store.close();
   const reopened = new ProjectStore({ dataDirectory: setup.dataDirectory });
   // Close the reopened store after checking retained diagrams and comparisons.
@@ -3089,6 +3091,10 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   assert.equal((await store.list()).length, 1);
   const view = await (await fetch(`${base}/api/projects/${project.id}`)).json();
   assert.equal(Object.hasOwn(view, 'review'), false);
+  assert.equal(Object.hasOwn(view, 'directoryReview'), false);
+  assert.equal(Object.hasOwn(view.architectures[0], 'review'), false);
+  assert.equal(view.directorySourceComparison.available, true);
+  assert.equal(view.architectures[0].sourceComparison.available, true);
   assert.equal(view.codeScan.directories[0].path, 'src');
   assert.equal(view.codeScan.directories[0].files[0].symbols[0].name, 'main');
   assert.equal(view.architectures[0].nodes[0].title, 'CLI');

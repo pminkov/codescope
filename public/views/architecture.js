@@ -227,10 +227,10 @@ export function renderArchitectureView(project, graph, { projectUrl, actionsBusy
           </div>
           ${renderAnalysisControls('architecture', graph.id, {
             busy: actionsBusy,
-            review: graph.review,
+            sourceComparison: graph.sourceComparison,
           })}
         </div>
-        ${renderAnalysisFreshness(graph.review)}
+        ${renderAnalysisFreshness(graph.sourceComparison)}
         ${renderArchitectureFigure(project, graph)} ${renderGraphConnections(graph)}
         ${renderArchitectureNotes(graph, projectUrl)}
         <div class="scope-note">

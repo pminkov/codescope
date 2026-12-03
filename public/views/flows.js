@@ -200,10 +200,10 @@ export function renderFlowsView(project, selected, { detailState, projectUrl, ac
           </div>
           ${renderAnalysisControls('flows', selected.id, {
             busy: actionsBusy,
-            review: selected.review,
+            sourceComparison: selected.sourceComparison,
           })}
         </div>
-        ${renderAnalysisFreshness(selected.review)}
+        ${renderAnalysisFreshness(selected.sourceComparison)}
         <div class="flow-stats">
           <span>
             <strong>${steps.length}</strong>

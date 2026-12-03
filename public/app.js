@@ -241,7 +241,8 @@ selectElement('#theme-toggle').addEventListener('click', () =>
 function getSelectedAnalysis() {
   const { tab, selection } = currentRoute();
   if (tab === 'directories' && data?.hasDirectoryAnalysis) return {
-    id: 'directories', title: 'Directory analysis', review: data.directoryReview,
+    id: 'directories', title: 'Directory analysis',
+    sourceComparison: data.directorySourceComparison,
     builtInPrompt: data.directoryBuiltInPrompt,
   };
   if (tab === 'areas') return getSelectedAreasAnalysis();
@@ -298,19 +299,20 @@ function showAnalysisPrompts(id) {
 // Show the selected analysis's timestamp and full source comparison without changing results.
 function openAnalysisChanges() {
   const analysis = getSelectedAnalysis();
-  const review = analysis?.review;
-  if (!review?.available) return;
-  const paths = [...new Set([...review.changedFiles, ...review.newFiles])].sort();
+  const comparison = analysis?.sourceComparison;
+  if (!comparison?.available) return;
+  const { reviewedAt, changedFiles, newFiles } = comparison;
+  const paths = [...new Set([...changedFiles, ...newFiles])].sort();
   const dialog = selectElement('#analysis-changes-dialog');
   const date = selectElement('#analysis-changes-date');
-  date.hidden = !review.reviewedAt;
-  date.dateTime = review.reviewedAt || '';
-  date.textContent = review.reviewedAt ? `Analyzed ${formatAnalysisDate(review.reviewedAt)}` : '';
+  date.hidden = !reviewedAt;
+  date.dateTime = reviewedAt || '';
+  date.textContent = reviewedAt ? `Analyzed ${formatAnalysisDate(reviewedAt)}` : '';
 
   selectElement('#analysis-changes-name').textContent = analysis.title;
   selectElement('#analysis-changes-title').textContent =
     `${paths.length} ${paths.length === 1 ? 'file' : 'files'} changed since this analysis`;
-  selectElement('#analysis-changes-list').innerHTML = renderAnalysisChanges(paths, review);
+  selectElement('#analysis-changes-list').innerHTML = renderAnalysisChanges(paths, comparison);
   dialog.dataset.route = currentRouteLocation();
   if (!dialog.open) dialog.showModal();
 }
@@ -1574,22 +1576,22 @@ function canRenderProjectTab(project, tab) {
 // Update only the status and evidence links so open menus, slides, and fullscreen survive.
 function refreshVisibleFileCheck() {
   const controls = selectElement('#view .analysis-header-controls');
-  const review = getSelectedAnalysis()?.review;
-  if (!controls || !review) return;
+  const comparison = getSelectedAnalysis()?.sourceComparison;
+  if (!controls || !comparison) return;
 
   const badge = controls.querySelector('.analysis-changes');
   const focused = badge && document.activeElement === badge;
   badge?.remove();
-  controls.insertAdjacentHTML('afterbegin', renderFileCheckBadge(review));
+  controls.insertAdjacentHTML('afterbegin', renderFileCheckBadge(comparison));
   if (focused) controls.querySelector('button.analysis-changes')?.focus({ preventScroll: true });
 
   const notice = selectElement('#view .analysis-freshness');
   if (notice) (notice.closest('.directory-analysis-controls') || notice).remove();
   controls.closest('.content-heading')?.insertAdjacentHTML(
-    'afterend', renderAnalysisFreshness(review),
+    'afterend', renderAnalysisFreshness(comparison),
   );
 
-  const stale = new Set(review.staleCitations);
+  const stale = new Set(comparison.staleCitations);
   const links = document.querySelectorAll(
     '#view [data-citation-id], dialog[open] [data-citation-id]',
   );
@@ -1601,7 +1603,7 @@ function refreshVisibleFileCheck() {
   const source = selectElement('#source-dialog');
   if (source.open && source.dataset.excerptId)
     selectElement('#source-stale-status').hidden = !stale.has(source.dataset.excerptId);
-  if (review.available && selectElement('#analysis-changes-dialog').open) openAnalysisChanges();
+  if (comparison.available && selectElement('#analysis-changes-dialog').open) openAnalysisChanges();
 }
 
 // Display a project response, preserving the active view when only its source check changed.
@@ -1636,14 +1638,14 @@ function projectReadPath(tab, checkFiles) {
 }
 
 // Complete a saved view's background check without disturbing the reader on failure.
-async function loadFileCheck(id, tab, review, signal) {
+async function loadFileCheck(id, tab, comparison, signal) {
   let checked;
   try {
     checked = await fetchJson(projectApiUrl(projectReadPath(tab, true), id), { signal });
   } catch (error) {
     if (signal.aborted || id !== currentRoute().id) return;
-    if (!review?.pending) throw error;
-    Object.assign(review, { pending: false, failed: true });
+    if (!comparison?.pending) throw error;
+    Object.assign(comparison, { pending: false, failed: true });
     refreshVisibleFileCheck();
     return;
   }
@@ -1704,9 +1706,9 @@ async function loadCurrentProject({
 
     if (!displayProject(next, !quiet && !cachedRoute)) return loadCurrentProject();
     const visibleTab = currentRoute().tab;
-    const review = getSelectedAnalysis()?.review;
-    if (path.startsWith('saved') && (review?.pending || visibleTab === 'directories'))
-      await loadFileCheck(id, visibleTab, review, request.signal);
+    const comparison = getSelectedAnalysis()?.sourceComparison;
+    if (path.startsWith('saved') && (comparison?.pending || visibleTab === 'directories'))
+      await loadFileCheck(id, visibleTab, comparison, request.signal);
     if (request.signal.aborted || id !== currentRoute().id) return;
     if (['queued', 'running'].includes(data.job?.status))
       pollTimer = setTimeout(

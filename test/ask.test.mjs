@@ -170,8 +170,12 @@ test('Ask validates questions and preserves HTTP origin and source boundaries', 
 
 // Resolve result IDs on the server and reject path-like or stale selections.
 test('Ask resolves the selected saved analysis and bounds conversation history', () => {
-  const view = { architectures: [{ id: 'first', title: 'Overview', review: { files: [] } },
-    { id: 'second', title: 'Storage' }] };
+  const view = {
+    architectures: [
+      { id: 'first', title: 'Overview', sourceComparison: { changedFiles: [] } },
+      { id: 'second', title: 'Storage' },
+    ],
+  };
   assert.deepEqual(selectedAskContext(view, { view: 'architecture', selection: 'second' }),
     { id: 'second', title: 'Storage' });
   assert.deepEqual(selectedAskContext(view, { view: 'architecture', selection: '' }),

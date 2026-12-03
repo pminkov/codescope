@@ -96,14 +96,14 @@ test('areas persist maps and support revisions and current-area Ask', async (con
   assert.equal(view.areaAnalyses[0].id, first.id);
   await writeFile(join(root, 'src/main.ts'), 'export function main() { return "changed"; }\n');
   view = await store.view(project.id);
-  assert.equal(view.areaAnalyses[0].review.current, false);
+  assert.equal(view.areaAnalyses[0].sourceComparison.current, false);
   assert.equal(view.areaAnalyses[0].areas[6].sources[0].stale, true);
   await store.changeAnalysis(project.id, 'areas', first.id, 'rerun');
   await waitForAreasJob(store);
   view = await store.view(project.id);
   assert.equal(view.areaAnalyses.length, 2);
   assert.equal(view.areaAnalyses[0].id, first.id);
-  assert.equal(view.areaAnalyses[0].review.current, true);
+  assert.equal(view.areaAnalyses[0].sourceComparison.current, true);
   await store.changeAnalysis(project.id, 'areas', first.id, 'modify', 'Clarify job ownership.');
   await waitForAreasJob(store);
   view = await store.view(project.id);

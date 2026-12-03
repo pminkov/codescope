@@ -19,13 +19,13 @@ export function renderAnalysisLabel(label, analyses, selectedId) {
 }
 
 // Keep unavailable and incomplete comparisons visible when the header shows a compact count.
-export function renderAnalysisFreshness(review) {
-  if (review?.pending || review?.failed) return '';
-  if (!review?.available)
+export function renderAnalysisFreshness(comparison) {
+  if (comparison?.pending || comparison?.failed) return '';
+  if (!comparison?.available)
     return /* HTML */ `
       <p class="analysis-freshness">Source comparison unavailable for this analysis.</p>
     `;
-  return review.unknownFiles?.length
+  return comparison.unknownFiles?.length
     ? /* HTML */ `
         <div class="analysis-freshness">
           <span class="analysis-incomplete">
@@ -37,29 +37,29 @@ export function renderAnalysisFreshness(review) {
 }
 
 // Keep the file check inside the analysis header through pending, failed, and completed states.
-export function renderFileCheckBadge(review) {
-  if (review?.pending) return /* HTML */ `
+export function renderFileCheckBadge(comparison) {
+  if (comparison?.pending) return /* HTML */ `
     <span class="analysis-changes is-checking" role="status">
       <span class="file-check-spinner" aria-hidden="true"></span>
       Checking files…
     </span>
   `;
-  if (review?.failed) return /* HTML */ `
+  if (comparison?.failed) return /* HTML */ `
     <button type="button" class="analysis-changes" data-action="retry-load">
       File check failed · Retry
     </button>
   `;
-  if (review?.available) {
-    const count = new Set([...review.changedFiles, ...review.newFiles]).size;
+  if (comparison?.available) {
+    const count = new Set([...comparison.changedFiles, ...comparison.newFiles]).size;
     const label = `${count} ${count === 1 ? 'file' : 'files'} changed since this analysis`;
-    const description = review.unknownFiles?.length
+    const description = comparison.unknownFiles?.length
       ? `${label}. Comparison incomplete: some file hashes are unavailable.`
       : label;
 
     return /* HTML */ `
       <button
         type="button"
-        class="analysis-changes ${!count && !review.unknownFiles?.length ? 'is-current' : ''}"
+        class="analysis-changes ${!count && !comparison.unknownFiles?.length ? 'is-current' : ''}"
         data-analysis-changes
         aria-haspopup="dialog"
         aria-controls="analysis-changes-dialog"
@@ -76,10 +76,10 @@ export function renderFileCheckBadge(review) {
 }
 
 // Place the file check beside the selected analysis's overflow menu.
-export function renderAnalysisControls(kind, id, { review, ...options }) {
+export function renderAnalysisControls(kind, id, { sourceComparison, ...options }) {
   return /* HTML */ `
     <div class="analysis-header-controls">
-      ${renderFileCheckBadge(review)}
+      ${renderFileCheckBadge(sourceComparison)}
       ${renderAnalysisMenu(kind, id, options)}
     </div>
   `;
@@ -250,7 +250,7 @@ export function renderAnalysisPrompts(kind, analysis, isDemo = false) {
 }
 
 // Render changed paths with the existing comparison reason badges.
-export function renderAnalysisChanges(paths, review) {
+export function renderAnalysisChanges(paths, comparison) {
   const CHANGE_TYPES = {
     added: 'Added',
     modified: 'Modified',
@@ -262,7 +262,7 @@ export function renderAnalysisChanges(paths, review) {
     .map(
       // Keep badge styles limited to the known comparison reasons.
       (path) => {
-        const reason = review.fileChanges?.[path];
+        const reason = comparison.fileChanges?.[path];
         const status = Object.hasOwn(CHANGE_TYPES, reason) ? reason : 'changed';
         const label = CHANGE_TYPES[status];
 

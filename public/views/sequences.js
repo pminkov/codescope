@@ -253,10 +253,10 @@ export function renderSequencesView(project, selected, { projectUrl, actionsBusy
         </div>
         ${renderAnalysisControls('sequences', selected.id, {
           busy: actionsBusy,
-          review: selected.review,
+          sourceComparison: selected.sourceComparison,
         })}
       </div>
-      ${renderAnalysisFreshness(selected.review)}
+      ${renderAnalysisFreshness(selected.sourceComparison)}
       <div class="precondition">
         <span>STARTS WITH</span>
         <p>${formatText(selected.precondition)}</p>

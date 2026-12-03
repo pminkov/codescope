@@ -110,14 +110,14 @@ test('endpoints discovery replaces one inventory and refreshes stale evidence',
 
     await writeFile(join(root, 'src/main.ts'), 'export function main() { return "changed"; }\n');
     view = await store.view(project.id);
-    assert.equal(view.endpointAnalyses[0].review.current, false);
+    assert.equal(view.endpointAnalyses[0].sourceComparison.current, false);
     assert.equal(view.endpointAnalyses[0].servers[0].endpoints[0].sources[0].stale, true);
     await store.changeAnalysis(project.id, 'endpoints', first.id, 'rerun');
     await waitForEndpointsJob(store);
     view = await store.view(project.id);
     assert.equal(view.endpointAnalyses.length, 1);
     assert.equal(view.endpointAnalyses[0].id, first.id);
-    assert.equal(view.endpointAnalyses[0].review.current, true);
+    assert.equal(view.endpointAnalyses[0].sourceComparison.current, true);
     assert.equal(view.endpointAnalyses[0].servers[0].endpoints[0].sources[0].stale, false);
     const saved = await readFile(store.path(project.id, 'understanding.json'), 'utf8');
     // Invalid rediscovery must leave the complete saved inventory untouched.

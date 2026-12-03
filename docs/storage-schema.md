@@ -137,8 +137,9 @@ a directory analysis. Its summary cites the return statement in `main.js`.
   array to the record containing that prose.
 
 When a project opens, CodeScope builds the live directory tree and Code Scan from
-the current files. It compares those files with each analysis's baseline to compute
-the `review` shown in the project view. [Project view](../src/analysis.mjs)
+the current files. It compares those files with each analysis's baseline and includes
+the result as `sourceComparison` on the analysis or `directorySourceComparison` on
+the project for the directory analysis. [Project view](../src/analysis.mjs)
 
 ### Analysis records
 

@@ -162,10 +162,10 @@ function renderNounsContent(project, selected, { busy, actionsBusy }) {
           </div>
           ${renderAnalysisControls('nouns', selected.id, {
             busy: actionsBusy,
-            review: selected.review,
+            sourceComparison: selected.sourceComparison,
           })}
         </div>
-        ${renderAnalysisFreshness(selected.review)}
+        ${renderAnalysisFreshness(selected.sourceComparison)}
         <div class="nouns-scope">
           <span class="eyebrow">SCOPE</span>
           <p>${formatText(selected.scope)}</p>
