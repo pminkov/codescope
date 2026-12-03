@@ -1743,6 +1743,10 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 }
 .settings-location code { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 .settings-location .button { flex: 0 0 auto; padding: 5px 9px; font-size: .875rem; }
+.settings-usage { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 10px 0 0; }
+.settings-usage > div:not([hidden]) { display: flex; gap: 8px; }
+.settings-usage dt { color: var(--muted); font-size: .875rem; }
+.settings-usage dd { margin: 0; font-size: .875rem; font-weight: 600; }
 .settings-note, .settings-status { margin: 10px 0 0; }
 .settings-note code { overflow-wrap: anywhere; }
 .settings-status:empty { margin: 0; }

@@ -326,6 +326,16 @@
             <code id="settings-data-directory"></code>
             <button class="button" id="copy-data-directory" type="button">Copy path</button>
           </div>
+          <dl class="settings-usage">
+            <div>
+              <dt>Total</dt>
+              <dd id="settings-total-size"></dd>
+            </div>
+            <div id="settings-project-storage" hidden>
+              <dt>This project</dt>
+              <dd id="settings-project-size"></dd>
+            </div>
+          </dl>
           <p class="settings-note">
             Each project’s saved analysis JSON is in
             <code>projects/&lt;project-id&gt;/understanding.json</code> inside this folder.

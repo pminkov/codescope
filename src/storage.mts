@@ -1,9 +1,10 @@
-import { readFile, readdir, rm } from 'node:fs/promises';
+import { lstat, readFile, readdir, rm } from 'node:fs/promises';
 import { resolve, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { AnalysisStage, ProjectUnderstanding } from '../shared/analysis.js';
 import type {
   AnalysisJob, IndexedProjectView, JobPromptFile, JobPrompts, JobUpdate, ProjectRecord, ProjectView,
+  StorageSettings,
 } from '../shared/project.js';
 import { validateRoot, projectView, scanDirectory, fail } from './analysis.mjs';
 import { AnalysisJobExecutor } from './analysis-job-executor.mjs';
@@ -97,6 +98,41 @@ function allocateProjectId(root: string, usedNames: ReadonlySet<string>) {
   return id;
 }
 
+// Measure all stored files and capture the selected project's subtotal in the same walk.
+async function measureStorageBytes(directory: string, projectDirectory: string | null) {
+  let projectBytes = projectDirectory === null ? null : 0;
+
+  // Sum regular file sizes without following symbolic links out of the data folder.
+  async function countDirectoryBytes(path: string): Promise<number> {
+    let names;
+    try {
+      names = await readdir(path);
+    } catch (error) {
+      if (hasErrorCode(error, 'ENOENT')) return 0;
+      throw error;
+    }
+
+    let bytes = 0;
+    for (const name of names) {
+      const entry = resolve(path, name);
+      try {
+        const info = await lstat(entry);
+        if (info.isDirectory()) bytes += await countDirectoryBytes(entry);
+        else if (info.isFile()) bytes += info.size;
+      } catch (error) {
+        // Analysis jobs can move or prune files while Settings is loading.
+        if (!hasErrorCode(error, 'ENOENT')) throw error;
+      }
+    }
+
+    if (path === projectDirectory) projectBytes = bytes;
+    return bytes;
+  }
+
+  const totalBytes = await countDirectoryBytes(directory);
+  return { totalBytes, projectBytes };
+}
+
 // Coordinate registered projects, saved analyses, background jobs, and serialized edits.
 export class ProjectStore {
   #assistantSelection: AssistantSelection;
@@ -143,6 +179,18 @@ export class ProjectStore {
   // Report assistant readiness and the current selection to Settings.
   async assistantStatus() {
     return this.#assistantSelection.getAssistantStatus();
+  }
+
+  // Report the storage location and current byte counts for Settings.
+  async storageSettings(projectId: string | null): Promise<StorageSettings> {
+    await this.initializing;
+    const hasProject = this.projects.some(
+      // A stale project selection still gets the total for the data folder.
+      (project) => project.id === projectId,
+    );
+    const projectDirectory = projectId && hasProject ? this.path(projectId, '.') : null;
+    const usage = await measureStorageBytes(this.directory, projectDirectory);
+    return { dataDirectory: this.directory, ...usage };
   }
 
   // Persist an explicit choice shared by all projects and chats.

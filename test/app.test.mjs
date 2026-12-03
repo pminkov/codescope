@@ -2880,7 +2880,9 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
 
   const settings = await fetch(`${base}/api/settings`);
   assert.equal(settings.status, 200);
-  assert.deepEqual(await settings.json(), { dataDirectory: setup.dataDirectory });
+  assert.deepEqual(await settings.json(), {
+    dataDirectory: setup.dataDirectory, totalBytes: 0, projectBytes: null,
+  });
   assert.equal((await post('/api/settings', {})).status, 405);
   assert.equal(
     (await fetch(`${base}/api/settings`, { headers: { Origin: 'https://untrusted.example' } }))
@@ -2947,6 +2949,28 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   const project = await response.json();
   assert.equal(project.id, 'demo-project');
   assert.equal(project.job, undefined);
+
+  const projectData = store.path(project.id, 'storage-test');
+  const otherData = join(setup.dataDirectory, 'projects', 'other-project');
+  await mkdir(projectData);
+  await mkdir(otherData);
+  await writeFile(join(projectData, '.artifact'), 'é');
+  await writeFile(join(otherData, 'artifact'), 'other');
+  await symlink(setup.root, join(projectData, 'original-source'), 'dir');
+  const projectBytes = (await readFile(store.path(project.id, 'understanding.json'))).length + 2;
+  const sharedBytes = (await readFile(join(setup.dataDirectory, 'projects.json'))).length;
+  const totalBytes = projectBytes + sharedBytes + 5;
+  const projectSettings = await fetch(`${base}/api/settings?projectId=${project.id}`);
+  assert.equal(projectSettings.status, 200);
+  assert.deepEqual(await projectSettings.json(), {
+    dataDirectory: setup.dataDirectory, totalBytes, projectBytes,
+  });
+  const staleSettings = await fetch(`${base}/api/settings?projectId=missing`);
+  assert.equal(staleSettings.status, 200);
+  assert.deepEqual(await staleSettings.json(), {
+    dataDirectory: setup.dataDirectory, totalBytes, projectBytes: null,
+  });
+
   const progressUrl = `/api/projects/${project.id}/scan-progress`;
   assert.deepEqual(await (await fetch(base + progressUrl)).json(), { progress: null });
   assert.equal((await fetch(`${base}/api/projects/missing/scan-progress`)).status, 404);

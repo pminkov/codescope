@@ -1,6 +1,6 @@
 import type { AnalysisMetadata, CitationExcerpt } from '../shared/analysis.js';
 import type { DirectoryNode, FileNode, ScanProgress } from '../shared/code-scan.js';
-import type { AssistantStatus, JobPromptFile, JobPrompts } from '../shared/project.js';
+import type { AssistantStatus, JobPromptFile, JobPrompts, StorageSettings } from '../shared/project.js';
 import type {
   Architecture, AreaAnalysis, BrowserComparison, BrowserJob, BrowserProject, JsonSchemaAnalysis,
   NounAnalysis, Presentation, ProjectSummary, Sequence,
@@ -91,6 +91,8 @@ document.querySelectorAll<HTMLElement>('[data-icon]').forEach((element) => {
 });
 
 const IS_DEMO = document.documentElement.hasAttribute('data-demo');
+const STORAGE_SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+const BYTES_PER_STORAGE_UNIT = 1000;
 const DEMO_PROJECTS = JSON.parse(
   findElement('#demo-projects')?.textContent || '[]',
 ) as ProjectSummary[];
@@ -2390,6 +2392,19 @@ async function sendTestNotification() {
   }
 }
 
+// Format a byte count using decimal units and up to two fractional digits.
+function formatStorageSize(bytes: number) {
+  let size = bytes;
+  let unit = 0;
+  while (size >= BYTES_PER_STORAGE_UNIT && unit < STORAGE_SIZE_UNITS.length - 1) {
+    size /= BYTES_PER_STORAGE_UNIT;
+    unit++;
+  }
+
+  const formatted = size.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return `${formatted}${STORAGE_SIZE_UNITS[unit]}`;
+}
+
 // Load application settings and the browser permission when the dialog opens.
 async function showAppSettings() {
   const dialog = requireElement<HTMLDialogElement>('#settings-dialog');
@@ -2398,17 +2413,25 @@ async function showAppSettings() {
   const request = ++settingsRequest;
   const storage = requireElement('#settings-storage');
   const status = requireElement('#settings-status');
+  const { id } = currentRoute();
+  const query = id ? `?${new URLSearchParams({ projectId: id })}` : '';
   storage.hidden = true;
-  status.textContent = 'Loading storage location…';
+  status.textContent = 'Loading storage usage…';
   renderAnalysisNotificationSettings();
   dialog.showModal();
   void loadAssistantPicker(dialog);
 
   try {
-    const { dataDirectory } = await fetchJson<{ dataDirectory: string }>('/api/settings');
+    const { dataDirectory, totalBytes, projectBytes } = await fetchJson<StorageSettings>(
+      `/api/settings${query}`,
+    );
     if (!dialog.open || request !== settingsRequest) return;
 
     requireElement('#settings-data-directory').textContent = dataDirectory;
+    requireElement('#settings-total-size').textContent = formatStorageSize(totalBytes);
+    requireElement('#settings-project-storage').hidden = projectBytes === null;
+    if (projectBytes !== null)
+      requireElement('#settings-project-size').textContent = formatStorageSize(projectBytes);
     storage.hidden = false;
     status.textContent = '';
   } catch {

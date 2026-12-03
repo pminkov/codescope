@@ -23,6 +23,12 @@ export interface AssistantStatus {
   checks: AssistantCheck[];
 }
 
+export interface StorageSettings {
+  dataDirectory: string;
+  totalBytes: number;
+  projectBytes: number | null;
+}
+
 export interface JobPromptFile {
   stage: AnalysisStage;
   path: string;

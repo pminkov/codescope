@@ -162,7 +162,7 @@ export function createApp({
 
         if (url.pathname === '/api/settings') {
           if (request.method === 'POST') throw fail('Method not allowed.', 405);
-          return json({ dataDirectory: store.directory });
+          return json(await store.storageSettings(url.searchParams.get('projectId')));
         }
 
         const ask = url.pathname.match(/^\/api\/projects\/([a-zA-Z0-9_-]+)\/ask$/);
