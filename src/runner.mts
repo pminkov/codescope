@@ -678,6 +678,7 @@ class AssistantProcess {
             'read-only',
             '--skip-git-repo-check',
             '--ignore-user-config',
+            '--disable', 'plugins',
             '--ephemeral',
             '--json',
             '--output-schema',
