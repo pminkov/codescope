@@ -347,12 +347,16 @@ kbd { color: var(--faint); border: 1px solid var(--border); border-radius: 3px; 
 }
 #scan-languages-label .icon { width: 12px; height: 12px; }
 .scan-languages:hover #scan-languages-label { text-decoration: underline; }
+.scan-language-help { margin: 0 0 12px; color: var(--muted); font-size: .875rem; }
 .scan-language-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .scan-language-table :is(th, td) { padding: 8px; text-align: end; }
 .scan-language-table th:first-child { padding-inline-start: 0; text-align: start; }
 .scan-language-table thead th { font-size: .875rem; font-weight: 500; color: var(--muted); }
 .scan-language-table tbody tr { border-top: 1px solid var(--border); }
 .scan-language-table tbody th { font-weight: 400; overflow-wrap: anywhere; }
+.scan-language-option { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.scan-language-option input { flex: none; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.scan-language-option span { min-width: 0; }
 .scan-language-table small { display: block; color: var(--muted); }
 .scan-summary p { margin: 10px 0 0; color: var(--faint); font-size: .8125rem; }
 .tree-row.selected {

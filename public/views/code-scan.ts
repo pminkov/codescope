@@ -106,7 +106,7 @@ function renderScanFile(file: ScannedFile) {
 }
 
 // Show source outlines and group the remaining filenames under one compact heading.
-function renderDirectoryFiles(files: ScanDirectoryView['files']) {
+function renderDirectoryFiles({ files, hasHiddenFiles }: ScanDirectoryView) {
   const sourceFiles: ScannedFile[] = [];
   const otherFiles: FileNode[] = [];
   for (const file of files) {
@@ -120,6 +120,8 @@ function renderDirectoryFiles(files: ScanDirectoryView['files']) {
         Line counts include comments and blank lines. Select a linked name to open its source.
       </p>
       <div class="scan-files">${sourceFiles.map(renderScanFile).join('')}</div>
+    ` : hasHiddenFiles ? /* HTML */ `
+      <span class="scan-note" role="note">No source files match the selected languages.</span>
     ` : /* HTML */ `
       <span class="scan-note" role="note">No source files directly in this folder.</span>
     `}
@@ -151,10 +153,10 @@ export function renderCodeScan(
   { root, selected, totals }: CodeScanView, treeOptions: DirectoryNavigationOptions,
 ) {
   const { projectName, directoryUrl } = treeOptions;
-  const languageList = totals.languages.map(
+  const languageList = totals.visibleLanguages.map(
     // Show the alphabetical language list in the sidebar.
     (row) => row.language,
-  ).join(', ');
+  ).join(', ') || 'No languages selected';
 
   return /* HTML */ `
     <div class="workspace scan-workspace">
@@ -168,7 +170,7 @@ export function renderCodeScan(
             <div><dt>Source files</dt><dd>${totals.files.toLocaleString()}</dd></div>
             <div><dt>Lines</dt><dd>${totals.lines.toLocaleString()}</dd></div>
           </dl>
-          ${totals.files ? /* HTML */ `
+          ${totals.languages.length ? /* HTML */ `
             <button
               type="button"
               class="scan-languages"
@@ -206,7 +208,7 @@ export function renderCodeScan(
             <h3>Files in this directory</h3>
             <span>${selected.files.length} ${selected.files.length === 1 ? 'file' : 'files'}</span>
           </div>
-          ${renderDirectoryFiles(selected.files)}
+          ${renderDirectoryFiles(selected)}
         </section>
       </article>
     </div>

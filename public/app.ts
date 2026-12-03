@@ -100,6 +100,7 @@ let demoSourceFiles = new Map<string, string>();
 let data: BrowserProject | undefined;
 let directoryNavigation: DirectoryState = { expanded: new Set(['']), query: '' };
 let scanNavigation: DirectoryState = { expanded: new Set(['']), query: '' };
+const hiddenScanLanguages = new Set<string>();
 let sourceRequest = 0;
 const detailState = new Map<string, boolean>();
 let diagramObserver: ResizeObserver | undefined;
@@ -141,6 +142,7 @@ const tabOverflow = requireElement<HTMLDetailsElement>('#tab-overflow');
 const moreTrigger = requireElement('summary', tabOverflow);
 const projectTabItems = PROJECT_TABS.map(prepareProjectTab);
 const scanLanguagesDialog = requireElement<HTMLDialogElement>('#scan-languages-dialog');
+const scanLanguageRows = requireElement('#scan-language-rows', scanLanguagesDialog);
 const analysisPromptsDialog = requireElement<HTMLDialogElement>('#analysis-prompts-dialog');
 const renameDiagramDialog = requireElement<HTMLDialogElement>('#rename-diagram-dialog');
 let analysisPromptsMarkup: string | undefined;
@@ -431,11 +433,12 @@ function renderDirectories(project: BrowserProject) {
   bindDirectoryNavigation(tree, node.path, directoryNavigation, directoryUrl, project.name);
 }
 
-// Render the selected source folder and keep the project-wide language breakdown in sync.
-function renderCodeScanView(project: BrowserProject) {
+// Render the filtered source view and refresh the language inventory when the project updates.
+function renderCodeScanView(project: BrowserProject, { refreshLanguageRows = true } = {}) {
   if (!project.tree) return;
   const view = buildScanDirectoryView(
     { tree: project.tree, codeScan: project.codeScan }, currentRoute().selection,
+    hiddenScanLanguages,
   );
   const { root, selected, totals } = view;
   if (scanNavigation.selection !== selected.path) {
@@ -445,12 +448,24 @@ function renderCodeScanView(project: BrowserProject) {
   }
   // Link tree rows and subdirectory cards to the same bookmarkable Code Scan route.
   const scanUrl = (path: string) => projectUrl('code-scan', path);
-  requireElement('#view').innerHTML = renderCodeScan(view, {
+  const workspace = requireElement('#view');
+  workspace.innerHTML = renderCodeScan(view, {
     ...scanNavigation, projectName: project.name, directoryUrl: scanUrl,
   });
   bindDirectoryNavigation(root, selected.path, scanNavigation, scanUrl, project.name);
-  requireElement('#scan-language-rows').innerHTML = renderScanLanguageRows(totals.languages);
-  if (!totals.files && scanLanguagesDialog.open) scanLanguagesDialog.close();
+  if (IS_DEMO) updateDemoSourceControls(workspace);
+
+  if (!refreshLanguageRows) return;
+  const focusedLanguage =
+    scanLanguageRows.querySelector<HTMLInputElement>('[data-scan-language]:focus')?.value;
+  scanLanguageRows.innerHTML = renderScanLanguageRows(totals.languages, hiddenScanLanguages);
+  if (!totals.languages.length && scanLanguagesDialog.open) scanLanguagesDialog.close();
+  else if (focusedLanguage !== undefined) {
+    const checkbox = findElement(
+      `[data-scan-language][value="${CSS.escape(focusedLanguage)}"]`, scanLanguageRows,
+    );
+    (checkbox ?? findElement('.icon-button', scanLanguagesDialog))?.focus({ preventScroll: true });
+  }
 }
 
 // Resolve a saved deck using the same default as its navigation and Ask context.
@@ -1182,7 +1197,7 @@ function render() {
   else if (tab === 'code-scan') renderCodeScanView(data);
   else if (tab === 'all') renderAllAnalyses(data);
   else renderDirectories(data);
-  if (IS_DEMO) updateDemoSourceControls(requireElement('#view'));
+  if (IS_DEMO && tab !== 'code-scan') updateDemoSourceControls(requireElement('#view'));
   ask.refresh();
 }
 
@@ -1696,6 +1711,7 @@ function clearPreviousProject(id: string) {
   const name = currentJobProject()?.name || id;
   directoryNavigation = { expanded: new Set(['']), query: '' };
   scanNavigation = { expanded: new Set(['']), query: '' };
+  hiddenScanLanguages.clear();
   detailState.clear();
   ++sourceRequest;
   for (const dialog of [
@@ -3242,7 +3258,18 @@ newAnalysisDialog.addEventListener('close', () => {
   }
 });
 
-// Restore focus when polling replaced the Languages button while its dialog was open.
+// Filter the workspace immediately and keep focus on the toggled checkbox.
+scanLanguageRows.addEventListener('change', (event) => {
+  const checkbox = event.target;
+  if (!(checkbox instanceof HTMLInputElement) || !checkbox.hasAttribute('data-scan-language') ||
+      !data || scanLanguagesDialog.dataset.route !== currentRouteLocation()) return;
+
+  if (checkbox.checked) hiddenScanLanguages.delete(checkbox.value);
+  else hiddenScanLanguages.add(checkbox.value);
+  renderCodeScanView(data, { refreshLanguageRows: false });
+});
+
+// Restore focus when the workspace replaced the Languages button while its dialog was open.
 scanLanguagesDialog.addEventListener('close', () => {
   if (!scanLanguagesDialog.open && scanLanguagesDialog.dataset.route === currentRouteLocation())
     findElement('[aria-controls="scan-languages-dialog"]')?.focus({ preventScroll: true });

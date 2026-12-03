@@ -1,5 +1,5 @@
 import type { CodeScanProject, DirectoryNode, FileNode, ScannedFile } from '../shared/code-scan.js';
-import { summarizeScanLanguages } from './views/scan-languages.js';
+import { summarizeScanLanguages, UNKNOWN_SCAN_LANGUAGE } from './views/scan-languages.js';
 
 export interface ScanDirectoryView {
   type: 'directory';
@@ -7,6 +7,7 @@ export interface ScanDirectoryView {
   name: string;
   children: ScanDirectoryView[];
   files: (ScannedFile | FileNode)[];
+  hasHiddenFiles: boolean;
   fileCount: number;
   lines: number;
   missing: number;
@@ -19,7 +20,11 @@ export interface CodeScanView {
 }
 
 // Join local scan results to the indexed tree, keeping every folder and file navigable.
-export function buildScanDirectoryView(project: CodeScanProject, selection?: string): CodeScanView {
+export function buildScanDirectoryView(
+  project: CodeScanProject,
+  selection?: string,
+  hiddenLanguages?: ReadonlySet<string>,
+): CodeScanView {
   const directories = project.codeScan?.directories || [];
   const scannedFiles = new Map<string, ScannedFile>();
   for (const directory of directories) {
@@ -30,7 +35,8 @@ export function buildScanDirectoryView(project: CodeScanProject, selection?: str
   // Count scanned files up the hierarchy while keeping direct file inventories separate.
   function visitDirectory({ path, name, children }: DirectoryNode): ScanDirectoryView {
     const node: ScanDirectoryView = {
-      path, name, type: 'directory', children: [], files: [], fileCount: 0, lines: 0, missing: 0,
+      path, name, type: 'directory', children: [], files: [], hasHiddenFiles: false,
+      fileCount: 0, lines: 0, missing: 0,
     };
     for (const entry of children) {
       if (entry.type === 'directory') {
@@ -42,6 +48,10 @@ export function buildScanDirectoryView(project: CodeScanProject, selection?: str
       } else {
         const scan = scannedFiles.get(entry.path);
         if (scan) {
+          if (hiddenLanguages?.has(scan.language || UNKNOWN_SCAN_LANGUAGE)) {
+            node.hasHiddenFiles = true;
+            continue;
+          }
           node.fileCount++;
           if (scan.lines == null) node.missing++;
           else node.lines += scan.lines;
@@ -54,5 +64,9 @@ export function buildScanDirectoryView(project: CodeScanProject, selection?: str
   }
 
   const root = visitDirectory(project.tree);
-  return { root, selected: selected || root, totals: summarizeScanLanguages(directories) };
+  return {
+    root,
+    selected: selected || root,
+    totals: summarizeScanLanguages(directories, hiddenLanguages),
+  };
 }

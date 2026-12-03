@@ -1,6 +1,8 @@
 import type { ScannedDirectory } from '../../shared/code-scan.js';
 import { escapeHtml } from '../content.js';
 
+export const UNKNOWN_SCAN_LANGUAGE = 'Unknown';
+
 interface ScanLanguageRow {
   language: string;
   files: number;
@@ -8,12 +10,15 @@ interface ScanLanguageRow {
   missing: number;
 }
 
-// Count every source file and its known physical lines across the project's directories.
-export function summarizeScanLanguages(directories: ScannedDirectory[]) {
+// Count every language for the dialog and total the selected languages for the sidebar.
+export function summarizeScanLanguages(
+  directories: ScannedDirectory[],
+  hiddenLanguages?: ReadonlySet<string>,
+) {
   const byLanguage = new Map<string, ScanLanguageRow>();
   for (const directory of directories) {
     for (const file of directory.files) {
-      const language = file.language || 'Unknown';
+      const language = file.language || UNKNOWN_SCAN_LANGUAGE;
       let row = byLanguage.get(language);
       if (!row) {
         row = { language, files: 0, lines: 0, missing: 0 };
@@ -25,13 +30,16 @@ export function summarizeScanLanguages(directories: ScannedDirectory[]) {
     }
   }
 
-  // Derive the sidebar totals from the same rows shown in the dialog.
   const languages = [...byLanguage.values()].sort(
     // List languages alphabetically in the sidebar and use that order to break ties in the dialog.
     (left, right) => left.language.localeCompare(right.language),
   );
-  const totals = { files: 0, lines: 0, missing: 0, languages };
-  for (const row of languages) {
+  const visibleLanguages = languages.filter(
+    // Keep unchecked languages available in the dialog so they can be shown again.
+    ({ language }) => !hiddenLanguages?.has(language),
+  );
+  const totals = { files: 0, lines: 0, missing: 0, languages, visibleLanguages };
+  for (const row of visibleLanguages) {
     totals.files += row.files;
     totals.lines += row.lines;
     totals.missing += row.missing;
@@ -39,12 +47,25 @@ export function summarizeScanLanguages(directories: ScannedDirectory[]) {
   return totals;
 }
 
-// Distinguish a measured zero from a partial or entirely unavailable line count.
-function renderScanLanguageRow({ language, files, lines, missing }: ScanLanguageRow) {
+// Label each language checkbox and disclose any missing line counts.
+function renderScanLanguageRow(
+  { language, files, lines, missing }: ScanLanguageRow,
+  checked: boolean,
+) {
+  const name = escapeHtml(language);
   const partial = missing > 0 && missing < files;
   return /* HTML */ `
     <tr>
-      <th scope="row">${escapeHtml(language)}</th>
+      <th scope="row">
+        <label class="scan-language-option">
+          <input
+            type="checkbox"
+            data-scan-language
+            value="${name}"${checked ? ' checked' : ''}
+          >
+          <span>${name}</span>
+        </label>
+      </th>
       <td>${files.toLocaleString()}</td>
       <td>
         ${missing === files ? 'Unavailable' : lines.toLocaleString()}
@@ -57,12 +78,18 @@ function renderScanLanguageRow({ language, files, lines, missing }: ScanLanguage
 }
 
 // Rank languages by measured lines, keeping unavailable counts below measured zeroes.
-export function renderScanLanguageRows(languages: ScanLanguageRow[]) {
+export function renderScanLanguageRows(
+  languages: ScanLanguageRow[],
+  hiddenLanguages?: ReadonlySet<string>,
+) {
   // Stable sorting preserves alphabetical order for equal line counts.
   const ranked = [...languages].sort((left, right) => {
     const leftLines = left.missing === left.files ? -1 : left.lines;
     const rightLines = right.missing === right.files ? -1 : right.lines;
     return rightLines - leftLines;
   });
-  return ranked.map(renderScanLanguageRow).join('');
+  return ranked.map(
+    // Mirror the current selection when opening or refreshing the dialog.
+    (row) => renderScanLanguageRow(row, !hiddenLanguages?.has(row.language)),
+  ).join('');
 }

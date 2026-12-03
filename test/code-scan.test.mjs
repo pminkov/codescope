@@ -349,14 +349,65 @@ test('Code Scan counts files and physical lines per language across directories'
     { language: 'TypeScript', files: 3, lines: 4, missing: 1 },
   ]);
   const rows = renderScanLanguageRows(totals.languages).replace(/\s+/g, ' ');
-  const rowHeadings = [...rows.matchAll(/<th scope="row">([^<]+)<\/th>/g)];
+  const rowHeadings = [...rows.matchAll(/data-scan-language value="([^"]+)" checked/g)];
   assert.deepEqual(rowHeadings.map(
-    // Read the rendered table from most lines through unavailable counts.
+    // Read the checked languages from most lines through unavailable counts.
     (match) => match[1],
   ), ['TypeScript', 'Elixir', 'C']);
-  assert.match(rows, />Elixir<\/th> <td>1<\/td> <td> 0 <\/td>/);
-  assert.match(rows, />C<\/th> <td>1<\/td> <td> Unavailable <\/td>/);
-  assert.match(rows, />TypeScript<\/th> <td>3<\/td> <td> 4 <small>1 file uncounted<\/small>/);
+  assert.match(rows, /<span>Elixir<\/span> <\/label> <\/th> <td>1<\/td> <td> 0 <\/td>/);
+  assert.match(rows, /<span>C<\/span> <\/label> <\/th> <td>1<\/td> <td> Unavailable <\/td>/);
+  assert.match(rows, /<td>3<\/td> <td> 4 <small>1 file uncounted<\/small>/);
+});
+
+// Keep filtered counts, file outlines, and language controls in sync for a selected folder.
+test('Code Scan can restore hidden languages after clearing every selection', () => {
+  const tree = folder('', [
+    folder('src', [{
+      type: 'file', path: 'src/app.ts', name: 'app.ts', readable: true,
+      codeScan: scanCodeFile('src/app.ts', 'function run() {}'),
+    }]),
+    folder('test', [
+      {
+        type: 'file', path: 'test/check.mjs', name: 'check.mjs', readable: true,
+        codeScan: scanCodeFile('test/check.mjs', 'function check() {}'),
+      },
+      { type: 'file', path: 'test/large.mjs', name: 'large.mjs', readable: false },
+      { type: 'file', path: 'test/notes.md', name: 'notes.md', readable: true },
+    ]),
+  ]);
+  const project = { tree, codeScan: buildCodeScan(tree) };
+  const hiddenLanguages = new Set(['JavaScript']);
+  const filtered = buildScanDirectoryView(project, 'test', hiddenLanguages);
+  const { root, selected, totals } = filtered;
+  assert.deepEqual([root.fileCount, root.lines, root.missing], [1, 1, 0]);
+  assert.deepEqual([totals.files, totals.lines, totals.missing], [1, 1, 0]);
+  assert.deepEqual([selected.path, selected.fileCount, selected.lines, selected.missing],
+    ['test', 0, 0, 0]);
+
+  const options = {
+    expanded: new Set(['']), query: '', projectName: 'Demo', directoryUrl: encodeURI,
+  };
+  const html = renderCodeScan(filtered, options);
+  assert.match(html, /id="scan-language-names">TypeScript</);
+  assert.match(html, /No source files match the selected languages/);
+  assert.match(html, /data-source="test\/notes.md"/);
+  assert.doesNotMatch(html, /check\.mjs|large\.mjs/);
+  const rows = renderScanLanguageRows(totals.languages, hiddenLanguages).replace(/\s+/g, ' ');
+  assert.match(rows, /data-scan-language value="JavaScript" >/);
+  assert.match(rows, /data-scan-language value="TypeScript" checked/);
+
+  hiddenLanguages.add('TypeScript');
+  const empty = buildScanDirectoryView(project, 'test', hiddenLanguages);
+  assert.deepEqual([empty.totals.files, empty.totals.lines, empty.totals.missing], [0, 0, 0]);
+  const emptyHtml = renderCodeScan(empty, options);
+  assert.match(emptyHtml, /aria-controls="scan-languages-dialog"/);
+  assert.match(emptyHtml, /id="scan-language-names">No languages selected</);
+
+  hiddenLanguages.delete('JavaScript');
+  const restored = buildScanDirectoryView(project, 'test', hiddenLanguages);
+  const { files, lines, missing } = restored.totals;
+  assert.deepEqual([files, lines, missing], [2, 1, 1]);
+  assert.match(renderCodeScan(restored, options), /data-symbol="check"/);
 });
 
 // Ensure source-linked outlines escape filenames and symbols and disclose partial counts.
