@@ -1362,7 +1362,6 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 }
 .json-schema-copy-status:empty { position: absolute; }
 .json-schema-root-type { margin: 0 0 8px; color: var(--accent); }
-.json-schema-root-type code { overflow-wrap: anywhere; }
 .json-schema-fields {
   margin: 8px 0 0;
   padding: 0;
@@ -1371,14 +1370,14 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 .json-schema-fields > li + li { border-top: 1px solid var(--soft-border); }
 .json-schema-field-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 2px 6px;
+  gap: 6px;
   min-height: 34px;
   padding: 5px 8px 5px 25px;
   line-height: 1.4;
 }
 .json-schema-field-name, .json-schema-field-type { overflow-wrap: anywhere; min-width: 0; }
+.json-schema-field-name { flex: none; max-inline-size: 34%; }
 .json-schema-field-toggle {
   position: relative;
   padding: 0;
@@ -1395,57 +1394,51 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 .json-schema-field-toggle:hover { color: var(--accent); }
 .json-schema-field-meta {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
-  min-inline-size: min(10rem, 100%);
-  max-inline-size: 100%;
+  max-inline-size: 42%;
 }
 .json-schema-field-type { color: var(--accent); font-size: .8125rem; }
-.json-schema-required { flex: none; padding-block: 0; }
+.json-schema-required {
+  flex: none;
+  max-inline-size: calc(100% - 6px);
+  padding-block: 0;
+  overflow-wrap: anywhere;
+}
 .json-schema-preview-note, .json-schema-empty {
   color: var(--muted);
   font-size: .875rem;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
-.json-schema-field-help {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-}
-.json-schema-field-help > button {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
+.json-schema-description-preview {
+  min-inline-size: 0;
+  overflow: hidden;
+  margin-inline-start: 4px;
+  padding: 3px 0;
   border: 0;
-  border-radius: 5px;
   background: transparent;
+  color: var(--muted);
+  font-size: .8125rem;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.json-schema-field-help > button > span {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 5px;
-  background: var(--action-fill);
-  color: var(--action-text);
-  font: 650 .6875rem/1 system-ui, sans-serif;
+.json-schema-description-preview:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.json-schema-field-help > button:is(:hover, :focus-visible, [aria-pressed='true']) > span {
-  background: var(--accent-bg);
-  color: var(--accent);
+@media (hover: hover) {
+  .json-schema-field-row:not(:hover, :has(:focus-visible, :popover-open))
+    > .json-schema-description-preview { opacity: 0; }
 }
-.json-schema-field-tooltip {
-  position: absolute;
-  z-index: 8;
-  inset-block-start: 50%;
-  inset-inline-start: 100%;
-  transform: translateY(-50%);
+.json-schema-description-popover {
+  display: none;
   width: max-content;
-  max-width: min(21rem, var(--schema-tooltip-space, calc(100vw - 5rem)));
-  max-height: min(40vh, 14rem);
+  max-width: min(29rem, calc(100vw - 24px));
+  max-height: min(45dvh, 16rem);
   overflow: auto;
   overflow-wrap: anywhere;
   padding: 9px 12px;
@@ -1456,14 +1449,22 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   color: var(--text);
   font-size: .875rem;
   line-height: 1.5;
-  visibility: hidden;
 }
-.json-schema-field-help:not([data-dismissed]) > :is(:focus-visible, [aria-pressed='true'])
-  + .json-schema-field-tooltip { visibility: visible; }
-@media (hover: hover) {
-  .json-schema-field-help:not([data-dismissed]):hover .json-schema-field-tooltip {
-    visibility: visible;
+.json-schema-description-popover:popover-open { display: block; }
+@supports (position-area: block-end span-inline-start) {
+  .json-schema-description-popover {
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, --schema-description-viewport,
+      --schema-description-viewport flip-block;
+    position-visibility: anchors-visible;
+    justify-self: end;
+    margin-block: 4px;
   }
+}
+/* Keep long popovers inside the viewport when the preview is near an edge. */
+@position-try --schema-description-viewport {
+  position-area: block-end span-all;
+  justify-self: center;
 }
 .json-schema-branch .json-schema-fields {
   border-left: 1px solid var(--accent-line);

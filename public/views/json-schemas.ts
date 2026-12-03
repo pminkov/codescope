@@ -132,25 +132,29 @@ function schemaTypeLabel(schema: JsonSchema) {
   return '';
 }
 
-// Expose one field explanation on hover, on focus, or when the help button is pressed.
-function renderFieldHelp(name: string, description: string, id: string) {
+// Show a single-line description with a separate popover for the full text.
+function renderFieldDescription(name: string, description: string, id: string) {
+  const html = formatText(description);
+  const preview = html.replaceAll('<br>', ' ');
+
   return /* HTML */ `
-    <span class="json-schema-field-help">
-      <button
-        type="button"
-        data-schema-field-help
-        aria-label="About ${escape(name)}"
-        aria-describedby="${id}"
-        aria-pressed="false"
-      ><span aria-hidden="true">i</span></button>
-      <span class="json-schema-field-tooltip" id="${id}" role="tooltip">
-        ${formatText(description)}
-      </span>
-    </span>
+    <button
+      type="button"
+      class="json-schema-description-preview"
+      popovertarget="${id}"
+    >${preview}</button>
+    <div
+      class="json-schema-description-popover"
+      id="${id}"
+      popover
+      tabindex="0"
+      role="group"
+      aria-label="${escape(name)} description"
+    >${html}</div>
   `;
 }
 
-// Render a bounded field tree with separate controls for expansion and field help.
+// Render a bounded field tree with separate controls for branches and descriptions.
 function renderSchemaFields(schema: JsonSchema, entry: SchemaEntry, index: number) {
   const explanations = new Map((entry.fieldExplanations || []).map(
     // Key explanations by structural position, since a name can appear in several objects.
@@ -176,7 +180,9 @@ function renderSchemaFields(schema: JsonSchema, entry: SchemaEntry, index: numbe
     remaining--;
     const id = `schema-field-${index}-${remaining}`;
     const type = schemaTypeLabel(schema);
-    const help = renderFieldHelp(name, fieldDescription(pointer, schema, fallback), id);
+    const description = renderFieldDescription(
+      name, fieldDescription(pointer, schema, fallback), id,
+    );
     const children = renderFieldList(schema, pointer, depth + 1);
     const label = `<code>${escape(name)}</code>`;
 
@@ -194,11 +200,13 @@ function renderSchemaFields(schema: JsonSchema, entry: SchemaEntry, index: numbe
               ${renderIcon('chevron')}${label}
             </button>
           ` : `<span class="json-schema-field-name">${label}</span>`}
-          <span class="json-schema-field-meta">
-            ${help}
-            ${type ? `<code class="json-schema-field-type">${escape(type)}</code>` : ''}
-            ${required ? '<span class="json-schema-required">Required</span>' : ''}
-          </span>
+          ${type || required ? /* HTML */ `
+            <span class="json-schema-field-meta">
+              ${type ? `<code class="json-schema-field-type">${escape(type)}</code>` : ''}
+              ${required ? '<span class="json-schema-required">Required</span>' : ''}
+            </span>
+          ` : ''}
+          ${description}
         </div>
         ${children ? /* HTML */ `
           <div class="json-schema-branch" id="${id}-children" hidden>${children}</div>
@@ -226,8 +234,10 @@ function renderSchemaFields(schema: JsonSchema, entry: SchemaEntry, index: numbe
 
   return /* HTML */ `
     <div class="json-schema-field-row json-schema-root-type">
-      ${renderFieldHelp(entry.name, fieldDescription('', schema), `schema-field-${index}-root`)}
-      <code>${type ? escape(type) : 'Schema'}</code>
+      <code class="json-schema-field-name">${type ? escape(type) : 'Schema'}</code>
+      ${renderFieldDescription(
+        entry.name, fieldDescription('', schema), `schema-field-${index}-root`,
+      )}
     </div>
     ${fields}
     ${truncated ? '<p class="json-schema-preview-note">See Raw JSON for the full schema.</p>' : ''}

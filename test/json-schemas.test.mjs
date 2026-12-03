@@ -25,7 +25,10 @@ const SCHEMA_JSON = JSON.stringify({
 }, null, 2);
 const FIELD_EXPLANATIONS = [
   { pointer: '', description: 'Snapshot export payload.' },
-  { pointer: '/properties/sources', description: 'Files used to build the snapshot.' },
+  {
+    pointer: '/properties/sources',
+    description: 'Files used to build the snapshot.\nOne per path.',
+  },
   { pointer: '/properties/sources/items', description: 'One input path.' },
   { pointer: '/properties/path~1id~0tag', description: 'Tag assigned by the snapshot writer.' },
 ];
@@ -151,15 +154,22 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     assert.match(singleHtml, /JSON SCHEMAS\s*<span>\/<\/span> 01/);
     assert.match(singleHtml, /class="json-schema-card" open/);
     assert.match(singleHtml, /Required/);
-    assert.match(singleHtml, /aria-label="About path\/id~tag"[\s\S]*Tag assigned by the/);
-    assert.match(singleHtml, /aria-label="About items"[\s\S]*One input path\./);
-    const [, fieldMeta] = singleHtml.match(
-      /<span class="json-schema-field-meta">([\s\S]*?)<\/code>/,
+    assert.match(singleHtml, /aria-label="path\/id~tag description"\s*>Tag assigned by the/);
+    assert.match(singleHtml, /aria-label="items description"\s*>One input path\./);
+    const [, previewId] = singleHtml.match(
+      /popovertarget="([^"]+)"\s*>Files used to build the snapshot\. One per path\.<\/button>/,
     );
-    assert.match(fieldMeta, /data-schema-field-help[\s\S]*class="json-schema-field-type"/);
+    const [, popoverId] = singleHtml.match(
+      /id="([^"]+)"\s+popover\s+[^>]*aria-label="sources description"/,
+    );
+    assert.equal(previewId, popoverId);
+    assert.match(
+      singleHtml,
+      /aria-label="sources description"\s*>Files used to build the snapshot\.<br>One per path\./,
+    );
     assert.match(singleHtml, /data-schema-field-toggle[\s\S]*aria-expanded="false"/);
     assert.match(singleHtml, /Allows only named properties and properties that match a pattern/);
-    assert.equal([...singleHtml.matchAll(/role="tooltip"/g)].length, FIELD_EXPLANATIONS.length + 1);
+    assert.equal([...singleHtml.matchAll(/\bpopovertarget=/g)].length, FIELD_EXPLANATIONS.length + 1);
     const header = singleHtml.match(
       /<summary class="json-schema-summary">([\s\S]*?)<\/summary>/,
     )[1];
@@ -178,8 +188,8 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
 
     delete single.schemas[0].fieldExplanations;
     const legacyHtml = renderJsonSchemasView([single, multiple], single, options);
-    assert.match(legacyHtml, /role="tooltip">\s*Identifier documented in the schema\./);
-    assert.match(legacyHtml, /role="tooltip">\s*Rerun the analysis to explain this field\./);
+    assert.match(legacyHtml, /aria-label="path\/id~tag description"\s*>Identifier documented/);
+    assert.match(legacyHtml, /aria-label="sources description"\s*>Rerun the analysis to explain/);
     const listHtml = renderJsonSchemasView([single, multiple], multiple, options);
     assert.match(listHtml, /JSON SCHEMAS\s*<span>\/<\/span> 02/);
     assert.doesNotMatch(listHtml, /class="json-schema-card" open/);

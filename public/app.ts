@@ -727,20 +727,6 @@ async function copyJsonSchema(button: HTMLButtonElement) {
   }
 }
 
-// Reopen field help on reentry and fit its tooltip into the space beside the badge.
-function prepareSchemaFieldHelp(event: PointerEvent | FocusEvent) {
-  if (!(event.target instanceof Element)) return;
-  const help = event.target.closest<HTMLElement>('.json-schema-field-help');
-  const previous = event.relatedTarget;
-  if (!help || (previous instanceof Node && help.contains(previous))) return;
-
-  delete help.dataset.dismissed;
-  const cardRight = help.closest('.json-schema-body')?.getBoundingClientRect().right ?? Infinity;
-  const viewportRight = document.documentElement.clientWidth;
-  const width = Math.max(0, Math.min(cardRight, viewportRight) - help.getBoundingClientRect().right);
-  help.style.setProperty('--schema-tooltip-space', `${width}px`);
-}
-
 // Restore the selected sequence diagram using the same fallback as its navigation.
 function getSelectedSequence(): Sequence | undefined {
   const analyses = data?.sequences || [];
@@ -2809,16 +2795,6 @@ document.addEventListener('click', (event) => {
     if (!menu.contains(target)) menu.open = false;
   });
 
-  const schemaHelp = target.closest<HTMLButtonElement>('[data-schema-field-help]');
-  const pinnedHelp = findElement<HTMLButtonElement>('[data-schema-field-help][aria-pressed="true"]');
-  if (pinnedHelp && pinnedHelp !== schemaHelp && !pinnedHelp.parentElement?.contains(target)) {
-    pinnedHelp.setAttribute('aria-pressed', 'false');
-  }
-  if (schemaHelp) {
-    schemaHelp.parentElement?.removeAttribute('data-dismissed');
-    schemaHelp.setAttribute('aria-pressed', schemaHelp === pinnedHelp ? 'false' : 'true');
-    return;
-  }
   const schemaToggle = target.closest<HTMLButtonElement>('[data-schema-field-toggle]');
   if (schemaToggle) {
     const children = document.getElementById(schemaToggle.getAttribute('aria-controls') || '');
@@ -3367,20 +3343,9 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-// Size and restore tooltips whenever a field help control is entered.
-document.addEventListener('pointerover', prepareSchemaFieldHelp);
-document.addEventListener('focusin', prepareSchemaFieldHelp);
-
-// Focus directory search on the slash shortcut when no dialog or text input is active.
+// Handle keyboard shortcuts for action menus and directory search.
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
-    const fieldHelp = document.querySelectorAll<HTMLElement>(
-      '.json-schema-field-help:is(:hover, :focus-within, :has([aria-pressed="true"]))',
-    );
-    for (const help of fieldHelp) {
-      help.dataset.dismissed = '';
-      findElement('button', help)?.setAttribute('aria-pressed', 'false');
-    }
     // Return keyboard focus to the dropdown's trigger when dismissing it.
     document.querySelectorAll<HTMLDetailsElement>('.actions-dropdown[open]').forEach((menu) => {
       menu.open = false;
