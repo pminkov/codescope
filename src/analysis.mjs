@@ -7,6 +7,9 @@ import { buildCodeScan, isCodeFile, scanCodeFile } from './code-scan.mjs';
 import { expandCitationReferences } from './citation-store.mjs';
 import { MAX_PROJECT_FILES } from './schemas.mjs';
 
+const MAX_PROJECT_DIRECTORIES = 5000;
+const MAX_DIRECTORY_DEPTH = 50;
+const IGNORE_FILENAMES = ['.gitignore', '.codescopeignore'];
 const OMITTED = new Set([
   'node_modules',
   'dist',
@@ -73,46 +76,53 @@ export function sensitiveFile(name) {
   );
 }
 
-// Each ignore file applies to paths below its own directory, including negations.
 // Build a bounded directory tree using nested ignore rules.
 export async function scanDirectory(root, options = {}) {
   const canonicalRoot = await realpath(root);
-  const warnings = [];
-  let fileCount = 0;
-  let directoryCount = 0;
+  return new DirectoryScan(canonicalRoot, options).run();
+}
+
+// Track traversal limits and warnings for a single directory scan.
+class DirectoryScan {
+  #canonicalRoot;
+  #options;
+  #warnings = [];
+  #fileCount = 0;
+  #directoryCount = 0;
+
+  // Bind a traversal to its canonical project directory and scan options.
+  constructor(canonicalRoot, options) {
+    this.#canonicalRoot = canonicalRoot;
+    this.#options = options;
+  }
+
+  // Scan from the project root and attach warnings collected during traversal.
+  async run() {
+    const tree = await this.#scanChildren('', [], 0);
+    tree.warnings = this.#warnings;
+
+    return tree;
+  }
 
   // Scan a directory with its inherited ignore matchers.
-  const scanChildren = async (path, inherited, depth) => {
+  async #scanChildren(path, inherited, depth) {
+    const options = this.#options;
     options.signal?.throwIfAborted();
-    if (++directoryCount > 5000 || depth > 50)
+
+    if (++this.#directoryCount > MAX_PROJECT_DIRECTORIES || depth > MAX_DIRECTORY_DEPTH) {
       throw fail(
-        'Directory limit reached (5,000 directories or 50 levels). Choose a smaller project root.',
+        `Directory limit reached (${MAX_PROJECT_DIRECTORIES.toLocaleString('en-US')} ` +
+          `directories or ${MAX_DIRECTORY_DEPTH} levels). Choose a smaller project root.`,
       );
+    }
+
+    const canonicalRoot = this.#canonicalRoot;
     const absolute = resolve(canonicalRoot, path);
     if (!isInside(canonicalRoot, await realpath(absolute)))
       throw fail('A directory moved outside the project during scanning. Reopen the project.');
-    const rules = [...inherited];
-    const matcher = ignore();
 
-    for (const name of ['.gitignore', '.codescopeignore']) {
-      try {
-        matcher.add(await readFile(resolve(absolute, name), 'utf8'));
-      } catch (error) {
-        if (error.code !== 'ENOENT')
-          warnings.push(`Could not read ${path ? `${path}/` : ''}${name}.`);
-      }
-    }
-
-    rules.push({ path, matcher });
-    let entries;
-
-    try {
-      entries = await readdir(absolute, { withFileTypes: true });
-    } catch {
-      warnings.push(`Could not read directory ${path || '.'}.`);
-      entries = [];
-    }
-
+    const rules = [...inherited, await this.#readIgnoreRules(absolute, path)];
+    const entries = await this.#readDirectoryEntries(absolute, path);
     const children = [];
 
     for (const entry of entries.sort(
@@ -139,12 +149,14 @@ export async function scanDirectory(root, options = {}) {
         if (result.unignored) ignored = false;
       }
 
-      if (ignored ||
-        (options.excludeDirectory && resolve(canonicalRoot, childPath) === options.excludeDirectory))
+      if (
+        ignored ||
+        (options.excludeDirectory && resolve(canonicalRoot, childPath) === options.excludeDirectory)
+      )
         continue;
-      if (entry.isDirectory()) children.push(await scanChildren(childPath, rules, depth + 1));
+      if (entry.isDirectory()) children.push(await this.#scanChildren(childPath, rules, depth + 1));
       else if (entry.isFile()) {
-        if (++fileCount > MAX_PROJECT_FILES)
+        if (++this.#fileCount > MAX_PROJECT_FILES)
           throw fail(
             `File limit reached (${MAX_PROJECT_FILES.toLocaleString('en-US')} files). ` +
               'Choose a smaller root or add .codescopeignore rules.',
@@ -173,12 +185,33 @@ export async function scanDirectory(root, options = {}) {
         0,
       ),
     };
-  };
+  }
 
-  const tree = await scanChildren('', [], 0);
-  tree.warnings = warnings;
+  // Load the rules, including negations, that apply below this directory.
+  async #readIgnoreRules(absolute, path) {
+    const matcher = ignore();
 
-  return tree;
+    for (const name of IGNORE_FILENAMES) {
+      try {
+        matcher.add(await readFile(resolve(absolute, name), 'utf8'));
+      } catch (error) {
+        if (error.code !== 'ENOENT')
+          this.#warnings.push(`Could not read ${path ? `${path}/` : ''}${name}.`);
+      }
+    }
+
+    return { path, matcher };
+  }
+
+  // Record unreadable directories as warnings so their siblings can still be scanned.
+  async #readDirectoryEntries(absolute, path) {
+    try {
+      return await readdir(absolute, { withFileTypes: true });
+    } catch {
+      this.#warnings.push(`Could not read directory ${path || '.'}.`);
+      return [];
+    }
+  }
 }
 
 // Return every node in a directory tree in traversal order.
@@ -219,217 +252,282 @@ async function readIndexedSource(canonicalRoot, path) {
   return { path, content };
 }
 
-// Hash a file of any size after rechecking its canonical project boundary.
-async function fingerprintFile(root, path, signal) {
-  const canonicalFile = await realpath(resolve(root, path));
-  if (!isInside(root, canonicalFile) || canonicalFile === root)
-    throw fail('Source file is not available.', 404);
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(canonicalFile, { signal })) hash.update(chunk);
-
-  return hash.digest('hex');
-}
-
 // Build an in-memory tree and hash every eligible file, including binary files.
 export async function indexProject(root, name, signal, options = {}) {
-  const { excludeDirectory, onSourceFile, onProgress, parserCache } = options;
-  const tree = await scanDirectory(root, { name, signal, excludeDirectory });
-  const files = {};
-  const canonicalRoot = await realpath(root);
-  let processed = 0;
+  return new ProjectIndexer(root, name, signal, options).run();
+}
 
-  for (const node of flattenTree(tree)) {
-    signal?.throwIfAborted();
-    if (node.type !== 'file') continue;
+// Collect file fingerprints, source outlines, and progress for one project index.
+class ProjectIndexer {
+  #options;
+  #canonicalRoot;
+  #files = {};
+
+  // Capture the project settings, callbacks, and parser cache for this index.
+  constructor(root, name, signal, { excludeDirectory, onSourceFile, onProgress, parserCache }) {
+    this.#options = { root, name, signal, excludeDirectory, onSourceFile, onProgress, parserCache };
+  }
+
+  // Scan the tree and report progress as each eligible file is indexed.
+  async run() {
+    const { root, name, signal, excludeDirectory, onProgress } = this.#options;
+    const tree = await scanDirectory(root, { name, signal, excludeDirectory });
+    this.#canonicalRoot = await realpath(root);
+    let processed = 0;
+
+    for (const node of flattenTree(tree)) {
+      signal?.throwIfAborted();
+      if (node.type !== 'file') continue;
+      onProgress?.({ processed, total: tree.fileCount });
+      processed++;
+      await this.#indexFile(node, tree.warnings);
+    }
+
     onProgress?.({ processed, total: tree.fileCount });
-    processed++;
+    return {
+      tree,
+      files: this.#files,
+      indexedAt: new Date().toISOString(),
+      warnings: tree.warnings || [],
+    };
+  }
+
+  // Hash a file and read its outline when source text is available.
+  async #indexFile(node, warnings) {
+    const { signal, onSourceFile, parserCache } = this.#options;
 
     try {
-      files[node.path] = await fingerprintFile(canonicalRoot, node.path, signal);
+      this.#files[node.path] = await this.#fingerprintFile(node.path);
     } catch (error) {
       signal?.throwIfAborted();
-      files[node.path] = null;
+      this.#files[node.path] = null;
       node.readable = false;
       node.description = error.message;
-      tree.warnings.push(`Could not hash ${node.path}.`);
+      warnings.push(`Could not hash ${node.path}.`);
     }
 
-    if (node.readable) {
-      let source;
-      try {
-        source = await readIndexedSource(canonicalRoot, node.path);
-        node.bytes = Buffer.byteLength(source.content);
-        if (isCodeFile(node.path))
-          node.codeScan = scanCodeFile(node.path, source.content, parserCache);
-      } catch (error) {
-        node.readable = false;
-        node.description = error.message;
-        continue;
-      }
-
-      // Export the same text used for the symbol locations, even if the working file changes.
-      if (onSourceFile) await onSourceFile(source);
+    if (!node.readable) return;
+    let source;
+    try {
+      source = await readIndexedSource(this.#canonicalRoot, node.path);
+      node.bytes = Buffer.byteLength(source.content);
+      if (isCodeFile(node.path))
+        node.codeScan = scanCodeFile(node.path, source.content, parserCache);
+    } catch (error) {
+      node.readable = false;
+      node.description = error.message;
+      return;
     }
+
+    // Export the same text used for the symbol locations, even if the working file changes.
+    if (onSourceFile) await onSourceFile(source);
   }
 
-  onProgress?.({ processed, total: tree.fileCount });
-  return { tree, files, indexedAt: new Date().toISOString(), warnings: tree.warnings || [] };
-}
+  // Hash a file of any size after rechecking its canonical project boundary.
+  async #fingerprintFile(path) {
+    const canonicalRoot = this.#canonicalRoot;
+    const { signal } = this.#options;
+    const canonicalFile = await realpath(resolve(canonicalRoot, path));
+    if (!isInside(canonicalRoot, canonicalFile) || canonicalFile === canonicalRoot)
+      throw fail('Source file is not available.', 404);
 
-// Compare all historical files with the current scan without changing the baseline.
-function compareAnalysisSource(baseline, currentHashes) {
-  if (!currentHashes) return {
-    pending: Boolean(baseline), available: false, reviewedAt: baseline?.analyzedAt || null,
-  };
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(canonicalFile, { signal })) hash.update(chunk);
 
-  const available = Boolean(baseline);
-  const previousHashes = baseline?.files || {};
-  const changedFiles = [];
-  const unknownFiles = [];
-  const fileChanges = {};
-
-  for (const [path, hash] of Object.entries(previousHashes)) {
-    if (!Object.hasOwn(currentHashes, path)) fileChanges[path] = 'removed';
-    else if (currentHashes[path] === null) fileChanges[path] = 'unreadable';
-    else if (hash === null) unknownFiles.push(path);
-    else if (currentHashes[path] !== hash) fileChanges[path] = 'modified';
-    if (fileChanges[path]) changedFiles.push(path);
+    return hash.digest('hex');
   }
-  const newFiles = available ? Object.keys(currentHashes).filter(
-    // A file is new only if it was absent from this analysis's own inventory.
-    (path) => !Object.hasOwn(previousHashes, path),
-  ).sort() : [];
-  for (const path of newFiles) fileChanges[path] = 'added';
-
-  return {
-    available,
-    reviewedAt: baseline?.analyzedAt || null,
-    current: available && !changedFiles.length && !newFiles.length && !unknownFiles.length,
-    changedFiles: changedFiles.sort(),
-    newFiles,
-    unknownFiles: unknownFiles.sort(),
-    fileChanges,
-  };
 }
 
-// Present saved analyses independently of the optional file comparison and directory inventory.
+// Present saved analyses with any available directory inventory and source comparison.
 export function projectView(project, index, understanding, job, citations = {}) {
-  // Present a saved result with its own source comparison, excluding storage metadata.
-  const presentAnalysis = (analysis) => {
+  return new ProjectViewBuilder(project, index, understanding, job, citations).build();
+}
+
+// Assemble one project view using a shared source index and citation store.
+class ProjectViewBuilder {
+  #context;
+
+  // Capture the project, saved analyses, and current scan for this view.
+  constructor(project, index, understanding, job, citations) {
+    this.#context = { project, index, understanding, job, citations };
+  }
+
+  // Present the saved results and add live inventory details when available.
+  build() {
+    const { project, index, understanding, job } = this.#context;
+    const presentAnalysis = this.#presentAnalysis.bind(this);
+    const directoryData = presentAnalysis(understanding.directoryAnalysis);
+    const architectures = (understanding.architectures || []).map(presentAnalysis);
+    const flows = (understanding.flows || []).map(presentAnalysis);
+    const areaAnalyses = (understanding.areaAnalyses || []).map(presentAnalysis);
+    const nounAnalyses = (understanding.nounAnalyses || []).map(presentAnalysis);
+    const sequences = (understanding.sequences || []).map(presentAnalysis);
+    const endpointAnalyses = (understanding.endpointAnalyses || []).slice(-1).map(presentAnalysis);
+    const presentations = (understanding.presentations || []).map(presentAnalysis);
+    const saved = {
+      ...project,
+      description: directoryData?.summary ||
+        'Browse the project’s directories and source files.',
+      descriptionSources: directoryData?.sources || [],
+      appName: project.name,
+      scope: directoryData?.scope || `Analysis of ${project.name}.`,
+      directoryReview: directoryData?.review || this.#compareAnalysisSource(null),
+      directoryBuiltInPrompt: directoryData?.builtInPrompt,
+      hasDirectoryAnalysis: Boolean(understanding.directoryAnalysis),
+      flows,
+      architectures,
+      nounAnalyses,
+      areaAnalyses,
+      sequences,
+      endpointAnalyses,
+      presentations,
+      nextPrompts: understanding.nextPrompts || {},
+      job,
+      coverage: job?.coverage || understanding.directoryAnalysis?.coverage || null,
+      version: understanding.updatedAt || project.createdAt,
+      warnings: index.warnings || index.tree?.warnings || [],
+    };
+    if (!index.tree) return saved;
+
+    const tree = this.#annotateDirectoryTree(directoryData);
+    const nodes = flattenTree(tree);
+    const inventory = nodes.map(
+      // Preserve the open directory when only citation and file-change badges need updating.
+      (node) => [node.path, node.type, node.readable],
+    );
+    const treeVersion = fingerprint(JSON.stringify(inventory));
+    if (!index.files) return { ...saved, tree, treeVersion };
+
+    const review = this.#summarizeSourceReviews([
+      directoryData, ...architectures, ...flows, ...nounAnalyses, ...sequences, ...endpointAnalyses,
+      ...presentations, ...areaAnalyses,
+    ]);
+
+    return {
+      ...saved,
+      tree,
+      codeScan: buildCodeScan(tree),
+      treeVersion,
+      sourceVersion: fingerprint(JSON.stringify([index.files, inventory])),
+      stats: {
+        files: nodes.filter(
+          // Count current file entries, including files added since analysis.
+          (node) => node.type === 'file',
+        ).length,
+        directories: nodes.filter(
+          // Count directories below the project root.
+          (node) => node.type === 'directory' && node.path,
+        ).length,
+        flows: flows.length,
+        architectures: architectures.length,
+        nounAnalyses: nounAnalyses.length,
+        areaAnalyses: areaAnalyses.length,
+        sequences: sequences.length,
+        endpointAnalyses: endpointAnalyses.length,
+        presentations: presentations.length,
+      },
+      review,
+      indexedAt: index.indexedAt,
+      excluded: EXCLUSIONS,
+    };
+  }
+
+  // Expand a saved result's citations and compare its source baseline with the current index.
+  #presentAnalysis(analysis) {
     if (!analysis) return null;
+
+    const { index, citations } = this.#context;
     const { baseline, coverage, ...content } = analysis;
     const staleCitations = new Set();
     const expanded = expandCitationReferences(
       content, citations, baseline?.files, index.files, staleCitations,
     );
-    const review = compareAnalysisSource(baseline, index.files);
+    const review = this.#compareAnalysisSource(baseline);
     if (staleCitations.size) review.staleCitations = [...staleCitations];
 
     return { ...expanded, review };
-  };
-
-  const directoryData = presentAnalysis(understanding.directoryAnalysis);
-  const architectures = (understanding.architectures || []).map(presentAnalysis);
-  const flows = (understanding.flows || []).map(presentAnalysis);
-  const areaAnalyses = (understanding.areaAnalyses || []).map(presentAnalysis);
-  const nounAnalyses = (understanding.nounAnalyses || []).map(presentAnalysis);
-  const sequences = (understanding.sequences || []).map(presentAnalysis);
-  const endpointAnalyses = (understanding.endpointAnalyses || []).slice(-1).map(presentAnalysis);
-  const presentations = (understanding.presentations || []).map(presentAnalysis);
-  const saved = {
-    ...project,
-    description: directoryData?.summary ||
-      'Browse the project’s directories and source files.',
-    descriptionSources: directoryData?.sources || [],
-    appName: project.name,
-    scope: directoryData?.scope || `Analysis of ${project.name}.`,
-    directoryReview: directoryData?.review || compareAnalysisSource(null, index.files),
-    directoryBuiltInPrompt: directoryData?.builtInPrompt,
-    hasDirectoryAnalysis: Boolean(understanding.directoryAnalysis),
-    flows,
-    architectures,
-    nounAnalyses,
-    areaAnalyses,
-    sequences,
-    endpointAnalyses,
-    presentations,
-    nextPrompts: understanding.nextPrompts || {},
-    job,
-    coverage: job?.coverage || understanding.directoryAnalysis?.coverage || null,
-    version: understanding.updatedAt || project.createdAt,
-    warnings: index.warnings || index.tree?.warnings || [],
-  };
-  if (!index.tree) return saved;
-
-  const tree = structuredClone(index.tree);
-  const directoryDescriptions = new Map((directoryData?.directories || []).map(
-    // Index directory explanations by their project-relative path.
-    (node) => [node.path, node],
-  ));
-  const fileDescriptions = new Map((directoryData?.files || []).map(
-    // Index file explanations without affecting the live directory inventory.
-    (node) => [node.path, node],
-  ));
-
-  for (const node of flattenTree(tree)) {
-    if (node.type === 'directory' && directoryDescriptions.has(node.path))
-      Object.assign(node, directoryDescriptions.get(node.path));
-    else if (node.type === 'file' && fileDescriptions.has(node.path))
-      Object.assign(node, fileDescriptions.get(node.path));
   }
-  const nodes = flattenTree(tree);
-  const inventory = nodes.map(
-    // Preserve the open directory when only citation and file-change badges need updating.
-    (node) => [node.path, node.type, node.readable],
-  );
-  const treeVersion = fingerprint(JSON.stringify(inventory));
-  if (!index.files) return { ...saved, tree, treeVersion };
 
-  const reviews = [
-    directoryData, ...architectures, ...flows, ...nounAnalyses, ...sequences, ...endpointAnalyses,
-    ...presentations, ...areaAnalyses,
-  ]
-    .filter(Boolean).map(
-      // Aggregate source status for the project header only.
+  // Overlay saved descriptions on a copy of the live directory tree.
+  #annotateDirectoryTree(directoryData) {
+    const tree = structuredClone(this.#context.index.tree);
+    const directoryDescriptions = new Map((directoryData?.directories || []).map(
+      // Index directory explanations by their project-relative path.
+      (node) => [node.path, node],
+    ));
+    const fileDescriptions = new Map((directoryData?.files || []).map(
+      // Index file explanations by their project-relative path.
+      (node) => [node.path, node],
+    ));
+
+    for (const node of flattenTree(tree)) {
+      if (node.type === 'directory' && directoryDescriptions.has(node.path))
+        Object.assign(node, directoryDescriptions.get(node.path));
+      else if (node.type === 'file' && fileDescriptions.has(node.path))
+        Object.assign(node, fileDescriptions.get(node.path));
+    }
+
+    return tree;
+  }
+
+  // Compare the saved file hashes for one analysis against the current index.
+  #compareAnalysisSource(baseline) {
+    const currentHashes = this.#context.index.files;
+    if (!currentHashes) return {
+      pending: Boolean(baseline), available: false, reviewedAt: baseline?.analyzedAt || null,
+    };
+
+    const available = Boolean(baseline);
+    const previousHashes = baseline?.files || {};
+    const changedFiles = [];
+    const unknownFiles = [];
+    const fileChanges = {};
+
+    for (const [path, hash] of Object.entries(previousHashes)) {
+      if (!Object.hasOwn(currentHashes, path)) fileChanges[path] = 'removed';
+      else if (currentHashes[path] === null) fileChanges[path] = 'unreadable';
+      else if (hash === null) unknownFiles.push(path);
+      else if (currentHashes[path] !== hash) fileChanges[path] = 'modified';
+      if (fileChanges[path]) changedFiles.push(path);
+    }
+
+    const newFiles = available ? Object.keys(currentHashes).filter(
+      // A file is new only if it was absent from this analysis's own inventory.
+      (path) => !Object.hasOwn(previousHashes, path),
+    ).sort() : [];
+    for (const path of newFiles) fileChanges[path] = 'added';
+
+    return {
+      available,
+      reviewedAt: baseline?.analyzedAt || null,
+      current: available && !changedFiles.length && !newFiles.length && !unknownFiles.length,
+      changedFiles: changedFiles.sort(),
+      newFiles,
+      unknownFiles,
+      fileChanges,
+    };
+  }
+
+  // Combine per-analysis source reviews into the project header status.
+  #summarizeSourceReviews(analyses) {
+    const reviews = analyses.filter(Boolean).map(
+      // Use the comparison already built for each presented result.
       (analysis) => analysis.review,
     );
-  const availableReviews = reviews.filter(
-    // Results without historical hashes must not claim a fresh comparison.
-    (review) => review.available,
-  );
-  const changedFiles = [...new Set(availableReviews.flatMap(
-    // Count each modified or missing file once across saved analyses.
-    (review) => review.changedFiles,
-  ))].sort();
-  const newFiles = [...new Set(availableReviews.flatMap(
-    // Keep additions separate for the existing changed-files dialog.
-    (review) => review.newFiles,
-  ))].sort();
+    const availableReviews = reviews.filter(
+      // Results without historical hashes cannot establish source freshness.
+      (review) => review.available,
+    );
+    const changedFiles = [...new Set(availableReviews.flatMap(
+      // Count each modified or missing file once across saved analyses.
+      (review) => review.changedFiles,
+    ))].sort();
+    const newFiles = [...new Set(availableReviews.flatMap(
+      // Track additions in the changed-files dialog.
+      (review) => review.newFiles,
+    ))].sort();
 
-  return {
-    ...saved,
-    tree,
-    codeScan: buildCodeScan(tree),
-    treeVersion,
-    sourceVersion: fingerprint(JSON.stringify([index.files, inventory])),
-    stats: {
-      files: nodes.filter(
-        // Count current file entries, including files added since analysis.
-        (node) => node.type === 'file',
-      ).length,
-      directories: nodes.filter(
-        // Count directories below the project root.
-        (node) => node.type === 'directory' && node.path,
-      ).length,
-      flows: flows.length,
-      architectures: architectures.length,
-      nounAnalyses: nounAnalyses.length,
-      areaAnalyses: areaAnalyses.length,
-      sequences: sequences.length,
-      endpointAnalyses: endpointAnalyses.length,
-      presentations: presentations.length,
-    },
-    review: {
+    return {
       available: availableReviews.length > 0,
       current: availableReviews.length > 0 && reviews.every(
         // A project is current only when all saved results have a complete comparison.
@@ -437,8 +535,6 @@ export function projectView(project, index, understanding, job, citations = {}) 
       ),
       changedFiles,
       newFiles,
-    },
-    indexedAt: index.indexedAt,
-    excluded: EXCLUSIONS,
-  };
+    };
+  }
 }
