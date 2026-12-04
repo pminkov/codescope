@@ -97,6 +97,27 @@ export const SCHEMAS = {
       sources: { ...arraySchema(SOURCE, 16), minItems: 1 },
     }), 100),
   }),
+  'disk-layout': objectSchema({
+    nextPrompts: NEXT_PROMPTS,
+    title: { ...TEXT, maxLength: 120 },
+    description: { ...TEXT, maxLength: 1200 },
+    sources: arraySchema(SOURCE, 16),
+    groups: arraySchema(objectSchema({
+      name: { ...TEXT, maxLength: 160 },
+      description: { ...TEXT, maxLength: 800 },
+      destinations: { ...arraySchema(objectSchema({
+        backend: { ...TEXT, maxLength: 120 },
+        rootPath: nullableSchema({ ...TEXT, maxLength: 1000 }),
+        entries: { ...arraySchema(objectSchema({
+          path: nullableSchema({ ...TEXT, maxLength: 1000 }),
+          kind: { type: 'string', enum: ['directory', 'file', 'prefix', 'object'] },
+          description: { ...TEXT, maxLength: 800 },
+          sources: { ...arraySchema(SOURCE, 12), minItems: 1 },
+        })), minItems: 1 },
+      }), 100), minItems: 1 },
+    }), 100),
+    notes: arraySchema({ ...TEXT, maxLength: 600 }, 12),
+  }),
   areas: objectSchema({
     nextPrompts: NEXT_PROMPTS,
     title: { ...TEXT, maxLength: 120 },

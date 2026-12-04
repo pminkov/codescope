@@ -20,6 +20,7 @@ const RESULT_TABS = {
   sequence: ['sequences', 'sequences'],
   presentation: ['presentations', 'presentations'],
   'json-schemas': ['jsonSchemaAnalyses', 'json-schemas'],
+  'disk-layout': ['diskLayoutAnalyses', 'disk-layout'],
 } as const;
 
 // Identify work that can still be cancelled.

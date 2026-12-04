@@ -53,6 +53,7 @@ See how CodeScope analyzes the open-source [Typesense search engine][typesense-r
 | [Sequences][sequences] | Follow the order of calls, replies, and asynchronous handoffs between participants in an interaction. |
 | [Endpoints][endpoints] | Look up REST routes by server, HTTP method, and path, then inspect each route's handler, request, and response. |
 | JSON Schemas | Ask for one or more JSON outputs, inspect schemas derived from their producers, and copy the raw JSON. |
+| Disk Layout | Explore where the code writes files and objects, grouped by the query and labeled by storage backend. Leave the query blank to look for all writes. |
 | [Presentation][presentations] | Turn a topic into a slide deck with diagrams, speaker notes, and references to the code. |
 
 Choose a saved type to open its results, or [All analyses][all] to browse newest first.

@@ -38,6 +38,7 @@ export function getAnalysisEntries(project: BrowserProject) {
     ['sequences', 'sequences', 'Sequence diagram', 'sequences'],
     ['presentations', 'presentations', 'Presentation', 'presentation'],
     ['jsonSchemaAnalyses', 'json-schemas', 'JSON Schemas', 'json-schema'],
+    ['diskLayoutAnalyses', 'disk-layout', 'Disk Layout', 'disk-layout'],
   ] as const) {
     for (const analysis of project[collection] || []) {
       entries.push({

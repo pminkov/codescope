@@ -2,21 +2,22 @@ import { escapeHtml as escape } from '../content.js';
 import { ANALYSIS_TYPES, type AnalysisKind, type AnalysisType } from '../analysis-types.js';
 
 // Render the prompt and input rules for a scoped analysis.
-function renderAnalysisPrompt({ field, promptLabel, placeholder }: AnalysisType) {
-  const optional = field === 'scope';
+function renderAnalysisPrompt({ field, promptLabel, placeholder, optionalHint }: AnalysisType) {
+  const hint = field === 'scope' ? 'Leave blank to analyze the whole project.' : optionalHint;
+
   return /* HTML */ `
-    <label for="new-analysis-prompt">${optional ? 'Scope (optional)' : promptLabel}</label>
+    <label for="new-analysis-prompt">${promptLabel ?? 'Scope'}${hint ? ' (optional)' : ''}</label>
     <textarea
       id="new-analysis-prompt"
       name="${field}"
       rows="5"
       maxlength="4000"
       placeholder="${placeholder}"
-      ${optional ? 'aria-describedby="new-analysis-hint"' : 'required'}
+      ${hint ? 'aria-describedby="new-analysis-hint"' : 'required'}
       autofocus
     ></textarea>
-    ${optional ? /* HTML */ `
-      <p id="new-analysis-hint" class="form-note">Leave blank to analyze the whole project.</p>
+    ${hint ? /* HTML */ `
+      <p id="new-analysis-hint" class="form-note">${hint}</p>
     ` : ''}
   `;
 }

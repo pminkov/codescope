@@ -18,7 +18,7 @@ const DATA_DIRECTORY = process.env.CODESCOPE_DATA_DIR || DEFAULT_DATA_DIRECTORY;
 const COLLECTIONS = {
   architectures: 'architecture', flows: 'flow', areaAnalyses: 'areas', nounAnalyses: 'nouns',
   sequences: 'sequence', endpointAnalyses: 'endpoints', presentations: 'presentation',
-  jsonSchemaAnalyses: 'json-schemas',
+  jsonSchemaAnalyses: 'json-schemas', diskLayoutAnalyses: 'disk-layout',
   classAnalyses: 'classes',
 } as const satisfies Record<keyof AnalysisCollections, AnalysisStage>;
 const DEMO_MARKER = '<html lang="en" data-theme="dark" data-demo>';

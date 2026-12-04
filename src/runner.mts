@@ -207,6 +207,7 @@ function analysisHistory(understanding: Partial<ProjectUnderstanding>) {
     endpoints: (understanding.endpointAnalyses || []).slice(-1),
     presentations: understanding.presentations || [],
     'json-schemas': understanding.jsonSchemaAnalyses || [],
+    'disk-layout': understanding.diskLayoutAnalyses || [],
   };
 
   return Object.fromEntries(Object.entries(groups).map(
@@ -272,6 +273,33 @@ export function buildAnalysisTask(stage: AnalysisStage, feature?: string | null)
       'Cover the actual scope, including supporting systems, without assuming absent',
       'services. If the requested scope is absent or no evidence is available, return',
       'an empty areas array and explain what you inspected in the description and notes.',
+    ].join(' '),
+    'disk-layout': [
+      feature
+        ? `Map storage writes for this query: ${JSON.stringify(feature)}. Follow its scope and ` +
+          'any requested grouping.'
+        : 'Map all storage writes implemented or configured across the project.',
+      'Search source and configuration for local filesystem writes, object uploads, and writes',
+      'to distributed filesystems and other storage. Trace wrappers, SDK calls, paths passed to',
+      'libraries or shell commands, and configuration that selects or changes a destination.',
+      'Look for persisted state, exports, logs, caches, temporary files, and generated artifacts.',
+      'Skip read-only paths, logical database tables, and checked-in files with no writer.',
+      'Return named groups that explain why the writes belong together. Group by subsystem,',
+      'purpose, or storage destination as the code and query suggest. Within each group, give',
+      'each destination its actual backend, such as Local filesystem, Amazon S3, or HDFS.',
+      'Use the rootPath for the shared base directory, bucket, or prefix. Show resolved defaults',
+      'and use {variable} placeholders for runtime values. Use null when the root is unknown.',
+      'Give entries relative paths with / between levels and null for a write to the root',
+      'itself. Use directory and file for filesystem paths, and prefix and object for object',
+      'storage keys. Keep actual name patterns and partition keys. Omit trailing slashes from',
+      'directory and prefix paths, and keep literal characters in file names and object keys.',
+      'Include any created directories that have behavior worth describing. Parent paths shared',
+      'by multiple entries will be shown in the tree automatically.',
+      'Combine repeated writes to the same path and kind. For each entry, explain what is',
+      'written, when it is written or updated, and how any dynamic path values are chosen.',
+      'Cite the writer and any configuration that determines the path. Report unknown backends',
+      'and paths explicitly. Describe material scope or coverage limits in notes. If no',
+      'matching writes are found, return an empty groups array and describe what you checked.',
     ].join(' '),
     presentation: [
       `Create a presentation about this topic: ${JSON.stringify(feature)}.`,

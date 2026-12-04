@@ -23,6 +23,9 @@ export const ANALYSIS_TYPES = {
   'json-schemas': {
     collection: 'jsonSchemaAnalyses', stage: 'json-schemas', request: 'requestedQuestion',
   },
+  'disk-layout': {
+    collection: 'diskLayoutAnalyses', stage: 'disk-layout', request: 'requestedQuestion',
+  },
 } as const;
 
 export type AnalysisKind = keyof typeof ANALYSIS_TYPES;
@@ -56,6 +59,7 @@ function originalAnalysisRequest(
   if (!field || !('id' in analysis) ||
     ['nouns', 'areas'].includes(kind) && !analysis.requestedScope)
     return null;
+  if (kind === 'disk-layout' && !analysis.requestedQuestion) return null;
   if (kind === 'architecture' && (analysis.id === 'overview' || analysis.requestedQuestion === null))
     return null;
   const request = analysis[field] || analysis.title;
@@ -319,6 +323,14 @@ export class ProjectSavedAnalyses {
     } else if (stage === 'json-schemas') {
       key = randomUUID();
       (understanding.jsonSchemaAnalyses ||= []).push({
+        ...analysisContent(value), ...metadata,
+        id: key,
+        requestedQuestion: job.feature,
+        createdAt: timestamp,
+      });
+    } else if (stage === 'disk-layout') {
+      key = randomUUID();
+      (understanding.diskLayoutAnalyses ||= []).push({
         ...analysisContent(value), ...metadata,
         id: key,
         requestedQuestion: job.feature,

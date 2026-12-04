@@ -20,6 +20,7 @@ const LABELS = new Set([
 ]);
 const PROTECTED_FIELDS = new Set([
   'path',
+  'rootPath',
   'entry',
   'id',
   'parentId',

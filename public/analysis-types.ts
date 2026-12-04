@@ -3,7 +3,7 @@ import type { ProjectView } from '../shared/project.js';
 
 export type AnalysisKind =
   'areas' | 'presentations' | 'nouns' | 'sequences' | 'architecture' | 'endpoints' | 'flows' |
-  'json-schemas' | 'classes' | 'directories';
+  'json-schemas' | 'disk-layout' | 'classes' | 'directories';
 export type ProjectTab = AnalysisKind | 'new-analysis' | 'code-scan' | 'all';
 export type TabCounts = Partial<Record<ProjectTab, number>>;
 
@@ -16,6 +16,7 @@ export interface AnalysisType {
   field?: 'scope' | 'question' | 'topic' | 'feature';
   promptLabel?: string;
   placeholder?: string;
+  optionalHint?: string;
   submit?: string;
   shortAction?: string;
   savedName?: string;
@@ -89,6 +90,16 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     placeholder: 'Schema of the export file, or schemas of all API responses…',
     submit: 'Find schemas',
   },
+  'disk-layout': {
+    label: 'Disk Layout', icon: 'disk-layout', collection: 'diskLayoutAnalyses',
+    description: 'Map files and objects written to local disks, S3, HDFS, and other storage.',
+    title: 'New Disk Layout analysis',
+    field: 'question',
+    promptLabel: 'Query',
+    placeholder: 'Show report outputs and group them by pipeline stage…',
+    optionalHint: 'Leave blank to include all storage writes.',
+    submit: 'Analyze storage writes',
+  },
   flows: {
     label: 'Code flows', icon: 'flow', collection: 'flows',
     description: 'Trace an action from its entry point through function calls and branches.',
@@ -110,7 +121,7 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
 export const DEFAULT_PROJECT_TAB = 'code-scan';
 export const RENAMABLE_ANALYSIS_KINDS = new Set<string>([
   'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'classes',
-  'json-schemas', 'flows',
+  'json-schemas', 'disk-layout', 'flows',
 ]);
 export const MAX_ANALYSIS_TITLE_LENGTH = 120;
 export const PROJECT_TABS: ProjectTab[] = [

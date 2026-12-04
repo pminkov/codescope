@@ -34,6 +34,10 @@ const ICONS = {
     <path d="M9 4H8a2 2 0 0 0-2 2v3a3 3 0 0 1-3 3 3 3 0 0 1 3 3v3a2 2 0 0 0 2 2h1" />
     <path d="M15 4h1a2 2 0 0 1 2 2v3a3 3 0 0 0 3 3 3 3 0 0 0-3 3v3a2 2 0 0 1-2 2h-1" />
   `,
+  'disk-layout': /* HTML */ `
+    <path d="m4 12 2.5-6h11l2.5 6M7 15.5h.01M10.5 15.5h.01" />
+    <rect x="4" y="12" width="16" height="7" rx="2" />
+  `,
   scan: /* HTML */ `
     <path d="M4 7V4h3m10 0h3v3m0 10v3h-3M7 20H4v-3M7 8h10M7 12h10M7 16h6" />
   `,

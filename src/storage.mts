@@ -57,6 +57,7 @@ const createEmptyUnderstanding = (): ProjectUnderstanding => ({
   endpointAnalyses: [],
   presentations: [],
   jsonSchemaAnalyses: [],
+  diskLayoutAnalyses: [],
 });
 
 // Recognize jobs that are queued or currently running.
@@ -557,6 +558,10 @@ export class ProjectStore {
     if (kind === 'json-schemas' &&
       (typeof feature !== 'string' || !feature.trim() || feature.length > 4000))
       throw fail('Enter a JSON Schema query in 1–4,000 characters.');
+    if (kind === 'disk-layout' && feature !== undefined && feature !== null &&
+      (typeof feature !== 'string' || feature.length > 4000))
+      throw fail('Enter a Disk Layout query of up to 4,000 characters, or leave it blank.');
+
     return this.queueAnalysisJob(project, kind, typeof feature === 'string' ? feature : undefined);
   }
 

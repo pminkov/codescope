@@ -29,6 +29,7 @@ import { renderNounsView, renderNounDetails } from './views/nouns.js';
 import { renderAreasView } from './views/areas.js';
 import { renderEndpointsView } from './views/endpoints.js';
 import { renderJsonSchemasView } from './views/json-schemas.js';
+import { renderDiskLayoutView } from './views/disk-layout.js';
 import { renderSequencesView, renderSequenceDetails } from './views/sequences.js';
 import {
   renderPresentationsView,
@@ -175,6 +176,7 @@ const JOB_TYPE_LABELS: Partial<Record<BrowserJob['stage'], string>> = {
   sequence: 'Sequence diagram',
   endpoints: 'Endpoints',
   'json-schemas': 'JSON Schemas',
+  'disk-layout': 'Disk Layout',
   presentation: 'Presentation',
 };
 const JOB_TABS: Partial<Record<BrowserJob['kind'], AnalysisKind>> = {
@@ -716,6 +718,22 @@ function renderJsonSchemas(project: BrowserProject) {
   if (!selected) return;
 
   requireElement('#view').innerHTML = renderJsonSchemasView(project.jsonSchemaAnalyses, selected, {
+    projectUrl,
+    actionsBusy: isAnalysisBusy(),
+  });
+}
+
+// Show the saved layout selected in the project's Disk Layout tab.
+function renderDiskLayout(project: BrowserProject) {
+  const analyses = project.diskLayoutAnalyses || [];
+  const { selection } = currentRoute();
+  const selected = analyses.find(
+    // Fall back to the first saved layout when no specific result is selected.
+    (analysis) => analysis.id === selection,
+  ) || analyses[0];
+  if (!selected) return;
+
+  requireElement('#view').innerHTML = renderDiskLayoutView(analyses, selected, {
     projectUrl,
     actionsBusy: isAnalysisBusy(),
   });
@@ -1415,6 +1433,7 @@ function render() {
   else if (tab === 'nouns') renderNouns(data);
   else if (tab === 'endpoints') renderEndpoints(data);
   else if (tab === 'json-schemas') renderJsonSchemas(data);
+  else if (tab === 'disk-layout') renderDiskLayout(data);
   else if (tab === 'sequences') renderSequences(data);
   else if (tab === 'presentations') renderPresentations(data);
   else if (tab === 'code-scan') renderCodeScanView(data);
@@ -2175,9 +2194,8 @@ function confirmProjectDeletion() {
   if (!data) return Promise.resolve(false);
   return showActionConfirmation({
     title: 'Delete project?',
-    description: `Delete “${data.name}” from CodeScope? This removes its saved explanations, ` +
-      'diagrams, flows, areas, noun and endpoint analyses, sequences, presentations, JSON Schema ' +
-      'analyses, and debugging job history. This cannot be undone.',
+    description: `Delete “${data.name}” from CodeScope? This removes all saved analyses and ` +
+      'debugging job history. This cannot be undone.',
     usage: 'Any queued or running analysis for this project will be stopped.',
     result: data.root ? `Your source directory stays in place: ${data.root}.`
       : 'Your source directory stays in place.',

@@ -47,7 +47,7 @@ marks a previously queued or running job as `interrupted`. Fields marked with
 | Field | Stored value |
 | --- | --- |
 | `id` | UUID string for this job |
-| `kind` | `directories`, `architecture`, `classes`, `flow`, `nouns`, `areas`, `sequence`, `endpoints`, `json-schemas`, or `presentation` |
+| `kind` | `directories`, `architecture`, `classes`, `flow`, `nouns`, `areas`, `sequence`, `endpoints`, `json-schemas`, `disk-layout`, or `presentation` |
 | `feature` | Request text, or `null` for an unscoped job |
 | `status` | `queued`, `running`, `completed`, `failed`, `cancelled`, or `interrupted` |
 | `stage` | `queued`, `indexing`, the requested analysis kind, or `ready`. |
@@ -109,7 +109,8 @@ a directory analysis. Its summary cites the return statement in `main.js`.
   "sequences": [],
   "endpointAnalyses": [],
   "presentations": [],
-  "jsonSchemaAnalyses": []
+  "jsonSchemaAnalyses": [],
+  "diskLayoutAnalyses": []
 }
 ```
 
@@ -254,6 +255,19 @@ Each analysis has a `requestedQuestion`, `title`, `description`, and `schemas[]`
 Each schema has a `name`, `provenance` (`declared` or `inferred`), `schemaJson`,
 `fieldExplanations[]`, and `sources[]`. Each explanation has a `pointer` into
 `schemaJson` and a short `description`. Older analyses can omit the explanations.
+
+#### `diskLayoutAnalyses[]`
+
+Each analysis has a `requestedQuestion` (`null` for the whole project), a title,
+description, `sources[]`, `groups[]`, and `notes[]`. A completed analysis can
+have zero groups.
+
+- A group has a `name`, `description`, and one or more `destinations[]`.
+- A destination has a `backend`, a `rootPath` (`null` when unknown), and
+  one or more `entries[]`.
+- An entry has a relative `path` (`null` for a write at the root),
+  a `kind` (`directory`, `file`, `prefix`, or `object`), a `description`,
+  and at least one source reference in `sources[]`.
 The `schemaJson` string preserves the schema document and its keywords. Sources
 point to the schema declaration or producer.
 

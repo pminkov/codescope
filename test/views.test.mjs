@@ -83,7 +83,7 @@ function createViewOptions() {
 test('New Analysis lists aligned actions with plain New buttons for scoped results', () => {
   const expected = [
     'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'classes', 'endpoints',
-    'json-schemas', 'flows', 'directories',
+    'json-schemas', 'disk-layout', 'flows', 'directories',
   ];
   for (const busy of [false, true]) {
     const html = renderNewAnalysisView(getProjectTabCounts({}), busy);
@@ -227,7 +227,8 @@ test('shared controls escape saved citations and gate actions', () => {
     assert.match(menu, /data-analysis-action="rerun"/);
   }
   for (const kind of [
-    'architecture', 'classes', 'sequences', 'areas', 'presentations', 'nouns', 'json-schemas', 'flows',
+    'architecture', 'classes', 'sequences', 'areas', 'presentations', 'nouns', 'json-schemas',
+    'disk-layout', 'flows',
   ]) {
     const menu = renderAnalysisMenu(kind, 'saved', { busy: false });
     const busyMenu = renderAnalysisMenu(kind, 'saved', { busy: true });
@@ -245,6 +246,7 @@ test('analysis prompt history expands the original and collapses the newest-firs
   const REQUEST_FIELDS = {
     areas: 'requestedScope', nouns: 'requestedScope', presentations: 'requestedTopic',
     architecture: 'requestedQuestion', sequences: 'requestedQuestion', flows: 'requestedFeature',
+    'disk-layout': 'requestedQuestion',
   };
   for (const kind of Object.keys(ANALYSIS_TYPES)) {
     const menu = renderAnalysisMenu(kind, 'selected', { busy: true });

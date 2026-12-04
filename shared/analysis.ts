@@ -105,6 +105,7 @@ export interface AnalysisCollections {
   endpointAnalyses: SavedAnalysis<'endpoints'>[];
   presentations: SavedAnalysis<'presentation'>[];
   jsonSchemaAnalyses: SavedAnalysis<'json-schemas'>[];
+  diskLayoutAnalyses: SavedAnalysis<'disk-layout'>[];
 }
 
 export type SavedAnalysis<K extends Exclude<AnalysisStage, 'directories'>> =
