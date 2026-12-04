@@ -26,6 +26,7 @@ export const ASSETS = {
   '/ui/source-preview.js': ['ui/source-preview.js', 'text/javascript'],
   '/ui/analysis-controls.js': ['ui/analysis-controls.js', 'text/javascript'],
   '/ui/new-analysis.js': ['ui/new-analysis.js', 'text/javascript'],
+  '/ui/saved-analyses.js': ['ui/saved-analyses.js', 'text/javascript'],
   '/views/directories.js': ['views/directories.js', 'text/javascript'],
   '/views/flows.js': ['views/flows.js', 'text/javascript'],
   '/views/architecture.js': ['views/architecture.js', 'text/javascript'],

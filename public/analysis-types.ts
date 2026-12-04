@@ -23,7 +23,7 @@ export interface AnalysisType {
   rerunTitle?: string;
 }
 
-// Keep the creation choices, saved tabs, and overflow menu in the same type order.
+// Define the creation choices, saved destinations, and metadata for each analysis type.
 export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
   areas: {
     label: 'Areas', icon: 'areas', collection: 'areaAnalyses',

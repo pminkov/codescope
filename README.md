@@ -56,10 +56,11 @@ See how CodeScope analyzes the open-source [Typesense search engine][typesense-r
 | Disk Layout | Explore where the code writes files and objects, grouped by the query and labeled by storage backend. Leave the query blank to look for all writes. |
 | [Presentation][presentations] | Turn a topic into a slide deck with diagrams, speaker notes, and references to the code. |
 
-Choose a saved type to open its results, or [All analyses][all] to browse newest first.
-When the tabs fill the row, **More** lists the remaining views. In the local app, use
-**Ask** for follow-up questions about the current view, such as “Where is a
-completed analysis saved?” Answers link to the relevant lines of code.
+Open **Saved** for Code Scan and the project's saved analysis views in alphabetical
+order. The badge shows the total number of saved results. Choose [All analyses][all]
+to browse results newest first.
+In the local app, use **Ask** for follow-up questions about the current view, such as
+“Where is a completed analysis saved?” Answers link to the relevant lines of code.
 
 ## Run
 

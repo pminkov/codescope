@@ -162,55 +162,16 @@
       </div>
       <nav class="tabs" aria-label="Project views" hidden>
         <a href="/new-analysis" id="tab-new-analysis" class="button">
-          <span class="project-add-mark" aria-hidden="true">+</span> New Analysis
+          <span class="project-add-mark" aria-hidden="true">+</span> Add Analysis
         </a>
-        <a href="/code-scan" id="tab-code-scan"><span data-icon="scan"></span>Code Scan</a>
-        <a href="/areas" id="tab-areas">
-          <span data-icon="areas"></span>Areas<span class="count" id="areas-count">0</span>
-        </a>
-        <a href="/presentations" id="tab-presentations">
-          <span data-icon="presentation"></span>Presentation
-          <span class="count" id="presentations-count">0</span>
-        </a>
-        <a href="/nouns" id="tab-nouns">
-          <span data-icon="nouns"></span>Nouns<span class="count" id="nouns-count">0</span>
-        </a>
-        <a href="/sequences" id="tab-sequences">
-          <span data-icon="sequences"></span>Sequences
-          <span class="count" id="sequences-count">0</span>
-        </a>
-        <a href="/architecture" id="tab-architecture">
-          <span data-icon="architecture"></span>Architecture
-          <span class="count" id="architecture-count">0</span>
-        </a>
-        <a href="/classes" id="tab-classes">
-          <span data-icon="classes"></span>Classes
-          <span class="count">0</span>
-        </a>
-        <a href="/endpoints" id="tab-endpoints">
-          <span data-icon="endpoints"></span>Endpoints
-        </a>
-        <a href="/json-schemas" id="tab-json-schemas">
-          <span data-icon="json-schema"></span>JSON Schemas
-          <span class="count">0</span>
-        </a>
-        <a href="/disk-layout" id="tab-disk-layout">
-          <span data-icon="disk-layout"></span>Disk Layout
-          <span class="count">0</span>
-        </a>
-        <a href="/flows" id="tab-flows">
-          <span data-icon="flow"></span>Code flows<span class="count" id="flow-count">0</span>
-        </a>
-        <a href="/directories" id="tab-directories">
-          <span data-icon="folder"></span>Directories
-        </a>
-        <a href="/all" id="tab-all">
-          <span data-icon="all"></span>All analyses
-          <span class="count" id="all-count">0</span>
-        </a>
-        <details id="tab-overflow" class="actions-dropdown" hidden>
-          <summary aria-controls="tab-overflow-menu">More <span data-icon="down"></span></summary>
-          <div id="tab-overflow-menu"></div>
+        <details id="saved-analyses" class="actions-dropdown">
+          <summary aria-controls="saved-analyses-menu">
+            Saved <span class="count" id="saved-analyses-count">0</span>
+            <span data-icon="down"></span>
+          </summary>
+          <div id="saved-analyses-menu">
+            <p id="saved-analyses-empty" hidden>No saved analyses yet</p>
+          </div>
         </details>
       </nav>
       <div id="job-panel" aria-live="polite"></div><div id="notice" role="status" aria-live="polite"></div>

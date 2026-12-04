@@ -153,12 +153,10 @@ main { padding-bottom: 32px; }
 .button > span { font-size: 1.1875rem; line-height: 1; }
 .mono, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .tabs {
-  --tab-gap: 6px;
-  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--tab-gap);
+  gap: 6px;
   padding-block: var(--project-layout-gap);
   font-size: .875rem;
 }
@@ -176,13 +174,6 @@ main { padding-bottom: 32px; }
 .tabs .icon { width: 15px; height: 15px; }
 .tabs [data-icon] { display: inline-flex; }
 .tabs[hidden], .tabs [hidden] { display: none; }
-/* Keep overflowed labels measurable at their full row width as counts and fonts change. */
-.tabs > a.overflowed {
-  position: absolute;
-  inset-inline-start: 0;
-  inline-size: max-content;
-  visibility: hidden;
-}
 .tabs :is(a, summary):focus-visible { outline-offset: -2px; }
 .tabs :is(a, summary):hover { color: var(--text); background: var(--hover); }
 .tabs .active {
@@ -191,19 +182,17 @@ main { padding-bottom: 32px; }
   box-shadow: inset 0 0 0 1px var(--selected-tab-border);
 }
 .tabs .count { margin-inline-start: auto; font-size: .75rem; }
-.tabs .active .count {
+.tabs .active .count, #saved-analyses-count {
   color: inherit;
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
-#tab-overflow.compact { --overflow-menu-width: 180px; }
-#tab-overflow-menu {
+#saved-analyses-menu {
   position: absolute;
   inset-block-start: calc(100% + 5px);
-  inset-inline-end: 0;
+  inset-inline-start: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(149px, 100%), 1fr));
   gap: 2px;
-  width: var(--overflow-menu-width, 354px);
+  width: 190px;
   max-height: 60dvh;
   overflow-y: auto;
   padding: 5px;
@@ -212,15 +201,13 @@ main { padding-bottom: 32px; }
   background: var(--panel);
   box-shadow: 0 6px 18px var(--shadow);
 }
-@media (max-width: 640px) {
-  #tab-overflow { position: static; }
-  #tab-overflow-menu {
-    inset-block-start: calc(100% - var(--project-layout-gap) + 5px);
-    width: min(var(--overflow-menu-width, 354px), 100%);
-  }
+#saved-analyses-empty {
+  margin: 0;
+  padding: 9px 8px;
+  color: var(--muted);
 }
 @media (max-width: 400px) {
-  .tabs > a [data-icon] { display: none; }
+  #saved-analyses-menu { inset-inline: auto 0; }
   .tabs :is(a, summary) { padding-inline: 5px; }
 }
 @media (pointer: coarse) {
@@ -901,7 +888,7 @@ button.analysis-changes:hover { border-color: currentColor; }
 
 @media (max-width: 800px) {
   :root { --page-gutter: 16px; }
-  .tabs { --tab-gap: 8px; }
+  .tabs { gap: 8px; }
 }
 
 @media (max-width: 600px) {

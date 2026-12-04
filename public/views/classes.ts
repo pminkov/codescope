@@ -360,7 +360,7 @@ export function renderClassesView(
   if (!analysis || !graph) return /* HTML */ `
     <article class="analysis-catalog">
       <h2>Classes</h2>
-      <p class="lead">Discover project classes from New Analysis.</p>
+      <p class="lead">Open Add Analysis to discover project classes.</p>
     </article>
   `;
   const navigation = renderClassNavigation(project.classAnalyses, analysis, projectUrl);

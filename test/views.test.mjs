@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { escapeHtml } from '../public/content.js';
 import { renderAnalysisMenu, renderAnalysisPrompts } from '../public/ui/analysis-controls.js';
 import { renderNewAnalysisFormContent } from '../public/ui/new-analysis.js';
+import { renderSavedAnalysisLinks } from '../public/ui/saved-analyses.js';
 import { renderNewAnalysisView } from '../public/views/new-analysis.js';
 import { ANALYSIS_TYPES, getProjectTabCounts } from '../public/analysis-types.js';
 import { renderSourceButton, renderSourceDisclosure } from '../public/ui/source-links.js';
@@ -80,7 +81,7 @@ function createViewOptions() {
 }
 
 // Keep actions in reading order, including direct inventory discovery.
-test('New Analysis lists aligned actions with plain New buttons for scoped results', () => {
+test('Add Analysis lists aligned actions with plain New buttons for scoped results', () => {
   const expected = [
     'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'classes', 'endpoints',
     'json-schemas', 'disk-layout', 'flows', 'directories',
@@ -117,6 +118,17 @@ test('New Analysis lists aligned actions with plain New buttons for scoped resul
     assert.ok(button);
     assert.match(button[0], /aria-controls="new-analysis-dialog"/);
   }
+});
+
+// Keep Code Scan and every saved view in the dropdown, ordered by their visible labels.
+test('Saved lists Code Scan and analysis destinations in alphabetical order', () => {
+  const links = Array.from(renderSavedAnalysisLinks().matchAll(/<a href="\/([a-z-]+)"/g),
+    // Check route order so display labels can differ from route names.
+    ([, tab]) => tab);
+  assert.deepEqual(links, [
+    'all', 'architecture', 'areas', 'classes', 'flows', 'code-scan', 'directories', 'disk-layout',
+    'endpoints', 'json-schemas', 'nouns', 'presentations', 'sequences',
+  ]);
 });
 
 // Keep viewing a saved inventory independent from submitting a rerun.

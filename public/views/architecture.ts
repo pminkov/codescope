@@ -267,7 +267,7 @@ function renderArchitectureFigure(project: BrowserProject, graph: Architecture) 
             <div class="graph-empty">
               <h3>No components in this diagram</h3>
               <p>
-                All nodes have been removed. Use New Analysis to create another diagram.
+                All nodes have been removed. Open Add Analysis to create another diagram.
               </p>
             </div>
           `

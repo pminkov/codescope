@@ -35,10 +35,10 @@ function renderAnalysisChoice(
 export function renderNewAnalysisView(counts: TabCounts, busy: boolean) {
   return /* HTML */ `
     <article class="analysis-catalog" aria-labelledby="analysis-catalog-title">
-      <h2 id="analysis-catalog-title">New Analysis</h2>
+      <h2 id="analysis-catalog-title">Add Analysis</h2>
       <ul class="analysis-choice-list">
         ${(Object.keys(ANALYSIS_TYPES) as AnalysisKind[]).map(
-          // Keep choices in tab order regardless of how many results are saved.
+          // Keep creation choices in their configured order.
           (kind) => renderAnalysisChoice(kind, ANALYSIS_TYPES[kind], counts[kind], busy),
         ).join('')}
       </ul>

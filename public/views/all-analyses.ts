@@ -61,7 +61,7 @@ export function renderAllAnalysesView(project: BrowserProject, projectUrl: Proje
               <div class="all-analyses-empty">
                 <h3>No saved analyses yet</h3>
                 <p>
-                  Choose a type in New Analysis to create your first result.
+                  Open Add Analysis to create your first result.
                 </p>
               </div>
             `

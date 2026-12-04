@@ -16,6 +16,7 @@ import {
 } from './ui/analysis-controls.js';
 import { sourcePreviewTitle } from './ui/source-links.js';
 import { renderNewAnalysisFormContent } from './ui/new-analysis.js';
+import { renderSavedAnalysisLinks } from './ui/saved-analyses.js';
 import { renderSourcePreview } from './ui/source-preview.js';
 import {
   renderEmptyProjectWorkspace, renderProjectLoadError, renderScanProgress,
@@ -78,12 +79,6 @@ interface ClassDetailsVisit {
   direction?: string;
   expanded: ReadonlySet<string>;
   scrollTop: number;
-}
-
-interface ProjectTabItem {
-  name: ProjectTab;
-  link: HTMLAnchorElement;
-  menuLink?: HTMLAnchorElement;
 }
 
 interface DemoSnapshot {
@@ -158,9 +153,13 @@ const analysisDrafts = new Map<string, Map<AnalysisKind, string>>();
 const newAnalysisDialog = requireElement<HTMLDialogElement>('#new-analysis-dialog');
 const newAnalysisForm = requireElement<HTMLFormElement>('#new-analysis-form');
 const projectTabBar = requireElement('.tabs');
-const tabOverflow = requireElement<HTMLDetailsElement>('#tab-overflow');
-const moreTrigger = requireElement('summary', tabOverflow);
-const projectTabItems = PROJECT_TABS.map(prepareProjectTab);
+const savedAnalyses = requireElement<HTMLDetailsElement>('#saved-analyses');
+const savedAnalysesTrigger = requireElement('summary', savedAnalyses);
+requireElement('#saved-analyses-menu').insertAdjacentHTML('afterbegin', renderSavedAnalysisLinks());
+const projectTabLinks = PROJECT_TABS.map(
+  // Keep each destination's link in place when counts or routes change.
+  (tab) => [tab, requireElement<HTMLAnchorElement>(`#tab-${tab}`)] as const,
+);
 const scanLanguagesDialog = requireElement<HTMLDialogElement>('#scan-languages-dialog');
 const scanLanguageRows = requireElement('#scan-language-rows', scanLanguagesDialog);
 const analysisPromptsDialog = requireElement<HTMLDialogElement>('#analysis-prompts-dialog');
@@ -206,7 +205,7 @@ function currentAskContext() {
     selectedTitle = tab === 'directories' && folder.type === 'directory' ? folder.title : undefined;
   }
   const viewLabel = isAnalysisKind(tab) ? ANALYSIS_TYPES[tab].label : {
-    'code-scan': 'Code Scan', 'new-analysis': 'New Analysis', all: 'All analyses',
+    'code-scan': 'Code Scan', 'new-analysis': 'Add Analysis', all: 'All analyses',
   }[tab];
   const detailDialog = dialogStack.latestDialog();
   const detail = detailDialog?.querySelector('h2')?.textContent;
@@ -279,7 +278,7 @@ async function navigate(url: string, replace = false) {
   if (replace) history.replaceState(null, '', url);
   else if (url !== currentRouteLocation()) history.pushState(null, '', url);
   await loadCurrentProject({ showCachedRoute: true });
-  if (currentRoute().tab === 'areas' && document.activeElement !== moreTrigger)
+  if (currentRoute().tab === 'areas' && document.activeElement !== savedAnalysesTrigger)
     findElement('.area-breadcrumb [aria-current="page"]')?.focus({ preventScroll: true });
 }
 
@@ -1293,77 +1292,6 @@ function renderAllAnalyses(project: BrowserProject) {
   requireElement('#view').innerHTML = renderAllAnalysesView(project, projectUrl);
 }
 
-// Keep the row measurable and give each saved destination a matching link in More.
-function prepareProjectTab(name: ProjectTab): ProjectTabItem {
-  const link = requireElement<HTMLAnchorElement>(`#tab-${name}`);
-  if (name === DEFAULT_PROJECT_TAB || name === 'new-analysis') return { name, link };
-
-  const menuLink = link.cloneNode(true) as HTMLAnchorElement;
-  menuLink.removeAttribute('id');
-  menuLink.querySelector('.count')?.removeAttribute('id');
-  menuLink.hidden = true;
-  requireElement('#tab-overflow-menu').append(menuLink);
-  return { name, link, menuLink };
-}
-
-// Reserve space for More only when the full row exceeds the available width.
-function measureTabOverflow() {
-  const available = projectTabBar.getBoundingClientRect().width;
-  const gap = parseFloat(getComputedStyle(projectTabBar).columnGap);
-  const saved = [];
-  let used = -gap;
-  for (const item of projectTabItems) {
-    if (item.link.hidden) continue;
-    const endMargin = parseFloat(getComputedStyle(item.link).marginInlineEnd);
-    const width = item.link.getBoundingClientRect().width + endMargin + gap;
-    used += width;
-    if (item.menuLink) saved.push({ item, width });
-  }
-
-  const overflow = new Set<ProjectTabItem>();
-  if (used <= available) return overflow;
-  tabOverflow.hidden = false;
-  used += moreTrigger.getBoundingClientRect().width + gap;
-  for (const { item, width } of saved.reverse()) {
-    if (used <= available) break;
-    overflow.add(item);
-    used -= width;
-  }
-  return overflow;
-}
-
-// Expose each destination once and keep focus on a usable control when the split changes.
-function fitProjectTabs() {
-  if (projectTabBar.hidden) return;
-  const focused = document.activeElement;
-  const overflow = measureTabOverflow();
-  let nextFocus: HTMLElement | null | undefined;
-  let currentLabel;
-  for (const item of projectTabItems) {
-    const { name, link, menuLink } = item;
-    if (!menuLink) continue;
-    const inMenu = overflow.has(item);
-    link.classList.toggle('overflowed', inMenu);
-    menuLink.hidden = !inMenu;
-    if (inMenu && link.classList.contains('active'))
-      currentLabel = isAnalysisKind(name) ? ANALYSIS_TYPES[name].label : 'All analyses';
-    if (inMenu && focused === link) nextFocus = moreTrigger;
-    if (!inMenu && focused === menuLink) nextFocus = link.hidden ? moreTrigger : link;
-  }
-
-  moreTrigger.classList.toggle('active', Boolean(currentLabel));
-  moreTrigger.setAttribute('aria-label',
-    currentLabel ? `More, current view: ${currentLabel}` : 'More');
-  tabOverflow.classList.toggle('compact', overflow.size <= 2);
-  if (!overflow.size) {
-    tabOverflow.open = false;
-    if (focused === moreTrigger || nextFocus === moreTrigger)
-      nextFocus = findElement<HTMLAnchorElement>('a.active:not([hidden])', projectTabBar);
-  }
-  tabOverflow.hidden = !overflow.size;
-  nextFocus?.focus({ preventScroll: true });
-}
-
 // Keep project links, saved counts, and the active route in sync as results appear or disappear.
 function updateProjectTabs(counts: TabCounts) {
   let { tab } = currentRoute();
@@ -1373,21 +1301,32 @@ function updateProjectTabs(counts: TabCounts) {
     history.replaceState(null, '', projectUrl(tab));
   }
 
-  for (const { name, link, menuLink } of projectTabItems) {
-    link.hidden = !Object.hasOwn(counts, name);
-    for (const destination of menuLink ? [link, menuLink] : [link]) {
-      destination.href = projectUrl(name);
-      destination.classList.toggle('active', tab === name);
-      if (tab === name) destination.setAttribute('aria-current', 'page');
-      else destination.removeAttribute('aria-current');
-      const counter = destination.querySelector('.count');
-      if (counter) counter.textContent = String(counts[name] ?? 0);
-    }
+  for (const [name, link] of projectTabLinks) {
+    const available = Object.hasOwn(counts, name);
+    if (!available && link === document.activeElement)
+      savedAnalysesTrigger.focus({ preventScroll: true });
+    link.hidden = !available;
+    link.href = projectUrl(name);
+    link.classList.toggle('active', tab === name);
+    if (tab === name) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+    const counter = link.querySelector('.count');
+    if (counter) counter.textContent = String(counts[name] ?? 0);
   }
 
+  const total = counts.all ?? 0;
+  requireElement('#saved-analyses-count').textContent = String(total);
+  requireElement('#saved-analyses-empty').hidden = total > 0;
+  const currentLabel = isAnalysisKind(tab) ? ANALYSIS_TYPES[tab].label : {
+    'code-scan': 'Code Scan', 'new-analysis': '', all: 'All analyses',
+  }[tab];
+  const countLabel = `${total} ${total === 1 ? 'analysis' : 'analyses'}`;
+  const currentView = currentLabel ? `, current view: ${currentLabel}` : '';
+  savedAnalysesTrigger.classList.toggle('active', Boolean(currentLabel));
+  savedAnalysesTrigger.setAttribute('aria-label', `Saved, ${countLabel}${currentView}`);
+
   projectTabBar.hidden = false;
-  fitProjectTabs();
-  if (missingTab) requireElement<HTMLAnchorElement>(`#tab-${tab}`).focus({ preventScroll: true });
+  if (missingTab) savedAnalysesTrigger.focus({ preventScroll: true });
   return tab;
 }
 
@@ -2111,7 +2050,7 @@ async function loadCurrentProject({
   quiet = false, initial = false, rescan = false, showCachedRoute = false,
 } = {}) {
   if (deletingProject) return;
-  if (!quiet) tabOverflow.open = false;
+  if (!quiet) savedAnalyses.open = false;
   if (analysisPromptsDialog.open && analysisPromptsDialog.dataset.route !== currentRouteLocation())
     analysisPromptsDialog.close();
   if (scanLanguagesDialog.open && scanLanguagesDialog.dataset.route !== currentRouteLocation())
@@ -2587,6 +2526,7 @@ function renderEmptyWorkspace() {
   requireElement('#notice').innerHTML = '';
   requireElement('#job-panel').innerHTML = '';
   requireElement<HTMLAnchorElement>('.brand').href = '/';
+  savedAnalyses.open = false;
   projectTabBar.hidden = true;
   for (const button of ['project-info', 'last-analysis', 'rename-project', 'delete-project'])
     requireElement<HTMLButtonElement>(`#${button}`).disabled = true;
@@ -3197,7 +3137,7 @@ document.addEventListener('click', (event) => {
       : isProjectViewUrl(url.pathname);
     if (url.origin === location.origin && internal) {
       event.preventDefault();
-      if (tabOverflow.contains(link)) moreTrigger.focus({ preventScroll: true });
+      if (savedAnalyses.contains(link)) savedAnalysesTrigger.focus({ preventScroll: true });
       const destination = IS_DEMO ? url.hash : url.pathname;
       if (link.matches('#job-panel .job-status')) openCompletedAnalysis(destination);
       else navigate(destination);
@@ -3670,15 +3610,10 @@ analysisPromptsDialog.addEventListener('close', () => {
 // Restore the current project view after browser history navigation.
 window.addEventListener('popstate', () => loadCurrentProject({ showCachedRoute: true }));
 
-// Refit when the workspace, a label, or a count changes width.
-const tabSizes = new ResizeObserver(fitProjectTabs);
-tabSizes.observe(projectTabBar);
-for (const { link } of projectTabItems) tabSizes.observe(link, { box: 'border-box' });
-
-// Close More when keyboard navigation moves on to the workspace.
-tabOverflow.addEventListener('focusout', (event) => {
-  if (!(event.relatedTarget instanceof Node) || !tabOverflow.contains(event.relatedTarget))
-    tabOverflow.open = false;
+// Close Saved when keyboard navigation leaves the dropdown.
+savedAnalyses.addEventListener('focusout', (event) => {
+  if (!(event.relatedTarget instanceof Node) || !savedAnalyses.contains(event.relatedTarget))
+    savedAnalyses.open = false;
 });
 
 // Navigate slides only when a presentation is visible and no text field or dialog owns input.
@@ -3686,7 +3621,7 @@ document.addEventListener('keydown', (event) => {
   const focusOwner = (event.target as Element | null)
     ?.closest('input, textarea, select, [contenteditable="true"], dialog');
   if (currentRoute().tab !== 'presentations' || !findElement('.presentation-stage') ||
-    tabOverflow.open || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+    savedAnalyses.open || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
     focusOwner ||
     document.querySelector('dialog[open]') || !requireElement('#ask-panel').hidden) return;
   const deck = getSelectedPresentation();

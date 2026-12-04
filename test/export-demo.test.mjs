@@ -80,7 +80,11 @@ test('static export selects one project, preserves the registry, and replaces op
     assert.match(html, MODULE_URL);
     assert.match(html, /data-demo>/);
     assert.doesNotMatch(html, /(?:src|href)="\//);
-    assert.match(html, /href="#\/architecture"/);
+    assert.match(html, /href="#\/new-analysis"/);
+    assert.match(html, /<details id="saved-analyses"/);
+    const menuModule = new URL('../public/ui/saved-analyses.js', import.meta.url);
+    assert.equal(await readFile(join(site, 'ui/saved-analyses.js'), 'utf8'),
+      await readFile(menuModule, 'utf8'));
     assert.equal(await readFile(registryPath, 'utf8'), registry);
     assert.equal(await readFile(join(saved, 'citations.json'), 'utf8'), citations);
 
