@@ -19,6 +19,7 @@ const COLLECTIONS = {
   architectures: 'architecture', flows: 'flow', areaAnalyses: 'areas', nounAnalyses: 'nouns',
   sequences: 'sequence', endpointAnalyses: 'endpoints', presentations: 'presentation',
   jsonSchemaAnalyses: 'json-schemas',
+  classAnalyses: 'classes',
 } as const satisfies Record<keyof AnalysisCollections, AnalysisStage>;
 const DEMO_MARKER = '<html lang="en" data-theme="dark" data-demo>';
 const DEMO_PROJECTS_TAG = '<script id="demo-projects" type="application/json">';
@@ -77,6 +78,7 @@ function selectDemoProject(view: IndexedProjectView) {
       const result: Record<string, unknown> = { id, sourceComparison, sources };
       for (const key of Object.keys(displayFields))
         if (hasOwnKey(analysis, key)) result[key] = analysis[key];
+      if ('diagram' in analysis) result.diagram = analysis.diagram;
       return result;
     });
   }

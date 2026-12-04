@@ -195,6 +195,33 @@ test('fan-in connections use different target ports', () => {
     for (let b = a + 1; b < routes.length; b++) assert.equal(sharedLength(routes[a], routes[b]), 0);
 });
 
+// Reproduce CodeScopeApp and AskService converging on the same side of ProjectStore.
+test('a skipped-row connection joins from its side of the centered connection', () => {
+  const nodes = [
+    card('app', 84, 32, 220, 84),
+    card('ask', 84, 212, 220, 84),
+    card('store', 84, 392, 220, 84),
+  ];
+  const chain = link('app', 'ask');
+  const detour = link('app', 'store');
+  const straight = link('ask', 'store');
+
+  for (const edges of [[chain, detour, straight], [chain, straight, detour]]) {
+    const reversed = edges.map(
+      // Check the same approach ordering with upward arrows.
+      ({ from, to }) => link(to, from),
+    );
+    for (const order of [edges, reversed]) {
+      const routes = checkRoutes(nodes, order, { width: 440, height: 508 });
+      const adjacent = routes[edges.indexOf(straight)];
+      const bypass = routes[edges.indexOf(detour)];
+      assert.equal(connectionsCross(adjacent, bypass), false);
+      assert.equal(sharedLength(adjacent, bypass), 0);
+      assert.equal(adjacent.points.length, 2);
+    }
+  }
+});
+
 // Exercise the open center aisle and staggered branches of the etcd architecture.
 test('etcd peer and core connect straight through the gap between intervening cards', () => {
   const nodes = [

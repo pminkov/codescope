@@ -13,6 +13,7 @@ import { buildAnalysisTask } from './runner.mjs';
 export const ANALYSIS_TYPES = {
   directories: { collection: null, stage: 'directories', request: null },
   architecture: { collection: 'architectures', stage: 'architecture', request: 'requestedQuestion' },
+  classes: { collection: 'classAnalyses', stage: 'classes', request: null },
   flows: { collection: 'flows', stage: 'flow', request: 'requestedFeature' },
   nouns: { collection: 'nounAnalyses', stage: 'nouns', request: 'requestedScope' },
   areas: { collection: 'areaAnalyses', stage: 'areas', request: 'requestedScope' },
@@ -51,12 +52,13 @@ function collectionKind(stage: AnalysisStage): CollectionAnalysisKind | undefine
 function originalAnalysisRequest(
   kind: AnalysisKind, analysis: SavedResult | SavedDirectoryAnalysis,
 ) {
-  if (kind === 'directories' || kind === 'endpoints' || !('id' in analysis) ||
+  const field = ANALYSIS_TYPES[kind].request;
+  if (!field || !('id' in analysis) ||
     ['nouns', 'areas'].includes(kind) && !analysis.requestedScope)
     return null;
   if (kind === 'architecture' && (analysis.id === 'overview' || analysis.requestedQuestion === null))
     return null;
-  const request = analysis[ANALYSIS_TYPES[kind].request] || analysis.title;
+  const request = analysis[field] || analysis.title;
   if (typeof request !== 'string' || !request.trim() || request.length > 4000)
     throw fail('This saved analysis does not have a valid request to rerun.');
 
@@ -101,6 +103,8 @@ export class ProjectSavedAnalyses {
     if (!isAnalysisKind(kind) || !validAction) throw fail('Unknown analysis action.');
     if (kind === 'endpoints' && (validAction === 'modify' || validAction === 'duplicate'))
       throw fail('Endpoints discovery can only be rerun or deleted.');
+    if (kind === 'classes' && (validAction === 'rerun' || validAction === 'modify'))
+      throw fail('Classes analyses cannot be regenerated.');
 
     const text = typeof input === 'string' ? input.trim() : '';
     if (validAction === 'modify') {
@@ -194,6 +198,41 @@ export class ProjectSavedAnalyses {
     return { deletedNodeId: nodeId, deletedConnections };
   }
 
+  // Edit the visible class diagram without altering the generated catalog or its citations.
+  editClassDiagram(analysisId: string, action: unknown, targetId: unknown) {
+    const analysis = this.#understanding.classAnalyses?.find(
+      // Match the edited diagram to its own catalog.
+      (entry) => entry.id === analysisId,
+    );
+    if (!analysis) throw fail('Classes analysis not found.', 404);
+
+    if (action === 'reset') {
+      delete analysis.diagram;
+    } else if (action === 'pin' || action === 'remove-class' || action === 'remove-relationship') {
+      const entries = action === 'remove-relationship' ? analysis.relationships : analysis.classes;
+      if (typeof targetId !== 'string' || !entries.some(
+        // Reject references to classes or relationships outside this catalog.
+        (entry) => entry.id === targetId,
+      )) throw fail('Diagram item not found.', 404);
+
+      const diagram = (analysis.diagram ??= {
+        expandedClassIds: [], hiddenClassIds: [], hiddenRelationshipIds: [],
+      });
+      if (action === 'pin') {
+        if (!diagram.expandedClassIds.includes(targetId)) diagram.expandedClassIds.push(targetId);
+        // Re-pinning an explicitly selected class restores it to the diagram.
+        diagram.hiddenClassIds = diagram.hiddenClassIds.filter((id) => id !== targetId);
+      } else {
+        const hidden = action === 'remove-class' ? diagram.hiddenClassIds
+          : diagram.hiddenRelationshipIds;
+        if (!hidden.includes(targetId)) hidden.push(targetId);
+      }
+    } else throw fail('Unknown class diagram action.');
+
+    this.#understanding.updatedAt = new Date().toISOString();
+    return analysis.diagram ?? null;
+  }
+
   // Build revision context without exposing the saved source inventory to the model.
   revisionForJob(job: AnalysisJob, citations: ProjectCitationStore): AnalysisRevision | undefined {
     if (!job.analysisId || job.kind === 'endpoints') return undefined;
@@ -263,6 +302,11 @@ export class ProjectSavedAnalyses {
         id: key,
         requestedQuestion: job.feature,
         createdAt: timestamp,
+      });
+    } else if (stage === 'classes') {
+      key = randomUUID();
+      (understanding.classAnalyses ||= []).push({
+        ...analysisContent(value), ...metadata, id: key, createdAt: timestamp,
       });
     } else if (stage === 'presentation') {
       key = randomUUID();

@@ -63,6 +63,9 @@ const NODE = objectSchema({
   description: TEXT,
   sources: arraySchema(SOURCE, 12),
 });
+const CLASS_DIAGRAM_ID = { ...TEXT, pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 };
+const MAX_CATALOG_CLASSES = 1000;
+const MAX_CATALOG_RELATIONSHIPS = 3000;
 const NEXT_PROMPT = {
   type: 'string',
   minLength: 1,
@@ -265,6 +268,26 @@ export const SCHEMAS = {
       60,
     ),
     notes: arraySchema(objectSchema({ title: TEXT, description: TEXT }), 8),
+  }),
+  classes: objectSchema({
+    nextPrompts: NEXT_PROMPTS,
+    title: { ...TEXT, maxLength: 120 },
+    description: { ...TEXT, maxLength: 1200 },
+    scope: { ...TEXT, maxLength: 600 },
+    classes: arraySchema(objectSchema({
+      id: CLASS_DIAGRAM_ID,
+      name: { ...TEXT, maxLength: 200 },
+      description: { ...TEXT, maxLength: 600 },
+      sources: { ...arraySchema(SOURCE, 4), minItems: 1 },
+    }), MAX_CATALOG_CLASSES),
+    relationships: arraySchema(objectSchema({
+      id: CLASS_DIAGRAM_ID,
+      from: CLASS_DIAGRAM_ID,
+      to: CLASS_DIAGRAM_ID,
+      kind: { type: 'string', enum: ['composition', 'association', 'dependency', 'inheritance'] },
+      description: { ...TEXT, maxLength: 600 },
+      sources: { ...arraySchema(SOURCE, 4), minItems: 1 },
+    }), MAX_CATALOG_RELATIONSHIPS),
   }),
   flow: objectSchema({
     nextPrompts: NEXT_PROMPTS,

@@ -183,6 +183,10 @@
           <span data-icon="architecture"></span>Architecture
           <span class="count" id="architecture-count">0</span>
         </a>
+        <a href="/classes" id="tab-classes">
+          <span data-icon="classes"></span>Classes
+          <span class="count">0</span>
+        </a>
         <a href="/endpoints" id="tab-endpoints">
           <span data-icon="endpoints"></span>Endpoints
         </a>
@@ -268,7 +272,7 @@
         <fieldset data-assistant class="assistant-field">
           <legend>AI assistant</legend>
           <div class="assistant-setting-row">
-            <div class="assistant-options" hidden>
+            <div class="assistant-options segmented-options" hidden>
               <label>
                 <input type="radio" name="settings-assistant" value="codex">
                 <span>Codex</span>
@@ -483,7 +487,7 @@
         <div class="source-heading"><div><span class="eyebrow" id="action-project"></span><h2 id="action-title"></h2></div><button type="button" id="close-action" class="icon-button" aria-label="Close confirmation">×</button></div>
         <div class="action-dialog-body"><p id="action-description"></p><p id="action-usage"></p><p id="action-result"></p></div>
         <div class="action-dialog-buttons">
-          <button class="button" value="no" autofocus>No, go back</button>
+          <button class="button" id="cancel-action" value="no" autofocus>No, go back</button>
           <button class="button primary" id="confirm-action" value="yes" data-local-confirm>
             Yes, proceed
           </button>
@@ -622,6 +626,31 @@
       <div id="node-body" class="node-dialog-body"></div>
       <div class="node-dialog-footer"><p id="node-delete-error" role="alert"></p><button type="button" id="delete-node" class="button danger">Delete node</button></div>
     </dialog>
+    <dialog id="class-details-dialog" aria-labelledby="class-details-title">
+      <div class="source-heading">
+        <div class="class-details-heading">
+          <h2 id="class-details-title"></h2>
+          <span class="class-details-kind">Class</span>
+        </div>
+        <button
+          type="button"
+          id="close-class-details"
+          class="icon-button"
+          aria-label="Close class details"
+          autofocus
+        >×</button>
+      </div>
+      <div id="class-details-body" class="node-dialog-body"></div>
+      <div class="node-dialog-footer class-details-footer">
+        <p id="class-diagram-error" role="alert"></p>
+        <div id="class-details-actions"></div>
+      </div>
+    </dialog>
+    <dialog
+      id="class-relationship-dialog"
+      aria-labelledby="class-relationship-title"
+      aria-describedby="class-relationship-description"
+    ></dialog>
     <dialog id="delete-node-dialog" aria-labelledby="delete-node-title" aria-describedby="delete-node-description">
       <form method="dialog">
         <div class="source-heading"><div><span class="eyebrow">EDIT SAVED DIAGRAM</span><h2 id="delete-node-title">Delete node?</h2></div><button type="button" id="close-delete-node" class="icon-button" aria-label="Close delete confirmation">×</button></div>

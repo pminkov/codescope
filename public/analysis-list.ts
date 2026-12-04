@@ -31,6 +31,7 @@ export function getAnalysisEntries(project: BrowserProject) {
 
   for (const [collection, tab, label, icon] of [
     ['architectures', 'architecture', 'Architecture', 'architecture'],
+    ['classAnalyses', 'classes', 'Classes', 'classes'],
     ['flows', 'flows', 'Code flow', 'flow'],
     ['areaAnalyses', 'areas', 'Areas', 'areas'],
     ['nounAnalyses', 'nouns', 'Nouns', 'nouns'],

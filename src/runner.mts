@@ -199,6 +199,7 @@ export async function createSnapshot(
 function analysisHistory(understanding: Partial<ProjectUnderstanding>) {
   const groups: Record<string, SavedResult[]> = {
     architecture: understanding.architectures || [],
+    classes: understanding.classAnalyses || [],
     nouns: understanding.nounAnalyses || [],
     areas: understanding.areaAnalyses || [],
     flows: understanding.flows || [],
@@ -325,6 +326,23 @@ export function buildAnalysisTask(stage: AnalysisStage, feature?: string | null)
       'do not embed bracketed citation markers in prose.',
     ].join(' '),
     architecture: `${feature ? `Answer this user-requested architecture question with a focused component diagram: ${JSON.stringify(feature)}. Show the relevant subsystem and its internal components; include surrounding systems only where they explain a boundary or dependency. Use a concise title describing this view. If the requested subsystem cannot be found, explain where you looked and what is missing, with source evidence, rather than inventing an implementation.` : 'Describe the overall system design as an arbitrary graph of components and their connections.'} Model what this project actually is: a library, CLI, app, collection of scripts, documentation folder, or multiple systems. Do not assume a browser, database, cloud provider, or external API exists. Include source citations for implemented nodes and edges. Mark connections that cannot be verified as inferred. A directory without runnable code can have a simple document/data component with no edges.`,
+    classes: [
+      'Inventory the classes defined in this project, including isolated and nested classes.',
+      'Search the available implementation files systematically and cite each declaration.',
+      'Use actual class names and qualify similar names where necessary. Assign unique IDs.',
+      'Skip imported library classes and invented class equivalents for functions or modules.',
+      'Record source-backed relationships between catalog entries, with unique relationship',
+      'IDs, descriptions, and citations that show the relationship and its direction.',
+      'Use composition from the owner to a part whose lifetime it controls exclusively.',
+      'Use association from a class to an independently owned instance it retains, such as',
+      'an injected constructor reference. Use dependency from a class to one it receives or',
+      'uses temporarily, such as a method parameter it does not retain.',
+      'Use inheritance from a subclass to its base class. A reference or construction alone',
+      'does not demonstrate exclusive ownership. For the same pair and kind, combine evidence',
+      'into one relationship. Include distinct kinds only when the code supports them.',
+      'Describe any material limits on coverage in scope. If no classes are present, return',
+      'empty classes and relationships with a description of what you inspected.',
+    ].join(' '),
     flow: `Trace the user-requested feature: ${JSON.stringify(feature)}. Follow actual calls and request boundaries in source order. Do not invent a feature or functions that do not exist. If no implementation can be found, provide a single phase explaining where you searched and why it is not implemented, using real source evidence. Copy actual function names and separate external actions from repository calls. Step IDs must be unique across all phases.`,
     nouns: `Identify the main nouns in ${feature ? `this requested scope: ${JSON.stringify(feature)}` : 'the whole project'}. Nouns are the project's meaningful domain entities and concepts, such as Project, Job, or Analysis in a code analysis tool. Discover them from the code; do not merely list classes, variables, folders, technologies, or every grammatical noun. Explain each noun in plain language, its responsibilities, and its source-backed relationships to other nouns. Use names from the project where possible. Give every noun a unique ID and cite its definition or implementation. Relationships must reference nouns in this result and include evidence. For a focused request, keep the analysis within that area; include neighboring concepts only to explain a relevant relationship. State the actual scope and any coverage gaps. If the requested area does not exist or contains no identifiable concepts, return empty nouns and relationships and explain what you inspected in the description and notes. Do not invent entities or relationships.`,
     sequence: `Create a sequence diagram for this requested interaction: ${JSON.stringify(feature)}. Follow actual calls, responses, and asynchronous handoffs in temporal order, including the initiating action and final outcome. Choose at most ten meaningful participants (actors, components, processes, or storage), ordered left to right by first involvement. Give participants unique IDs and reference them in every message's from and to fields. Use call for requests/calls, return for replies, and event for asynchronous handoffs or notifications; self calls are allowed. Keep labels short; put explanations and exact source citations in each message. Mark unverifiable messages inferred. Use condition to label optional, failure, or repeated interactions (for example, "While the job is active"), otherwise null. Distinguish alternative paths from the main success path explicitly; do not imply mutually exclusive branches happen consecutively. Explain significant concurrency, loops, and uncertainty in notes. Cite repository participants where implemented; external actors can have empty sources. Do not invent functions, services, or behavior. If the requested interaction is absent, return empty participants and messages with source-backed explanations of what you inspected.`,
@@ -487,6 +505,26 @@ function validateStageResult(
         throw new Error('Architecture connection points to an unknown component.');
       if (!edge.inferred && !edge.sources.length)
         throw new Error('Architecture connections need source evidence or an inferred marker.');
+    }
+  }
+
+  if (stage === 'classes') {
+    const ids = new Set<string>();
+    for (const entry of value.classes) {
+      if (ids.has(entry.id)) throw new Error('Class IDs must be unique.');
+      ids.add(entry.id);
+    }
+
+    const relationshipIds = new Set<string>();
+    const pairs = new Set<string>();
+    for (const { id, from, to, kind } of value.relationships) {
+      if (!ids.has(from) || !ids.has(to))
+        throw new Error('Class relationship points to an unknown class.');
+      const pair = `${from}:${to}:${kind}`;
+      if (relationshipIds.has(id) || pairs.has(pair))
+        throw new Error('Class relationships must have unique IDs and endpoint/type combinations.');
+      relationshipIds.add(id);
+      pairs.add(pair);
     }
   }
 

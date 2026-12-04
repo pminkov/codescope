@@ -79,6 +79,11 @@ const ICONS = {
     <rect x="16" y="16" width="6" height="5" rx="1" />
     <path d="M12 8v4M5 16v-4h14v4" />
   `,
+  classes: /* HTML */ `
+    <rect x="3" y="3" width="8" height="8" rx="1" />
+    <rect x="13" y="13" width="8" height="8" rx="1" />
+    <path d="M3 6h8m2 10h8M7 11v6h6" />
+  `,
   browser: /* HTML */ `
     <rect x="2" y="3" width="20" height="18" rx="2" />
     <path d="M2 8h20M5 5.5h1m2 0h1" />

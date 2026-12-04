@@ -1,9 +1,11 @@
-import type { AnalysisMetadata, CitationExcerpt } from '../shared/analysis.js';
+import type {
+  AnalysisMetadata, CitationExcerpt, ClassDiagramAction, ClassDiagramState,
+} from '../shared/analysis.js';
 import type { DirectoryNode, FileNode, ScanProgress } from '../shared/code-scan.js';
 import type { AssistantStatus, JobPromptFile, JobPrompts, StorageSettings } from '../shared/project.js';
 import type {
-  Architecture, AreaAnalysis, BrowserComparison, BrowserJob, BrowserProject, JsonSchemaAnalysis,
-  NounAnalysis, Presentation, ProjectSummary, Sequence,
+  Architecture, AreaAnalysis, BrowserComparison, BrowserJob, BrowserProject, ClassAnalysis,
+  JsonSchemaAnalysis, NounAnalysis, Presentation, ProjectSummary, Sequence,
 } from './browser-types.js';
 import { errorMessage, findElement, requireElement } from './ui/dom.js';
 
@@ -34,6 +36,10 @@ import {
   renderPresentationNotes,
 } from './views/presentations.js';
 import { renderArchitectureView, renderNodeDetails } from './views/architecture.js';
+import {
+  getClassDiagram, renderClassDetails, renderClassDetailsActions, renderClassesView,
+  renderClassRelationshipHelp,
+} from './views/classes.js';
 import { renderAllAnalysesView } from './views/all-analyses.js';
 import { renderNewAnalysisView } from './views/new-analysis.js';
 import { renderJobProgress, renderLastAnalysis } from './views/job-progress.js';
@@ -47,7 +53,7 @@ import {
   isActiveJob,
 } from './job-progress.js';
 import { setupSequenceZoom, type SequenceZoomPreference } from './sequence-diagram.js';
-import { routeGraphEdges } from './graph-routing.js';
+import { routeGraphEdges, type RoutedGraph } from './graph-routing.js';
 import {
   ANALYSIS_TYPES, DEFAULT_PROJECT_TAB, MAX_ANALYSIS_TITLE_LENGTH, PROJECT_TABS, getProjectTabCounts,
   isAnalysisKind, isProjectTab, type AnalysisKind, type ProjectTab, type TabCounts,
@@ -62,6 +68,13 @@ interface DirectoryState {
   expanded: Set<string>;
   query: string;
   selection?: string;
+}
+
+interface ClassDetailsVisit {
+  id: string;
+  direction?: string;
+  expanded: ReadonlySet<string>;
+  scrollTop: number;
 }
 
 interface ProjectTabItem {
@@ -106,6 +119,8 @@ const hiddenScanLanguages = new Set<string>();
 let sourceRequest = 0;
 const detailState = new Map<string, boolean>();
 let diagramObserver: ResizeObserver | undefined;
+let openClassCatalogId: string | undefined;
+const classDetailsHistory: ClassDetailsVisit[] = [];
 let disposeSequenceZoom: (() => void) | undefined;
 const sequenceZoomPreferences = new Map<string, SequenceZoomPreference>();
 let projects: ProjectSummary[] = [];
@@ -153,6 +168,7 @@ const modificationDrafts = new Map<string, string>();
 const JOB_TYPE_LABELS: Partial<Record<BrowserJob['stage'], string>> = {
   directories: 'Directories',
   architecture: 'Architecture',
+  classes: 'Classes',
   flow: 'Code flow',
   nouns: 'Nouns',
   areas: 'Areas',
@@ -164,6 +180,8 @@ const JOB_TYPE_LABELS: Partial<Record<BrowserJob['stage'], string>> = {
 const JOB_TABS: Partial<Record<BrowserJob['kind'], AnalysisKind>> = {
   flow: 'flows', sequence: 'sequences', presentation: 'presentations',
 };
+const CHECKED_CLASS_CONNECTION_DIRECTION = 'input[name="class-connection-direction"]:checked';
+const CLASS_DETAILS_BACK = '[data-class-details-back]';
 const dialogStack = setupDialogStack();
 
 // Describe the actual selected result, including the UI's default selections.
@@ -852,17 +870,16 @@ function getSelectedArchitecture(): Architecture | undefined {
 }
 
 // Measure diagram cards and update SVG connection paths.
-function drawGraphEdges() {
-  const canvas = findElement('.graph-canvas');
-  const graph = getSelectedArchitecture();
-  if (!canvas || !graph) return;
+function drawGraphEdges(canvas: HTMLElement, graph: RoutedGraph) {
+  if (!canvas.isConnected) return;
   const bounds = canvas.getBoundingClientRect();
-  const svg = requireElement<SVGSVGElement>('.graph-edges');
+  const svg = requireElement<SVGSVGElement>('.graph-edges', canvas);
   svg.setAttribute('viewBox', `0 0 ${bounds.width} ${bounds.height}`);
   const nodes = graph.nodes.map(
     // Convert each component's DOM bounds into canvas coordinates.
     (node) => {
-      const rect = requireElement(`#graph-node-${CSS.escape(node.id)}`).getBoundingClientRect();
+      const card = requireElement(`#graph-node-${CSS.escape(node.id)}`, canvas);
+      const rect = card.getBoundingClientRect();
       return {
         id: node.id,
         x: rect.left - bounds.left,
@@ -884,11 +901,20 @@ function renderArchitecture(project: BrowserProject) {
     projectUrl,
     actionsBusy: isAnalysisBusy(),
   });
-  if (!graph) return;
-  diagramObserver = new ResizeObserver(drawGraphEdges);
-  diagramObserver.observe(requireElement('.graph-canvas'));
+  if (graph) observeGraph(graph);
+}
 
-  for (const target of document.querySelectorAll('.graph-node, [data-edge]')) {
+// Measure and highlight graph connections within the active view.
+function observeGraph(graph: RoutedGraph) {
+  const view = requireElement('#view');
+  const canvas = requireElement('.graph-canvas', view);
+  diagramObserver = new ResizeObserver(
+    // Redraw against the mounted cards after layout or resize.
+    () => drawGraphEdges(canvas, graph),
+  );
+  diagramObserver.observe(canvas);
+
+  for (const target of view.querySelectorAll('.graph-node, [data-edge]')) {
     for (const event of ['mouseenter', 'mouseleave', 'focusin', 'focusout'])
       // Update connection highlighting when hover or keyboard focus changes.
       target.addEventListener(event, () => highlightGraphEdges(graph));
@@ -896,7 +922,7 @@ function renderArchitecture(project: BrowserProject) {
 }
 
 // Highlight connections belonging to active components or connection rows.
-function highlightGraphEdges(graph: NonNullable<ReturnType<typeof getSelectedArchitecture>>) {
+function highlightGraphEdges(graph: RoutedGraph) {
   const active = new Set(
     graph.nodes
       .filter(
@@ -920,6 +946,203 @@ function highlightGraphEdges(graph: NonNullable<ReturnType<typeof getSelectedArc
     highlighted ||= enabled;
   });
   findElement('.graph-canvas')?.classList.toggle('is-highlighting', highlighted);
+}
+
+// Resolve the Classes catalog selected by the current tab URL.
+function getSelectedClassesAnalysis(): ClassAnalysis | undefined {
+  const analyses = data?.classAnalyses || [];
+  return analyses.find(
+    // Keep separate saved catalogs addressable by ID.
+    (analysis) => analysis.id === currentRoute().selection,
+  ) ?? analyses[0];
+}
+
+// Show the starting catalog or attach graph behavior to the edited diagram.
+function renderClasses(project: BrowserProject) {
+  const analysis = getSelectedClassesAnalysis();
+  const graph = analysis && getClassDiagram(analysis);
+  const showCatalog = openClassCatalogId === analysis?.id;
+  requireElement('#view').innerHTML = renderClassesView(project, analysis, graph, showCatalog, {
+    projectUrl, actionsBusy: isAnalysisBusy(),
+  });
+  if (graph?.nodes.length && !showCatalog) observeGraph(graph);
+}
+
+// Capture the current connection tab, disclosures, and scroll position for a class.
+function captureClassDetailsVisit(id: string, body: HTMLElement): ClassDetailsVisit {
+  const direction = findElement<HTMLInputElement>(CHECKED_CLASS_CONNECTION_DIRECTION, body)?.value;
+  const expanded = new Set<string>();
+  const disclosures = body.querySelectorAll<HTMLButtonElement>(
+    '[data-class-connection-details][aria-expanded="true"]',
+  );
+  for (const disclosure of disclosures) {
+    const relationshipId = disclosure.dataset.classConnectionDetails;
+    if (relationshipId) expanded.add(relationshipId);
+  }
+
+  return { id, direction, expanded, scrollTop: body.scrollTop };
+}
+
+// Open a class's relationships and remember visits made within this dialog.
+function openClassDetails(
+  id?: string,
+  { focusConnectionPin, backVisit }: {
+    focusConnectionPin?: string;
+    backVisit?: ClassDetailsVisit;
+  } = {},
+) {
+  if (currentRoute().tab !== 'classes') return;
+  const analysis = getSelectedClassesAnalysis();
+  const entry = analysis?.classes.find(
+    // Resolve cards and relationship links against the selected catalog.
+    (item) => item.id === id,
+  );
+  if (!analysis || !entry) return;
+
+  const dialog = requireElement<HTMLDialogElement>('#class-details-dialog');
+  const body = requireElement('#class-details-body');
+  const route = currentRouteLocation();
+  const currentId = dialog.open && dialog.dataset.route === route &&
+    dialog.dataset.analysisId === analysis.id ? dialog.dataset.classId : undefined;
+  let visit = backVisit;
+  if (!currentId) classDetailsHistory.length = 0;
+  else if (!backVisit) {
+    // Refreshes preserve the current view without becoming a separate visit.
+    const current = captureClassDetailsVisit(currentId, body);
+    if (currentId === entry.id) visit = current;
+    else classDetailsHistory.push(current);
+  }
+
+  const graph = getClassDiagram(analysis);
+  const busy = isAnalysisBusy();
+  dialog.dataset.route = route;
+  dialog.dataset.analysisId = analysis.id;
+  dialog.dataset.classId = entry.id;
+  requireElement('#class-details-title').textContent = entry.name;
+  requireElement('#class-diagram-error').textContent = '';
+  const actions = requireElement('#class-details-actions');
+  actions.innerHTML = renderClassDetailsActions(entry, graph, busy, classDetailsHistory.length > 0);
+  body.innerHTML = renderClassDetails(analysis, entry, graph, busy, visit);
+  body.scrollTop = visit?.scrollTop ?? 0;
+  if (IS_DEMO) updateDemoSourceControls(dialog);
+
+  if (dialog.open) {
+    const activeDirection = findElement<HTMLInputElement>(CHECKED_CLASS_CONNECTION_DIRECTION, body);
+    const panel = document.getElementById(activeDirection?.getAttribute('aria-controls') ?? '');
+    const pin = focusConnectionPin && panel && findElement<HTMLElement>(
+      `[data-class-connection-pin="${CSS.escape(focusConnectionPin)}"]`, panel,
+    );
+    const back = backVisit && findElement(CLASS_DETAILS_BACK, actions);
+    const returnLink = backVisit && currentId && panel && findElement(
+      `[data-class-id="${CSS.escape(currentId)}"]`, panel,
+    );
+    const focusTarget = pin || (focusConnectionPin && activeDirection) || back || returnLink ||
+      requireElement<HTMLElement>('#close-class-details');
+    focusTarget.focus({ preventScroll: true });
+  } else dialog.showModal();
+}
+
+// Pop the previous class from this dialog's visit history.
+function goBackInClassDetails() {
+  const dialog = requireElement<HTMLDialogElement>('#class-details-dialog');
+  if (!dialog.open || dialog.dataset.route !== currentRouteLocation() ||
+    dialog.dataset.analysisId !== getSelectedClassesAnalysis()?.id) return;
+
+  const backVisit = classDetailsHistory.pop();
+  if (backVisit) openClassDetails(backVisit.id, { backVisit });
+}
+
+// Show the notation guide above the diagram or the already open class details dialog.
+function openClassRelationshipHelp(kind?: string) {
+  if (currentRoute().tab !== 'classes') return;
+  const dialog = requireElement<HTMLDialogElement>('#class-relationship-dialog');
+  const markup = renderClassRelationshipHelp(kind);
+  if (!markup || dialog.open) return;
+
+  dialog.dataset.route = currentRouteLocation();
+  dialog.innerHTML = markup;
+  dialog.showModal();
+}
+
+// Browse a saved catalog while retaining the current diagram.
+function toggleClassCatalog() {
+  const analysis = getSelectedClassesAnalysis();
+  if (!analysis || currentRoute().tab !== 'classes') return;
+  openClassCatalogId = analysis.id === openClassCatalogId ? undefined : analysis.id;
+  render();
+  findElement('[data-toggle-class-catalog]')?.focus({ preventScroll: true });
+}
+
+// Save one diagram action and redraw it only for the project and result that initiated it.
+async function editClassDiagram(
+  action: ClassDiagramAction, targetId?: string, connectionId?: string,
+) {
+  const { id, tab } = currentRoute();
+  const analysis = getSelectedClassesAnalysis();
+  if (!id || tab !== 'classes' || !analysis || data?.id !== id || isAnalysisBusy() ||
+    deletingProject || blockDemoAction()) return;
+
+  const route = currentRouteLocation();
+  if (action === 'reset') {
+    const confirmed = await showActionConfirmation({
+      title: 'Reset diagram?',
+      description: 'This clears all pins and diagram edits and returns you to the class catalog.',
+      confirmLabel: 'Reset diagram',
+      cancelLabel: 'Cancel',
+    });
+    if (!confirmed || currentRouteLocation() !== route || data?.id !== id ||
+      getSelectedClassesAnalysis()?.id !== analysis.id || isAnalysisBusy() || deletingProject)
+      return;
+  }
+
+  const dialog = requireElement<HTMLDialogElement>('#class-details-dialog');
+  const detailsClassId = dialog.open ? dialog.dataset.classId : undefined;
+  // Keep the dialog open when a connection row changes diagram membership.
+  const keepClassDetails = Boolean(detailsClassId && connectionId);
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-class-action]:enabled');
+  for (const button of buttons) button.disabled = true;
+  requireElement('#class-diagram-error').textContent = '';
+  analysisActionPending = true;
+  let saved = false;
+
+  try {
+    const path = `classes/${encodeURIComponent(analysis.id)}/diagram`;
+    const { diagram } = await postJson<{ diagram: ClassDiagramState | null }>(
+      projectApiUrl(path, id), { action, targetId },
+    );
+    if (data?.id !== id || currentRoute().id !== id) return;
+    const current = data.classAnalyses.find(
+      // Apply the edit even if the user switched views while its request was pending.
+      (entry) => entry.id === analysis.id,
+    );
+    if (current) current.diagram = diagram ?? undefined;
+    if (currentRouteLocation() === route) {
+      if (action === 'pin' || action === 'reset') openClassCatalogId = undefined;
+      if (!keepClassDetails) dialog.close();
+    }
+    saved = true;
+    await loadCurrentProject({ quiet: true });
+  } catch (error) {
+    if (currentRouteLocation() !== route) return;
+    if (dialog.open) requireElement('#class-diagram-error').textContent = errorMessage(error);
+    else showError(errorMessage(error));
+  } finally {
+    analysisActionPending = false;
+    for (const button of buttons) button.disabled = isAnalysisBusy();
+    if (saved && currentRoute().id === id) {
+      render();
+      if (currentRouteLocation() === route) {
+        if (keepClassDetails && dialog.open) {
+          const focus = dialog.dataset.classId === detailsClassId ? connectionId : undefined;
+          openClassDetails(dialog.dataset.classId, { focusConnectionPin: focus });
+        } else {
+          const pin = action === 'pin' && targetId
+            ? findElement<HTMLElement>(`#graph-node-${CSS.escape(targetId)}`) : undefined;
+          (pin || findElement<HTMLElement>('#class-diagram-title, #class-catalog-title'))?.focus();
+        }
+      }
+    }
+  }
 }
 
 // Open the selected component's details and related connections.
@@ -1159,6 +1382,16 @@ function render() {
     nounDialog.close();
   }
   const nodeDialog = requireElement<HTMLDialogElement>('#node-dialog');
+  const relationshipDialog = requireElement<HTMLDialogElement>('#class-relationship-dialog');
+  if (relationshipDialog.open && (tab !== 'classes' ||
+    relationshipDialog.dataset.route !== currentRouteLocation())) relationshipDialog.close();
+  const classDialog = requireElement<HTMLDialogElement>('#class-details-dialog');
+  if (classDialog.open && (tab !== 'classes' ||
+    classDialog.dataset.route !== currentRouteLocation() ||
+    classDialog.dataset.analysisId !== getSelectedClassesAnalysis()?.id)) {
+    requireElement<HTMLDialogElement>('#source-dialog').close();
+    classDialog.close();
+  }
   const modificationDialog = requireElement<HTMLDialogElement>('#modify-analysis-dialog');
   if (modificationDialog.open && modificationDialog.dataset.route !== currentRouteLocation())
     modificationDialog.close('cancel');
@@ -1177,6 +1410,7 @@ function render() {
     requireElement('#view').innerHTML = renderNewAnalysisView(counts, isAnalysisBusy());
   else if (tab === 'flows') renderFlows(data);
   else if (tab === 'architecture') renderArchitecture(data);
+  else if (tab === 'classes') renderClasses(data);
   else if (tab === 'areas') renderAreas(data);
   else if (tab === 'nouns') renderNouns(data);
   else if (tab === 'endpoints') renderEndpoints(data);
@@ -1896,34 +2130,59 @@ async function loadCurrentProject({
   }
 }
 
-// Explain project deletion and wait for explicit confirmation.
-function confirmProjectDeletion() {
+// Fill the shared confirmation dialog and accept only its explicit confirm button.
+function showActionConfirmation({
+  title, description, confirmLabel, cancelLabel = 'No, go back',
+  usage = '', result = '', confirmClass = 'button danger',
+}: {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  cancelLabel?: string;
+  usage?: string;
+  result?: string;
+  confirmClass?: string;
+}) {
   const dialog = requireElement<HTMLDialogElement>('#action-dialog');
   if (!data || dialog.open) return Promise.resolve(false);
   requireElement('#action-project').textContent = data.name;
-  requireElement('#action-title').textContent = 'Delete project?';
-  requireElement('#action-description').textContent =
-    `Delete “${data.name}” from CodeScope? This removes its saved explanations, diagrams, ` +
-    'flows, areas, noun and endpoint analyses, sequences, presentations, JSON Schema analyses, ' +
-    'and debugging job history. ' +
-    'This cannot be undone.';
-  requireElement('#action-usage').textContent =
-    'Any queued or running analysis for this project will be stopped.';
-  requireElement('#action-result').textContent = data.root
-    ? `Your source directory stays in place: ${data.root}.`
-    : 'Your source directory stays in place.';
-  requireElement<HTMLButtonElement>('#confirm-action').textContent = 'Yes, delete project';
-  requireElement<HTMLButtonElement>('#confirm-action').className = 'button danger';
+  requireElement('#action-title').textContent = title;
+  requireElement('#action-description').textContent = description;
+  requireElement('#cancel-action').textContent = cancelLabel;
+  const usageText = requireElement('#action-usage');
+  usageText.textContent = usage;
+  usageText.hidden = !usage;
+  const resultText = requireElement('#action-result');
+  resultText.textContent = result;
+  resultText.hidden = !result;
+  const confirmButton = requireElement<HTMLButtonElement>('#confirm-action');
+  confirmButton.textContent = confirmLabel;
+  confirmButton.className = confirmClass;
   dialog.returnValue = '';
 
   return new Promise<boolean>(
-    // Wait for the project action dialog to close.
+    // Wait for the confirmation dialog to close.
     (resolve) => {
-      // Accept the project action only when the dialog returns yes.
+      // Cancel, Escape, and closing the backdrop all leave the action unconfirmed.
       dialog.addEventListener('close', () => resolve(dialog.returnValue === 'yes'), { once: true });
       dialog.showModal();
     },
   );
+}
+
+// Explain the consequences of deleting the current project.
+function confirmProjectDeletion() {
+  if (!data) return Promise.resolve(false);
+  return showActionConfirmation({
+    title: 'Delete project?',
+    description: `Delete “${data.name}” from CodeScope? This removes its saved explanations, ` +
+      'diagrams, flows, areas, noun and endpoint analyses, sequences, presentations, JSON Schema ' +
+      'analyses, and debugging job history. This cannot be undone.',
+    usage: 'Any queued or running analysis for this project will be stopped.',
+    result: data.root ? `Your source directory stays in place: ${data.root}.`
+      : 'Your source directory stays in place.',
+    confirmLabel: 'Yes, delete project',
+  });
 }
 
 // Resolve the selected result's title by its stable ID.
@@ -1940,27 +2199,14 @@ function analysisTitle(kind: AnalysisKind, id?: string) {
 
 // Confirm removal of one saved analysis using the shared confirmation dialog.
 function confirmAnalysisDeletion(title: string) {
-  const dialog = requireElement<HTMLDialogElement>('#action-dialog');
-  if (!data || dialog.open) return Promise.resolve(false);
-  requireElement('#action-project').textContent = data.name;
-  requireElement('#action-title').textContent = 'Delete analysis?';
-  requireElement('#action-description').textContent =
-    `Delete “${title}”? This removes its saved result and cannot be undone.`;
-  requireElement('#action-usage').textContent =
-    'Your other analyses and source files stay in place.';
-  requireElement('#action-result').textContent = 'You can run a new analysis later.';
-  requireElement<HTMLButtonElement>('#confirm-action').textContent = 'Delete analysis';
-  requireElement('#confirm-action').className = 'button danger delete-analysis-confirm';
-  dialog.returnValue = '';
-
-  return new Promise<boolean>(
-    // Wait for the selected analysis confirmation to close.
-    (resolve) => {
-      // Accept only the explicit delete button, including keyboard submission.
-      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'yes'), { once: true });
-      dialog.showModal();
-    },
-  );
+  return showActionConfirmation({
+    title: 'Delete analysis?',
+    description: `Delete “${title}”? This removes its saved result and cannot be undone.`,
+    usage: 'Your other analyses and source files stay in place.',
+    result: 'You can run a new analysis later.',
+    confirmLabel: 'Delete analysis',
+    confirmClass: 'button danger delete-analysis-confirm',
+  });
 }
 
 // Build the endpoint for one saved analysis rather than starting a new result.
@@ -1992,7 +2238,7 @@ function chooseNewAnalysis(kind?: string) {
   if (!data || deletingProject || isAnalysisBusy() || newAnalysisDialog.open ||
     id !== data.id || tab !== 'new-analysis') return;
 
-  if (!type.field && !getProjectTabCounts(data)[kind]) {
+  if (!type.field && (!type.rerunTitle || !getProjectTabCounts(data)[kind])) {
     runAnalysisAction('run', kind);
     return;
   }
@@ -2935,6 +3181,35 @@ document.addEventListener('click', (event) => {
   if (target.closest('[data-analysis-changes]')) openAnalysisChanges();
   const node = target.closest<HTMLButtonElement>('button[data-node]');
   if (node) openNodeDetails(node.dataset.node);
+  const connectionRow = target.closest('.class-detail-connection-row');
+  const rowButton = connectionRow && target.closest('button');
+  // Clicks on the row background use the same disclosure as the Details button.
+  if (connectionRow && (!rowButton || rowButton.hasAttribute('data-class-connection-details'))) {
+    const disclosure = requireElement<HTMLButtonElement>(
+      '[data-class-connection-details]', connectionRow,
+    );
+    const details = document.getElementById(disclosure.getAttribute('aria-controls') ?? '');
+    if (details) {
+      details.hidden = !details.hidden;
+      disclosure.setAttribute('aria-expanded', String(!details.hidden));
+    }
+    return;
+  }
+  const relationship = target.closest<HTMLButtonElement>('button[data-class-relationship]');
+  if (relationship) openClassRelationshipHelp(relationship.dataset.classRelationship);
+  if (target.closest(CLASS_DETAILS_BACK)) {
+    goBackInClassDetails();
+    return;
+  }
+  const classCard = target.closest<HTMLButtonElement>('button[data-class-id]');
+  if (classCard) openClassDetails(classCard.dataset.classId);
+  if (target.closest('[data-toggle-class-catalog]')) toggleClassCatalog();
+  const classEdit = target.closest<HTMLButtonElement>('button[data-class-action]:enabled');
+  if (!classEdit) return;
+  const { classAction, classTarget, classConnectionPin } = classEdit.dataset;
+  if (classAction === 'pin' || classAction === 'remove-class' ||
+    classAction === 'remove-relationship' || classAction === 'reset')
+    editClassDiagram(classAction, classTarget, classConnectionPin);
 });
 
 // Switch between the actual inputs generated for this job's analysis stages.
@@ -3076,6 +3351,20 @@ requireElement<HTMLDialogElement>('#delete-node-dialog')
   .addEventListener('click', (event) => closeOnBackdrop(event, 'no'));
 // Close component details only for clicks outside their bounds.
 requireElement<HTMLDialogElement>('#node-dialog').addEventListener('click', closeOnBackdrop);
+
+// Close class details from the close button.
+requireElement('#close-class-details').addEventListener('click', () =>
+  requireElement<HTMLDialogElement>('#class-details-dialog').close(),
+);
+
+// Dismiss class details only when a backdrop click falls outside the dialog.
+requireElement<HTMLDialogElement>('#class-details-dialog')
+  .addEventListener('click', closeOnBackdrop);
+
+// Dismiss relationship help from its backdrop without closing any underlying dialog.
+requireElement<HTMLDialogElement>('#class-relationship-dialog')
+  .addEventListener('click', closeOnBackdrop);
+
 // Cancel a project action from its close button.
 requireElement<HTMLButtonElement>('#close-action').addEventListener('click', () =>
   requireElement<HTMLDialogElement>('#action-dialog').close('no'),

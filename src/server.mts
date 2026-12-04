@@ -22,6 +22,7 @@ const SAVED_ANALYSIS_ACTION_ROUTE =
 const PRESENTATION_EXPORT_ROUTE = /^presentations\/([a-zA-Z0-9_-]+)\/export$/;
 const DIAGRAM_NODE_DELETION_ROUTE =
   /^architecture\/([a-zA-Z0-9_-]+)\/nodes\/([a-zA-Z0-9_-]+)\/delete$/;
+const CLASS_DIAGRAM_ROUTE = /^classes\/([a-zA-Z0-9_-]+)\/diagram$/;
 
 const RESPONSE_HEADERS = {
   'Cache-Control': 'no-store',
@@ -35,6 +36,7 @@ const MAX_REQUEST_BODY_BYTES = 65536;
 const ANALYSIS_INPUT_FIELDS = {
   directories: 'feature',
   architecture: 'question',
+  classes: 'scope',
   flows: 'feature',
   nouns: 'scope',
   areas: 'scope',
@@ -222,6 +224,9 @@ export class CodeScopeApp {
     if (nodeDeletion)
       return this.#handleDiagramNodeDeletion(context, id, nodeDeletion[1], nodeDeletion[2]);
 
+    const classDiagram = route.match(CLASS_DIAGRAM_ROUTE);
+    if (classDiagram) return this.#handleClassDiagramEdit(context, id, classDiagram[1]);
+
     return this.#serveBrowserAsset(context);
   }
 
@@ -335,6 +340,15 @@ export class CodeScopeApp {
     if (request.method !== 'POST') throw fail('Use POST to delete a diagram node.', 405);
     await readJsonBody(request);
     return json(await this.#store.deleteArchitectureNode(id, diagramId, nodeId));
+  }
+
+  // Apply one edit to a saved classes diagram.
+  async #handleClassDiagramEdit(
+    { request, json }: RequestContext, id: string, analysisId: string,
+  ) {
+    if (request.method !== 'POST') throw fail('Use POST to edit the class diagram.', 405);
+    const { action, targetId } = await readJsonBody(request);
+    return json({ diagram: await this.#store.editClassDiagram(id, analysisId, action, targetId) });
   }
 
   // Serve the browser entry page and explicitly allowed assets.

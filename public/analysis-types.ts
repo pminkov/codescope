@@ -3,7 +3,7 @@ import type { ProjectView } from '../shared/project.js';
 
 export type AnalysisKind =
   'areas' | 'presentations' | 'nouns' | 'sequences' | 'architecture' | 'endpoints' | 'flows' |
-  'json-schemas' | 'directories';
+  'json-schemas' | 'classes' | 'directories';
 export type ProjectTab = AnalysisKind | 'new-analysis' | 'code-scan' | 'all';
 export type TabCounts = Partial<Record<ProjectTab, number>>;
 
@@ -67,6 +67,12 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     placeholder: 'How does authentication fit together?',
     submit: 'Generate diagram',
   },
+  classes: {
+    label: 'Classes', icon: 'classes', collection: 'classAnalyses',
+    description: 'Discover classes and pin the ones you want to explore in a UML diagram.',
+    title: 'Discover classes',
+    shortAction: 'Discover',
+  },
   endpoints: {
     label: 'Endpoints', icon: 'endpoints', collection: 'endpointAnalyses',
     shortAction: 'Discover', savedName: 'endpoint analysis',
@@ -103,7 +109,8 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
 
 export const DEFAULT_PROJECT_TAB = 'code-scan';
 export const RENAMABLE_ANALYSIS_KINDS = new Set<string>([
-  'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'json-schemas', 'flows',
+  'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'classes',
+  'json-schemas', 'flows',
 ]);
 export const MAX_ANALYSIS_TITLE_LENGTH = 120;
 export const PROJECT_TABS: ProjectTab[] = [

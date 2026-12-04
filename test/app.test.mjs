@@ -15,6 +15,7 @@ import { runCodex, createSnapshot, validateAnalysis, analysisPrompt } from '../s
 import { SCHEMAS, validateSchema } from '../src/schemas.mjs';
 import { createEndpointsResult } from './endpoint-fixtures.mjs';
 import { MAX_ANALYSIS_TITLE_LENGTH, PROJECT_TABS } from '../public/analysis-types.js';
+import { getClassDiagram, renderClassDetails, renderClassesView } from '../public/views/classes.js';
 
 // Create an isolated project directory and storage location for a test.
 async function createProjectFixture(context) {
@@ -1663,6 +1664,167 @@ test('architecture questions save separate diagrams, preserve old results, and r
       (graph) => graph.id,
     ),
   );
+});
+
+// Exercise discovery and saved diagram edits through their normal project routes.
+test('Classes draws only pinned classes and saves edits separately', async (context) => {
+  const setup = await createProjectFixture(context);
+  const declarations = [
+    ['cache', 'Cache', 'class Cache {}'],
+    ['logger', 'Logger', 'class Logger { write() {} }'],
+    ['client', 'Client', 'class Client { trace(logger: Logger) { logger.write(); } }'],
+    ['base', 'Base', 'class Base {}'],
+    ['controller', 'Controller', 'class Controller extends Base {'],
+    ['', '', '  private cache = new Cache();'],
+    ['', '', '  constructor(private client: Client) { super(); }'],
+    ['', '', '}'],
+    ['isolated', 'Isolated', 'class Isolated {}'],
+  ];
+  const sourcePath = 'src/main.ts';
+  const source = declarations.map(
+    // Write every fixture class and relationship on its cited line.
+    ([, , code]) => code,
+  ).join('\n');
+  await writeFile(join(setup.root, sourcePath), source);
+  const classes = declarations.flatMap(
+    // Keep one catalog entry per declaration even when its body spans several lines.
+    ([id, name], index) => id ? [{
+      id, name, description: `${name} declaration.`,
+      sources: [{ path: sourcePath, line: index + 1, symbol: name }],
+    }] : [],
+  );
+  const relationships = [
+    ['composition', 'controller', 'cache', 6],
+    ['association', 'controller', 'client', 7],
+    ['inheritance', 'controller', 'base', 5],
+    ['dependency', 'client', 'logger', 3],
+  ].map(
+    // Represent each supported UML style with a separate source-backed connection.
+    ([kind, from, to, line]) => ({
+      id: kind, kind, from, to, description: `The ${from} references ${to}.`,
+      sources: [{ path: sourcePath, line, symbol: '' }],
+    }),
+  );
+  const run = context.mock.fn(
+    // Return deterministic discovery output without invoking an installed assistant.
+    () => ({
+      title: 'Project classes', description: 'Classes in the fixture.', scope: 'Fixture project.',
+      nextPrompts: OUTPUTS.sequence().nextPrompts, classes, relationships,
+    }),
+  );
+  const store = new ProjectStore({ ...setup, run });
+  const project = await store.add({ path: setup.root });
+  const app = createApp({ store });
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  // Finish requests and drain the store before the temporary project is removed.
+  context.after(async () => {
+    app.closeAllConnections();
+    await new Promise(
+      // Wait for the loopback server to close its listener.
+      (resolve) => app.close(resolve),
+    );
+    await store.close();
+  });
+  const base = `http://127.0.0.1:${app.address().port}/api/projects/${project.id}`;
+  // Send a mutation through the same API used by the browser.
+  const post = (path, body = {}) => fetch(`${base}/${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  assert.equal((await post('classes')).status, 202);
+  // Wait for the catalog and citations to be published.
+  await waitFor(() => !store.analysisJobs.isRunning && !store.analysisJobs.pendingCount);
+  const view = await store.view(project.id, { savedOnly: true });
+  const [initial] = view.classAnalyses;
+  assert.equal(view.job.resultId, initial.id, view.job.message);
+  assert.equal(run.mock.callCount(), 1);
+  assert.ok(initial.classes.every(
+    // Verify declarations were stored with captured evidence.
+    (entry) => entry.sources[0].citationId,
+  ));
+  assert.deepEqual(getClassDiagram(initial).nodes, []);
+  const options = {
+    // Supply the saved result URL for the catalog renderer.
+    projectUrl: (tab, id) => `/projects/${project.id}/${tab}/${id}`,
+    actionsBusy: false,
+  };
+  const catalog = renderClassesView(view, initial, getClassDiagram(initial), false, options);
+  assert.match(catalog, /Class catalog/);
+  assert.match(catalog, /Isolated/);
+  assert.doesNotMatch(catalog, /graph-canvas|data-analysis-action="rerun"/);
+
+  const diagramPath = `classes/${initial.id}/diagram`;
+  // Read each edit back from storage through a new view request.
+  const edit = async (action, targetId) => {
+    assert.equal((await post(diagramPath, { action, targetId })).status, 200);
+    const updated = await (await fetch(`${base}/saved`)).json();
+    return updated.classAnalyses[0];
+  };
+
+  let saved = await edit('pin', 'controller');
+  let graph = getClassDiagram(saved);
+  assert.equal(graph.nodes.length, 1);
+  assert.equal(graph.nodes[0].id, 'controller');
+  assert.deepEqual(graph.edges, []);
+  const solo = renderClassesView(view, saved, graph, false, options);
+  assert.match(solo, /id="graph-node-controller"/);
+  assert.doesNotMatch(solo, /id="graph-node-(cache|client|base|logger)"/);
+  const controllerDetails = renderClassDetails(saved, graph.nodes[0], graph, false);
+  for (const name of ['Cache', 'Client', 'Base'])
+    assert.ok(controllerDetails.includes(`aria-label="Pin ${name}"`));
+  assert.doesNotMatch(controllerDetails, /<details\b|data-class-source-toggle/);
+  assert.match(controllerDetails, /Open src\/main\.ts at line 5/);
+  assert.match(controllerDetails, /Open src\/main\.ts at line 6/);
+
+  saved = await edit('pin', 'client');
+  graph = getClassDiagram(saved);
+  assert.deepEqual([...graph.pinned], ['controller', 'client']);
+  assert.equal(graph.nodes.length, 2);
+  assert.equal(graph.edges.length, 1);
+  assert.equal(graph.edges[0].kind, 'association');
+  const client = graph.nodes.find(
+    // A newly pinned class still lists relationships to unpinned classes.
+    (entry) => entry.id === 'client',
+  );
+  const clientDetails = renderClassDetails(saved, client, graph, false);
+  assert.match(clientDetails, /aria-label="Pin Logger"/);
+  assert.match(clientDetails, /data-class-relationship="dependency"/);
+
+  await edit('pin', 'cache');
+  saved = await edit('pin', 'base');
+  graph = getClassDiagram(saved);
+  assert.equal(graph.nodes.length, 4);
+  assert.equal(graph.edges.length, 3);
+  const html = renderClassesView(view, saved, graph, false, options);
+  assert.match(html, /marker-start="url\(#class-diamond\)"/);
+  assert.match(html, /marker-end="url\(#class-triangle\)"/);
+  assert.match(html, /data-class-relationship="composition"/);
+  assert.match(html, /data-class-relationship="association"/);
+  saved = await edit('remove-relationship', 'association');
+  assert.equal(getClassDiagram(saved).nodes.length, 4);
+  await edit('remove-class', 'cache');
+  saved = await edit('pin', 'logger');
+  graph = getClassDiagram(saved);
+  assert.deepEqual([...graph.pinned], ['controller', 'client', 'base', 'logger']);
+  assert.deepEqual(graph.edges.map(
+    // A new pin shows connections to existing pins and filters out prior removals.
+    (edge) => edge.kind,
+  ), ['inheritance', 'dependency']);
+  assert.equal(graph.nodes.some(
+    // The removed class is absent from the diagram.
+    (entry) => entry.id === 'cache',
+  ), false);
+  const expanded = renderClassesView(view, saved, graph, false, options);
+  assert.match(expanded, /class-dependency-edge/);
+  assert.equal((await post(diagramPath, { action: 'pin', targetId: 'missing' })).status, 404);
+  for (const action of ['rerun', 'modify'])
+    assert.equal((await post(`analyses/classes/${initial.id}/${action}`)).status, 400);
+
+  saved = await edit('reset');
+  assert.equal(saved.diagram, undefined);
+  assert.deepEqual(saved.classes, initial.classes);
+  assert.deepEqual(saved.relationships, initial.relationships);
+  assert.equal(run.mock.callCount(), 1);
 });
 
 // Verify node deletion persists only in the selected diagram.

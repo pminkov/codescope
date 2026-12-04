@@ -47,7 +47,7 @@ marks a previously queued or running job as `interrupted`. Fields marked with
 | Field | Stored value |
 | --- | --- |
 | `id` | UUID string for this job |
-| `kind` | `directories`, `architecture`, `flow`, `nouns`, `areas`, `sequence`, `endpoints`, `json-schemas`, or `presentation` |
+| `kind` | `directories`, `architecture`, `classes`, `flow`, `nouns`, `areas`, `sequence`, `endpoints`, `json-schemas`, or `presentation` |
 | `feature` | Request text, or `null` for an unscoped job |
 | `status` | `queued`, `running`, `completed`, `failed`, `cancelled`, or `interrupted` |
 | `stage` | `queued`, `indexing`, the requested analysis kind, or `ready`. |
@@ -62,7 +62,7 @@ marks a previously queued or running job as `interrupted`. Fields marked with
 ## `understanding.json`
 
 Every new project starts with `updatedAt: null`, `nextPrompts: {}`,
-`directoryAnalysis: null`, and eight empty arrays. Here is the same project after
+`directoryAnalysis: null`, and nine empty arrays. Here is the same project after
 a directory analysis. Its summary cites the return statement in `main.js`.
 
 ```json
@@ -102,6 +102,7 @@ a directory analysis. Its summary cites the return statement in `main.js`.
     "coverage": { "included": 1, "total": 1, "bytes": 46, "limited": false }
   },
   "architectures": [],
+  "classAnalyses": [],
   "flows": [],
   "nounAnalyses": [],
   "areaAnalyses": [],
@@ -171,6 +172,18 @@ CodeScope displays it in place of the generated `title` and retains it on reruns
   (`request`, `data`, `event`, `redirect`, or `uses`), boolean `inferred`, and
   `sources[]`. An edge with `inferred: false` needs source evidence.
 - Each note is an object with `title` and `description`.
+
+#### `classAnalyses[]`
+
+Each result contains `title`, `description`, `scope`, `classes[]`, and
+`relationships[]`. A class has `id`, `name`, `description`, and `sources[]`.
+A relationship has `id`, `from` and `to` class IDs, `kind` (`composition`,
+`association`, `dependency`, or `inheritance`), `description`, and `sources[]`.
+
+The optional `diagram` stores `expandedClassIds[]`, `hiddenClassIds[]`, and
+`hiddenRelationshipIds[]`. `expandedClassIds` records explicit pins. The diagram
+shows those classes and the connections between them, with the hidden entries
+filtered out. Reset clears this field and returns to the catalog.
 
 #### `flows[]`
 

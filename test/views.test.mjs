@@ -18,6 +18,9 @@ import { renderPresentationsView } from '../public/views/presentations.js';
 import { renderNounsView, renderNounDetails } from '../public/views/nouns.js';
 import { renderSequencesView, renderSequenceDetails } from '../public/views/sequences.js';
 import { renderArchitectureView, renderNodeDetails } from '../public/views/architecture.js';
+import {
+  getClassDiagram, renderClassDetails, renderClassDetailsActions, renderClassRelationshipHelp,
+} from '../public/views/classes.js';
 import { renderAllAnalysesView } from '../public/views/all-analyses.js';
 import { renderJobProgress, renderLastAnalysis } from '../public/views/job-progress.js';
 
@@ -76,10 +79,10 @@ function createViewOptions() {
   };
 }
 
-// Keep actions in reading order, including the two first-run inventories.
+// Keep actions in reading order, including direct inventory discovery.
 test('New Analysis lists aligned actions with plain New buttons for scoped results', () => {
   const expected = [
-    'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'endpoints',
+    'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'classes', 'endpoints',
     'json-schemas', 'flows', 'directories',
   ];
   for (const busy of [false, true]) {
@@ -94,17 +97,20 @@ test('New Analysis lists aligned actions with plain New buttons for scoped resul
       assert.ok(choice.includes(`id="choice-description-${kind}"`));
       kinds.push(kind);
       assert.equal(/\bdisabled\b/.test(button), busy);
-      const direct = ['endpoints', 'directories'].includes(kind);
+      const direct = ['classes', 'endpoints', 'directories'].includes(kind);
       assert.equal(button.includes('aria-controls="new-analysis-dialog"'), !direct);
-      assert.equal(label, direct ? (kind === 'endpoints' ? 'Discover' : 'Run') : 'New');
+      assert.equal(label, direct ? (kind === 'directories' ? 'Run' : 'Discover') : 'New');
     }
     assert.deepEqual(kinds, expected);
     assert.match(html, /Run directory analysis/);
     assert.match(html, /Discover endpoints/);
   }
 
-  const existing = renderNewAnalysisView({ nouns: 2, directories: 1, endpoints: 1 }, false);
+  const existing = renderNewAnalysisView({
+    nouns: 2, classes: 1, directories: 1, endpoints: 1,
+  }, false);
   assert.match(existing, /New noun analysis/);
+  assert.match(existing, /data-new-analysis="classes"[^>]*>\s*Discover\s*<\/button>/);
   for (const kind of ['endpoints', 'directories']) {
     const pattern = new RegExp(`data-new-analysis="${kind}"[^>]*>\\s*Rerun\\s*</button>`);
     const button = existing.match(pattern);
@@ -221,13 +227,15 @@ test('shared controls escape saved citations and gate actions', () => {
     assert.match(menu, /data-analysis-action="rerun"/);
   }
   for (const kind of [
-    'architecture', 'sequences', 'areas', 'presentations', 'nouns', 'json-schemas', 'flows',
+    'architecture', 'classes', 'sequences', 'areas', 'presentations', 'nouns', 'json-schemas', 'flows',
   ]) {
     const menu = renderAnalysisMenu(kind, 'saved', { busy: false });
     const busyMenu = renderAnalysisMenu(kind, 'saved', { busy: true });
     assert.match(menu, /data-analysis-action="rename"[^>]*aria-controls="rename-analysis-dialog"/);
     assert.match(busyMenu, /data-analysis-action="rename"[^>]*\bdisabled\b/);
   }
+  const classesMenu = renderAnalysisMenu('classes', 'saved', { busy: false });
+  assert.doesNotMatch(classesMenu, /data-analysis-action="(?:rerun|modify)"/);
 });
 
 // Every saved result offers read-only history, including while new changes are pending.
@@ -435,6 +443,84 @@ test('architecture templates retain graph controls, related components, and empt
     renderAllAnalysesView(createViewProject(), createViewOptions().projectUrl),
     /No saved analyses yet/,
   );
+});
+
+// Keep the help sample's marker direction and line style consistent with its UML type.
+test('class relationship help renders A and B with each UML connector and explanation', () => {
+  for (const [kind, side, marker, meaning] of [
+    ['composition', 'start', 'diamond', 'owns Class B'],
+    ['association', 'end', 'arrow', 'keeps a reference to Class B'],
+    ['dependency', 'end', 'arrow', 'relies on Class B'],
+    ['inheritance', 'end', 'triangle', 'more specific kind of Class B'],
+  ]) {
+    const html = renderClassRelationshipHelp(kind);
+    assert.match(html, /<span>Class A<\/span>[\s\S]*<span>Class B<\/span>/);
+    assert.ok(html.includes(`id="class-help-${marker}"`));
+    assert.ok(html.includes(`marker-${side}="url(#class-help-${marker})"`));
+    assert.ok(html.includes(meaning));
+    assert.equal(html.includes('class-dependency-edge'), kind === 'dependency');
+  }
+  assert.equal(renderClassRelationshipHelp('__proto__'), '');
+});
+
+// Render connected-class pin states alongside the chosen direction and disclosures.
+test('class connection tabs render the selected direction, pin toggles, and disclosures', () => {
+  const classes = ['App', 'Store', 'Service'].map(
+    // Supply three related declarations for the connection rows.
+    (name) => ({ id: name.toLowerCase(), name, description: name, sources: [] }),
+  );
+  const relationships = [
+    ['owns', 'app', 'service', 'composition'],
+    ['keeps', 'app', 'store', 'association'],
+    ['uses', 'store', 'app', 'dependency'],
+  ].map(
+    // Include reciprocal relationships with distinct evidence controls.
+    ([id, from, to, kind]) => ({ id, from, to, kind, description: id, sources: [REFERENCE] }),
+  );
+  const analysis = {
+    classes, relationships,
+    diagram: { expandedClassIds: ['app', 'store'], hiddenClassIds: [], hiddenRelationshipIds: [] },
+  };
+  const graph = getClassDiagram(analysis);
+  const html = renderClassDetails(analysis, classes[0], graph, false, {
+    expanded: new Set(['uses']), direction: 'From',
+  });
+
+  assert.match(html, /value="From"[^>]*aria-controls="class-connections-from"[^>]*checked/);
+  assert.doesNotMatch(html, /value="To"[^>]*checked/);
+  const [, outgoing, incoming] = html.split(/id="class-connections-(?:to|from)"/);
+  const incomingActions = incoming.split('class="class-detail-connection-actions">')[1];
+  assert.match(
+    incomingActions, /data-class-relationship="dependency"[\s\S]*data-class-connection-details/,
+  );
+  assert.match(incomingActions, /data-class-connection-details="uses"[^>]*aria-expanded="true"/);
+  assert.doesNotMatch(incoming, /id="class-connection-details-uses"[^>]*\shidden/);
+  assert.match(incoming, /<ul class="source-list">/);
+  assert.match(outgoing, /data-class-relationship="association"/);
+  assert.match(outgoing, /data-class-id="store"[^>]*aria-label="To Store"/);
+  assert.match(outgoing, /data-class-connection-details="keeps"[^>]*aria-expanded="false"/);
+  assert.match(outgoing, /id="class-connection-details-keeps"[^>]*\shidden/);
+  assert.match(outgoing, /data-class-action="pin"[^>]*data-class-target="service"/);
+  assert.match(outgoing, /aria-pressed="false"[^>]*>Pin<\/button>[\s\S]*data-class-id="service"/);
+  assert.match(incoming, /data-class-action="remove-class"[^>]*data-class-target="store"/);
+  assert.match(incoming, /aria-pressed="true"[^>]*>Pinned<\/button>[\s\S]*data-class-id="store"/);
+
+  const defaultView = renderClassDetails(analysis, classes[0], graph, false);
+  assert.match(defaultView, /value="To"[^>]*checked[\s\S]*value="From"/);
+  assert.match(defaultView, /<span>To \(2\)<\/span>/);
+  assert.match(defaultView, /<span>From \(1\)<\/span>/);
+  assert.doesNotMatch(defaultView, /<h3>Connections<\/h3>/);
+
+  const incomingOnly = { ...analysis, relationships: relationships.slice(-1) };
+  const incomingView = renderClassDetails(incomingOnly, classes[0], graph, false);
+  assert.match(incomingView, /value="To"[^>]*checked/);
+  assert.match(incomingView, /<span>To \(0\)<\/span>/);
+  assert.match(incomingView, /No outgoing connections\./);
+
+  const firstActions = renderClassDetailsActions(classes[0], graph, false, false);
+  assert.doesNotMatch(firstActions, /data-class-details-back/);
+  const visitedActions = renderClassDetailsActions(classes[2], graph, false, true);
+  assert.match(visitedActions, /data-class-details-back>Back<\/button>[\s\S]*data-class-action="pin"/);
 });
 
 // Keep the analysis and parser branches in order even when their destinations arrive reversed.

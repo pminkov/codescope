@@ -87,8 +87,17 @@ type AnalysisContent<K extends AnalysisStage, Evidence> =
 export type SavedDirectoryAnalysis = AnalysisContent<'directories', CitationReference> &
   AnalysisMetadata & { scope?: string; stack?: unknown };
 
+export interface ClassDiagramState {
+  expandedClassIds: string[];
+  hiddenClassIds: string[];
+  hiddenRelationshipIds: string[];
+}
+
+export type ClassDiagramAction = 'pin' | 'remove-class' | 'remove-relationship' | 'reset';
+
 export interface AnalysisCollections {
   architectures: SavedAnalysis<'architecture'>[];
+  classAnalyses: SavedAnalysis<'classes'>[];
   flows: SavedAnalysis<'flow'>[];
   nounAnalyses: SavedAnalysis<'nouns'>[];
   areaAnalyses: SavedAnalysis<'areas'>[];
@@ -99,7 +108,8 @@ export interface AnalysisCollections {
 }
 
 export type SavedAnalysis<K extends Exclude<AnalysisStage, 'directories'>> =
-  AnalysisContent<K, CitationReference> & AnalysisMetadata & { id: string };
+  AnalysisContent<K, CitationReference> & AnalysisMetadata & { id: string } &
+  (K extends 'classes' ? { diagram?: ClassDiagramState } : object);
 
 export type SavedResult = AnalysisCollections[keyof AnalysisCollections][number];
 

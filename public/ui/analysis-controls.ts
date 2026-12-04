@@ -122,21 +122,23 @@ export function renderAnalysisMenu(kind: string, id: string, { busy }: { busy: b
               `
             : ''
         }
-        <button
-          type="button"
-          data-analysis-action="rerun"
-          aria-label="Rerun analysis"
-          ${attributes}
-          ${disabled}
-        >
-          ${renderIcon('rerun')}
-          <span>
-            <strong>Rerun</strong>
-            <small>Analyze the current source</small>
-          </span>
-        </button>
+        ${kind === 'classes' ? '' : /* HTML */ `
+          <button
+            type="button"
+            data-analysis-action="rerun"
+            aria-label="Rerun analysis"
+            ${attributes}
+            ${disabled}
+          >
+            ${renderIcon('rerun')}
+            <span>
+              <strong>Rerun</strong>
+              <small>Analyze the current source</small>
+            </span>
+          </button>
+        `}
         ${
-          !['directories', 'endpoints'].includes(kind)
+          !['directories', 'endpoints', 'classes'].includes(kind)
             ? /* HTML */ `
                 <button
                   type="button"
@@ -153,6 +155,12 @@ export function renderAnalysisMenu(kind: string, id: string, { busy }: { busy: b
                     <small>Describe changes to this result</small>
                   </span>
                 </button>
+              `
+            : ''
+        }
+        ${
+          !['directories', 'endpoints'].includes(kind)
+            ? /* HTML */ `
                 <button
                   type="button"
                   data-analysis-action="duplicate"
@@ -235,7 +243,7 @@ export function renderAnalysisPrompts(
   `;
   const original = analysis.requestedQuestion ?? analysis.requestedScope ??
     analysis.requestedFeature ?? analysis.requestedTopic;
-  const wholeProject = ['directories', 'endpoints'].includes(kind) ||
+  const wholeProject = ['directories', 'endpoints', 'classes'].includes(kind) ||
     analysis.requestedQuestion === null || analysis.requestedScope === null ||
     (kind === 'architecture' && analysis.id === 'overview');
   const fallback = wholeProject

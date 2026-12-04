@@ -49,6 +49,7 @@ const createEmptyUnderstanding = (): ProjectUnderstanding => ({
   schemaVersion: UNDERSTANDING_SCHEMA_VERSION,
   directoryAnalysis: null,
   architectures: [],
+  classAnalyses: [],
   flows: [],
   nounAnalyses: [],
   areaAnalyses: [],
@@ -548,6 +549,8 @@ export class ProjectStore {
       throw fail(`Describe the ${kind} scope in 4,000 characters or fewer, or leave it blank.`);
     if (kind === 'endpoints' && feature !== undefined)
       throw fail('Endpoints discovery covers the entire project and does not accept a scope.');
+    if (kind === 'classes' && feature !== undefined)
+      throw fail('Classes discovery covers the entire project and does not accept a scope.');
     if (kind === 'presentation' &&
       (typeof feature !== 'string' || !feature.trim() || feature.length > 4000))
       throw fail('Enter a presentation topic in 1–4,000 characters.');
@@ -626,24 +629,40 @@ export class ProjectStore {
   }
 
   // Remove a diagram node and its connections under a per-project edit lock.
-  async deleteArchitectureNode(id: string, diagramId: string, nodeId: string) {
+  deleteArchitectureNode(id: string, diagramId: string, nodeId: string) {
+    return this.#editDiagram(id,
+      // Apply the node deletion to the loaded document.
+      (analyses) => analyses.deleteArchitectureNode(diagramId, nodeId),
+    );
+  }
+
+  // Save a pin, removal, or reset for one classes analysis.
+  editClassDiagram(id: string, analysisId: string, action: unknown, targetId: unknown) {
+    return this.#editDiagram(id,
+      // Apply the individual edit against the latest saved diagram state.
+      (analyses) => analyses.editClassDiagram(analysisId, action, targetId),
+    );
+  }
+
+  // Load and atomically save a diagram edit while excluding other project writers.
+  async #editDiagram<T>(id: string, change: (analyses: ProjectSavedAnalyses) => T) {
     const project = await this.get(id);
     if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
     if (isJobActive(project.job))
       throw fail('Wait for the current analysis to finish before editing this diagram.', 409);
     if (this.edits.has(id)) throw fail('A diagram edit is being saved. Try again shortly.', 409);
     const edit = (
-      // Load and atomically save the selected diagram's node deletion.
+      // Read the current document after the writer checks and save the change atomically.
       async () => {
         const understanding = await readUnderstanding(
           this.path(id, 'understanding.json'),
           createEmptyUnderstanding(),
         );
         const analyses = new ProjectSavedAnalyses(understanding);
-        const deletion = analyses.deleteArchitectureNode(diagramId, nodeId);
+        const result = change(analyses);
         await this.saveUnderstanding(id, understanding);
 
-        return deletion;
+        return result;
       }
     )();
     this.edits.set(id, edit);

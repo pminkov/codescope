@@ -29,6 +29,7 @@ export const ASSETS = {
   '/views/directories.js': ['views/directories.js', 'text/javascript'],
   '/views/flows.js': ['views/flows.js', 'text/javascript'],
   '/views/architecture.js': ['views/architecture.js', 'text/javascript'],
+  '/views/classes.js': ['views/classes.js', 'text/javascript'],
   '/views/areas.js': ['views/areas.js', 'text/javascript'],
   '/views/nouns.js': ['views/nouns.js', 'text/javascript'],
   '/views/endpoints.js': ['views/endpoints.js', 'text/javascript'],

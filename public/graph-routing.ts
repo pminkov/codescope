@@ -7,6 +7,8 @@ const BEND_COST = 18;
 const STUB_BEND_COST = 1;
 const CROSSING_COST = 24;
 const NORMALS = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
+const MAX_ROUTED_GRAPH_NODES = 48;
+const MAX_ROUTED_GRAPH_EDGES = 100;
 
 type Point = [number, number];
 type Side = keyof typeof NORMALS;
@@ -14,11 +16,18 @@ interface GraphBounds { width: number; height: number }
 interface GraphCard extends GraphBounds { id: string; x: number; y: number }
 interface CardRect extends GraphCard { right: number; bottom: number }
 interface GraphEdge { from: string; to: string }
+interface GraphNode { id: string }
+
+export interface RoutedGraph<Node extends GraphNode = GraphNode> {
+  nodes: Node[];
+  edges: GraphEdge[];
+}
 
 interface ConnectionPort {
   node: CardRect;
   side: Side;
   other: CardRect;
+  otherSide: Side;
   index: number;
   target: boolean;
   normal: number[];
@@ -172,14 +181,19 @@ function positionSidePorts(group: ConnectionPort[]) {
   const horizontal = ['top', 'bottom'].includes(group[0].side);
   const axis = horizontal ? 'x' : 'y';
   const size = horizontal ? 'width' : 'height';
+  const axisIndex = horizontal ? 0 : 1;
 
-  // Project the opposite card's center onto this side.
-  const oppositeCenter = ({ other }: ConnectionPort) => other[axis] + other[size] / 2;
+  // Project the opposite port's exit lane onto the axis of this card side.
+  const oppositeApproach = ({ other, otherSide }: ConnectionPort) => {
+    const halfSize = other[size] / 2;
+    const normal = NORMALS[otherSide][axisIndex];
+    return other[axis] + halfSize + normal * (halfSize + STUB_LENGTH);
+  };
 
-  // Order ports by the opposite card's position with stable tie breakers.
+  // Give a bypass the port on the same side as its approach, even for centered cards.
   group.sort(
     (a, b) =>
-      oppositeCenter(a) - oppositeCenter(b) || a.index - b.index ||
+      oppositeApproach(a) - oppositeApproach(b) || a.index - b.index ||
       Number(a.target) - Number(b.target),
   );
   const node = group[0].node;
@@ -191,10 +205,11 @@ function positionSidePorts(group: ConnectionPort[]) {
   let first = midpoint - span / 2;
   const aligned = group.filter(
     // Keep a straight connection centered when other ports fan out to one side.
-    (port) => Math.abs(oppositeCenter(port) - midpoint) < 1,
+    (port) => NORMALS[port.otherSide][1 - axisIndex] === -port.normal[1 - axisIndex] &&
+      Math.abs(oppositeApproach(port) - midpoint) < 1,
   );
   if (aligned.length === 1) {
-    const common = (midpoint + oppositeCenter(aligned[0])) / 2;
+    const common = (midpoint + oppositeApproach(aligned[0])) / 2;
     const preferred = common - group.indexOf(aligned[0]) * spacing;
     const minimum = node[axis] + inset;
     first = Math.max(minimum, Math.min(preferred, minimum + available - span));
@@ -231,9 +246,12 @@ function buildConnectionPorts(nodes: GraphCard[], edges: GraphEdge[]) {
   const ports = new Map<string, ConnectionPort[]>();
 
   // Register a source or target port on its card side.
-  const addPort = (node: CardRect, side: Side, other: CardRect, index: number, target: boolean) => {
+  const addPort = (
+    node: CardRect, side: Side, other: CardRect, otherSide: Side, index: number, target: boolean,
+  ) => {
     const port: ConnectionPort = {
-      node, side, other, index, target, normal: NORMALS[side], anchor: [0, 0], stub: [0, 0],
+      node, side, other, otherSide, index, target,
+      normal: NORMALS[side], anchor: [0, 0], stub: [0, 0],
     };
     const key = `${node.id}:${side}`;
     const group = ports.get(key);
@@ -249,12 +267,12 @@ function buildConnectionPorts(nodes: GraphCard[], edges: GraphEdge[]) {
       const from = rects.get(edge.from),
         to = rects.get(edge.to);
       if (!from || !to) throw new Error('Diagram connection has an unknown component.');
-      const sides = chooseConnectionSides(from, to, cards, index);
+      const [fromSide, toSide] = chooseConnectionSides(from, to, cards, index);
 
       return {
         index,
-        from: addPort(from, sides[0], to, index, false),
-        to: addPort(to, sides[1], from, index, true),
+        from: addPort(from, fromSide, to, toSide, index, false),
+        to: addPort(to, toSide, from, fromSide, index, true),
       };
     },
   );
@@ -482,10 +500,157 @@ function routeConnection(connection: Connection, grid: ReturnType<typeof createR
 export function routeGraphEdges(nodes: GraphCard[], edges: GraphEdge[], bounds: GraphBounds) {
   if (!nodes.length || !edges.length) return [];
   const { rects, connections } = buildConnectionPorts(nodes, edges);
+  if (nodes.length > MAX_ROUTED_GRAPH_NODES || edges.length > MAX_ROUTED_GRAPH_EDGES) {
+    return connections.map(
+      // Skip grid searches on large diagrams while keeping every edge and endpoint visible.
+      ({ index, from, to }) => {
+        const points = simplifyRoute([from.anchor, from.stub, to.stub, to.anchor]);
+        return { index, points, path: roundedPath(points) };
+      },
+    );
+  }
+
   const grid = createRoutingGrid(rects, connections, bounds);
 
   return connections.map(
     // Find each connection's route against the shared routing grid.
     (connection) => routeConnection(connection, grid),
   );
+}
+
+interface GraphPosition { row: number; column: number }
+type RowConnection = [GraphPosition, GraphPosition];
+
+// Count connection pairs that reverse their left-to-right order across a row gap.
+function countRowCrossings(connections: RowConnection[]) {
+  let count = 0;
+
+  for (let index = 0; index < connections.length; index++) {
+    const [upper, lower] = connections[index];
+    for (let next = index + 1; next < connections.length; next++) {
+      const [otherUpper, otherLower] = connections[next];
+      if ((upper.column - otherUpper.column) * (lower.column - otherLower.column) < 0) count++;
+    }
+  }
+
+  return count;
+}
+
+// Swap cards in one row when the two neighboring gaps have fewer crossings overall.
+function reduceRowCrossings<Node extends GraphNode>(
+  level: Node[], positions: Map<string, GraphPosition>,
+  above: RowConnection[], below: RowConnection[],
+) {
+  // Check both sides so a swap cannot simply move a crossing to the next gap.
+  const countCrossings = () => countRowCrossings(above) + countRowCrossings(below);
+  let crossings = countCrossings();
+  let improved = false;
+
+  for (let left = 0; left < level.length - 1 && crossings; left++) {
+    for (let right = left + 1; right < level.length && crossings; right++) {
+      const first = positions.get(level[left].id);
+      const second = positions.get(level[right].id);
+      if (!first || !second) continue;
+      first.column = right;
+      second.column = left;
+
+      const nextCrossings = countCrossings();
+      if (nextCrossings >= crossings) {
+        first.column = left;
+        second.column = right;
+        continue;
+      }
+
+      [level[left], level[right]] = [level[right], level[left]];
+      crossings = nextCrossings;
+      improved = true;
+    }
+  }
+
+  return improved;
+}
+
+// Order cards across dependency rows while retaining their original order on ties.
+function reduceGraphCrossings(levels: GraphNode[][], edges: GraphEdge[]) {
+  const positions = new Map<string, GraphPosition>();
+  for (const [row, level] of levels.entries()) {
+    for (const [column, node] of level.entries()) positions.set(node.id, { row, column });
+  }
+
+  // Index each gap by the row just below it, including an empty gap at each end.
+  const gaps = Array.from({ length: levels.length + 1 }, (): RowConnection[] => []);
+  for (const { from, to } of edges) {
+    const source = positions.get(from);
+    const target = positions.get(to);
+    if (!source || !target || Math.abs(source.row - target.row) !== 1) continue;
+
+    const [upper, lower] = source.row < target.row ? [source, target] : [target, source];
+    gaps[lower.row].push([upper, lower]);
+  }
+
+  // Prefer aligning destination cards first. Each accepted swap lowers the total.
+  let improved;
+  do {
+    improved = false;
+    for (let row = levels.length - 1; row >= 0; row--) {
+      if (reduceRowCrossings(levels[row], positions, gaps[row], gaps[row + 1])) improved = true;
+    }
+  } while (improved);
+}
+
+// Group graph nodes into dependency levels while tolerating cycles.
+export function groupGraphLevels<Node extends GraphNode>(graph: RoutedGraph<Node>) {
+  const rank = new Map(
+    graph.nodes.map(
+      // Initialize every component's display rank.
+      (node) => [node.id, 0],
+    ),
+  );
+  const degree = new Map(
+    graph.nodes.map(
+      // Initialize incoming connection counts for topological traversal.
+      (node) => [node.id, 0],
+    ),
+  );
+
+  const outgoing = new Map<string, GraphEdge[]>();
+  for (const edge of graph.edges) {
+    if (edge.from === edge.to) continue;
+    degree.set(edge.to, (degree.get(edge.to) ?? 0) + 1);
+    const neighbors = outgoing.get(edge.from);
+    if (neighbors) neighbors.push(edge);
+    else outgoing.set(edge.from, [edge]);
+  }
+
+  const queue = graph.nodes
+    .filter(
+      // Select components without incoming dependencies as traversal roots.
+      (node) => !degree.get(node.id),
+    )
+    .map(
+      // Read root identifiers for the traversal queue.
+      (node) => node.id,
+    );
+
+  for (let index = 0; index < queue.length; index++) {
+    const id = queue[index];
+
+    for (const edge of outgoing.get(id) ?? []) {
+      rank.set(edge.to, Math.max(rank.get(edge.to) ?? 0, (rank.get(id) ?? 0) + 1));
+      degree.set(edge.to, (degree.get(edge.to) ?? 0) - 1);
+      if (!degree.get(edge.to)) queue.push(edge.to);
+    }
+  }
+
+  const groups: Node[][] = [];
+
+  for (const node of graph.nodes) {
+    const level = Math.min(rank.get(node.id) ?? 0, graph.nodes.length - 1);
+    (groups[level] ||= []).push(node);
+  }
+
+  const levels = groups.filter(Boolean);
+  if (graph.nodes.length <= MAX_ROUTED_GRAPH_NODES && graph.edges.length <= MAX_ROUTED_GRAPH_EDGES)
+    reduceGraphCrossings(levels, graph.edges);
+  return levels;
 }

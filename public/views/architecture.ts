@@ -3,6 +3,7 @@ import type {
 } from '../browser-types.js';
 
 import { escapeHtml as escape, formatText } from '../content.js';
+import { groupGraphLevels } from '../graph-routing.js';
 import { renderIcon } from '../ui/icons.js';
 import { renderSourceDisclosure } from '../ui/source-links.js';
 import {
@@ -69,139 +70,6 @@ function renderArchitectureNavigation(
       </div>
     </aside>
   `;
-}
-
-interface GraphPosition { row: number; column: number }
-type RowConnection = [GraphPosition, GraphPosition];
-
-// Count connection pairs that reverse their left-to-right order across a row gap.
-function countRowCrossings(connections: RowConnection[]) {
-  let count = 0;
-
-  for (let index = 0; index < connections.length; index++) {
-    const [upper, lower] = connections[index];
-    for (let next = index + 1; next < connections.length; next++) {
-      const [otherUpper, otherLower] = connections[next];
-      if ((upper.column - otherUpper.column) * (lower.column - otherLower.column) < 0) count++;
-    }
-  }
-
-  return count;
-}
-
-// Swap cards in one row when the two neighboring gaps have fewer crossings overall.
-function reduceRowCrossings(
-  level: ArchitectureNode[], positions: Map<string, GraphPosition>,
-  above: RowConnection[], below: RowConnection[],
-) {
-  // Check both sides so a swap cannot simply move a crossing to the next gap.
-  const countCrossings = () => countRowCrossings(above) + countRowCrossings(below);
-  let crossings = countCrossings();
-  let improved = false;
-
-  for (let left = 0; left < level.length - 1 && crossings; left++) {
-    for (let right = left + 1; right < level.length && crossings; right++) {
-      const first = positions.get(level[left].id);
-      const second = positions.get(level[right].id);
-      if (!first || !second) continue;
-      first.column = right;
-      second.column = left;
-
-      const nextCrossings = countCrossings();
-      if (nextCrossings >= crossings) {
-        first.column = left;
-        second.column = right;
-        continue;
-      }
-
-      [level[left], level[right]] = [level[right], level[left]];
-      crossings = nextCrossings;
-      improved = true;
-    }
-  }
-
-  return improved;
-}
-
-// Order cards across dependency rows while retaining their original order on ties.
-function reduceGraphCrossings(levels: ArchitectureNode[][], edges: Architecture['edges']) {
-  const positions = new Map<string, GraphPosition>();
-  for (const [row, level] of levels.entries()) {
-    for (const [column, node] of level.entries()) positions.set(node.id, { row, column });
-  }
-
-  // Index each gap by the row just below it, including an empty gap at each end.
-  const gaps = Array.from({ length: levels.length + 1 }, (): RowConnection[] => []);
-  for (const { from, to } of edges) {
-    const source = positions.get(from);
-    const target = positions.get(to);
-    if (!source || !target || Math.abs(source.row - target.row) !== 1) continue;
-
-    const [upper, lower] = source.row < target.row ? [source, target] : [target, source];
-    gaps[lower.row].push([upper, lower]);
-  }
-
-  // Prefer aligning destination cards first. Each accepted swap lowers the total.
-  let improved;
-  do {
-    improved = false;
-    for (let row = levels.length - 1; row >= 0; row--) {
-      if (reduceRowCrossings(levels[row], positions, gaps[row], gaps[row + 1])) improved = true;
-    }
-  } while (improved);
-}
-
-// Group components into dependency levels while tolerating cycles.
-function groupGraphLevels(graph: Architecture) {
-  const rank = new Map(
-    graph.nodes.map(
-      // Initialize every component's display rank.
-      (node) => [node.id, 0],
-    ),
-  );
-  const degree = new Map(
-    graph.nodes.map(
-      // Initialize incoming connection counts for topological traversal.
-      (node) => [node.id, 0],
-    ),
-  );
-
-  for (const edge of graph.edges)
-    if (edge.from !== edge.to) degree.set(edge.to, (degree.get(edge.to) ?? 0) + 1);
-
-  const queue = graph.nodes
-    .filter(
-      // Select components without incoming dependencies as traversal roots.
-      (node) => !degree.get(node.id),
-    )
-    .map(
-      // Read root identifiers for the traversal queue.
-      (node) => node.id,
-    );
-
-  for (let index = 0; index < queue.length; index++) {
-    const id = queue[index];
-
-    for (const edge of graph.edges.filter(
-      // Visit outgoing connections while ignoring self loops.
-      (edge) => edge.from === id && edge.to !== id,
-    )) {
-      rank.set(edge.to, Math.max(rank.get(edge.to) ?? 0, (rank.get(id) ?? 0) + 1));
-      degree.set(edge.to, (degree.get(edge.to) ?? 0) - 1);
-      if (!degree.get(edge.to)) queue.push(edge.to);
-    }
-  }
-
-  const groups: ArchitectureNode[][] = [];
-
-  for (const node of graph.nodes) {
-    const level = Math.min(rank.get(node.id) ?? 0, graph.nodes.length - 1);
-    (groups[level] ||= []).push(node);
-  }
-
-  const levels = groups.filter(Boolean);
-  reduceGraphCrossings(levels, graph.edges);
-  return levels;
 }
 
 // Compose a saved architecture diagram and its evidence.

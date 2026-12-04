@@ -14,6 +14,7 @@ const ANALYSIS_MESSAGES: Record<AnalysisStage, string> = {
   presentation: 'Creating slides and custom diagrams for your topic…',
   directories: 'Analyzing directory responsibilities…',
   architecture: 'Diagramming the requested architecture…',
+  classes: 'Finding classes and their relationships…',
   sequence: 'Tracing interactions for the sequence diagram…',
   areas: 'Mapping responsibilities into nested areas…',
   nouns: 'Identifying nouns and their relationships…',
