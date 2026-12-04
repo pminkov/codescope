@@ -221,7 +221,21 @@
     </main>
     <div id="ask-widget">
       <section id="ask-panel" role="dialog" aria-labelledby="ask-title" hidden>
-        <header class="ask-heading"><div><span class="eyebrow">ASK</span><h2 id="ask-title">About this view</h2></div><button type="button" id="ask-new" class="button">New chat</button><button type="button" id="ask-close" class="icon-button" aria-label="Close Ask">×</button></header>
+        <header class="ask-heading">
+          <div>
+            <span class="eyebrow">ASK</span>
+            <h2 id="ask-title">About this view</h2>
+          </div>
+          <button type="button" id="ask-new" class="button">New chat</button>
+          <button
+            type="button"
+            id="ask-close"
+            class="icon-button"
+            data-icon="minus"
+            aria-label="Minimize chat"
+            title="Minimize chat"
+          ></button>
+        </header>
         <p id="ask-context" class="ask-context"></p>
         <div id="ask-messages" role="log" aria-label="Conversation" aria-live="polite" tabindex="0"></div>
         <form id="ask-form">
@@ -230,7 +244,32 @@
           <div class="ask-form-footer"><span>Uses this view and project source</span><button type="button" id="ask-stop" class="button" hidden>Stop</button><button type="submit" id="ask-send" class="button primary" disabled>Send question ↑</button></div>
         </form>
       </section>
-      <button type="button" id="ask-launcher" aria-label="Ask about this view" aria-controls="ask-panel" aria-expanded="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-8 8H4l1.5-4A8 8 0 1 1 20 11.5Z"/><path d="M8 10h8M8 14h5"/></svg><span>Ask</span></button>
+      <button
+        type="button"
+        id="ask-launcher"
+        aria-label="Ask about this view"
+        aria-controls="ask-panel"
+        aria-expanded="false"
+        disabled
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          aria-hidden="true"
+        >
+          <path d="M20 11.5a8 8 0 0 1-8 8H4l1.5-4A8 8 0 1 1 20 11.5Z"/>
+          <path d="M8 10h8M8 14h5"/>
+        </svg>
+        <span>Ask</span>
+        <span
+          id="ask-launcher-activity"
+          class="loading-dot"
+          aria-hidden="true"
+          hidden
+        ></span>
+      </button>
     </div>
     <dialog
       id="demo-notice-dialog"

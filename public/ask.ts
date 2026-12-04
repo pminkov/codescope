@@ -8,6 +8,7 @@ interface AskTurn {
   question: string;
   context: string;
   answer?: string;
+  unreadReply?: boolean;
   references?: AskReference[];
   progress: string[];
   startedAt: number;
@@ -198,6 +199,7 @@ export function setupAsk(
 ) {
   const widget = requireElement('#ask-widget');
   const launcher = requireElement<HTMLButtonElement>('#ask-launcher');
+  const launcherActivity = requireElement('#ask-launcher-activity');
   const panel = requireElement('#ask-panel');
   const input = requireElement<HTMLTextAreaElement>('#ask-question');
   const messages = requireElement('#ask-messages');
@@ -237,6 +239,25 @@ export function setupAsk(
     elapsed.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   }
 
+  // Show reply status on the launcher and acknowledge a reply when the panel opens.
+  function updateLauncherState() {
+    const expanded = !panel.hidden;
+    const turn = chat?.messages.at(-1);
+    if (expanded && turn?.unreadReply) turn.unreadReply = false;
+
+    const replyReady = Boolean(turn?.unreadReply);
+    const replyRunning = !expanded && Boolean(chat?.active && !turn?.answer);
+    const status = replyReady ? 'Reply ready' : replyRunning ? 'Reply in progress' : '';
+
+    launcher.setAttribute('aria-expanded', String(expanded));
+    launcher.setAttribute('aria-label', status
+      ? `Ask about this view. ${status}`
+      : 'Ask about this view');
+    launcherActivity.hidden = !status;
+    launcherActivity.title = status;
+    launcherActivity.classList.toggle('is-ready', replyReady);
+  }
+
   // Render escaped conversation text and the current question's activity history.
   function renderChat() {
     const nearBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 70;
@@ -253,6 +274,7 @@ export function setupAsk(
     submit.disabled = !chat || Boolean(chat.active) || !input.value.trim();
     stop.hidden = !chat?.active;
     newChat.disabled = !chat || Boolean(chat.active);
+    updateLauncherState();
     updateElapsed();
     if (nearBottom) messages.scrollTop = messages.scrollHeight;
     if (messages.clientHeight) savedMessageScrollTop = messages.scrollTop;
@@ -284,7 +306,7 @@ export function setupAsk(
     sourceReturnState = null;
     open = false;
     panel.hidden = true;
-    launcher.setAttribute('aria-expanded', 'false');
+    updateLauncherState();
     dialogStack.remove(panel);
     launcher.focus({ preventScroll: true });
   }
@@ -296,7 +318,6 @@ export function setupAsk(
     refreshContext();
     open = true;
     panel.hidden = false;
-    launcher.setAttribute('aria-expanded', 'true');
     renderChat();
     input.focus({ preventScroll: true });
     // Suspending Ask for a source preview preserves its original position in the stack.
@@ -314,7 +335,7 @@ export function setupAsk(
     // Suspend the panel while keeping the conversation open underneath the preview.
     sourceReturnState = { control: reference, scrollTop: messages.scrollTop };
     panel.hidden = true;
-    launcher.setAttribute('aria-expanded', 'false');
+    updateLauncherState();
     openSource(reference.dataset.source, reference.dataset.line, reference.dataset.symbol,
       Number(reference.dataset.endLine));
   });
@@ -327,7 +348,7 @@ export function setupAsk(
     attachAskWidget();
     if (!open) return;
     panel.hidden = false;
-    launcher.setAttribute('aria-expanded', 'true');
+    updateLauncherState();
     // Reparenting the hidden panel resets scrolling; restore it after layout is available.
     messages.scrollTop = scrollTop;
     savedMessageScrollTop = messages.scrollTop;
@@ -406,6 +427,7 @@ export function setupAsk(
         if (update.type === 'answer') {
           message.answer = update.answer;
           message.references = update.references || [];
+          message.unreadReply = Boolean(message.answer) && (chat !== target || panel.hidden);
         }
         if (update.type === 'error') throw new Error(update.message);
         if (chat === target) renderChat();

@@ -44,6 +44,9 @@ const ICONS = {
   plus: /* HTML */ `
     <path d="M12 5v14M5 12h14" />
   `,
+  minus: /* HTML */ `
+    <path d="M5 12h14" />
+  `,
   search: /* HTML */ `
     <circle cx="10.5" cy="10.5" r="6.5" />
     <path d="m16 16 4 4" />
