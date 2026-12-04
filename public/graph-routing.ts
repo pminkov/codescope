@@ -6,6 +6,8 @@ const PORT_SPACING = 12;
 const BEND_COST = 18;
 const STUB_BEND_COST = 1;
 const CROSSING_COST = 24;
+const FREE_APPROACH = -1;
+const SHARED_APPROACH = -2;
 const NORMALS = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
 const MAX_ROUTED_GRAPH_NODES = 48;
 const MAX_ROUTED_GRAPH_EDGES = 100;
@@ -193,7 +195,8 @@ function positionSidePorts(group: ConnectionPort[]) {
   // Give a bypass the port on the same side as its approach, even for centered cards.
   group.sort(
     (a, b) =>
-      oppositeApproach(a) - oppositeApproach(b) || a.index - b.index ||
+      oppositeApproach(a) - oppositeApproach(b) ||
+      NORMALS[a.otherSide][axisIndex] - NORMALS[b.otherSide][axisIndex] || a.index - b.index ||
       Number(a.target) - Number(b.target),
   );
   const node = group[0].node;
@@ -303,10 +306,11 @@ function createRoutingGrid(
     yValues.push(r.top, r.top - 12, r.bottom, r.bottom + 12);
   }
 
-  for (const port of connections.flatMap(
+  const ports = connections.flatMap(
     // Collect both endpoints when adding stub coordinates to the grid.
     (connection) => [connection.from, connection.to],
-  )) {
+  );
+  for (const port of ports) {
     xValues.push(port.stub[0]);
     yValues.push(port.stub[1]);
   }
@@ -360,6 +364,23 @@ function createRoutingGrid(
     return column < 0 || row < 0 ? -1 : row * columns + column;
   };
 
+  // Reserve the visible approach between each anchor and its routing stub.
+  const approachOwners = new Int16Array(count).fill(FREE_APPROACH);
+  for (const { anchor, stub, normal, index } of ports) {
+    const axis = normal[0] ? 0 : 1;
+    const minimum = Math.min(anchor[axis], stub[axis]);
+    const maximum = Math.max(anchor[axis], stub[axis]);
+    const point: Point = [...stub];
+    for (const coordinate of axis === 0 ? xs : ys) {
+      if (coordinate < minimum || coordinate > maximum) continue;
+      point[axis] = coordinate;
+      const id = gridPointId(point);
+      if (id < 0) continue;
+      const owner = approachOwners[id];
+      approachOwners[id] = owner === FREE_APPROACH || owner === index ? index : SHARED_APPROACH;
+    }
+  }
+
   // Cache obstacle clearance and usage for a neighboring grid segment.
   const gridSegment = (a: number, b: number, axis: number) => {
     const key = Math.min(a, b);
@@ -387,12 +408,15 @@ function createRoutingGrid(
     return { clear: clear[key] === 1, used, key };
   };
 
-  return { columns, rows, count, pointAt, gridPointId, gridSegment, visits, usedAxes };
+  return { columns, rows, count, pointAt, gridPointId, gridSegment, visits, usedAxes, approachOwners };
 }
 
 // Find a short orthogonal route and record its shared-grid usage.
-function routeConnection(connection: Connection, grid: ReturnType<typeof createRoutingGrid>) {
-  const { columns, rows, count, pointAt, gridPointId, gridSegment, visits, usedAxes } = grid;
+function routeConnection(
+  connection: Connection, grid: ReturnType<typeof createRoutingGrid>, avoidTraffic = false,
+) {
+  const { columns, rows, count, pointAt, gridPointId, gridSegment, visits, usedAxes, approachOwners } =
+    grid;
 
   const start = gridPointId(connection.from.stub),
     end = gridPointId(connection.to.stub);
@@ -432,6 +456,10 @@ function routeConnection(connection: Connection, grid: ReturnType<typeof createR
     if (row + 1 < rows) neighbors.push([id + columns, 1]);
 
     for (const [next, axis] of neighbors) {
+      const otherApproach = approachOwners[next] !== FREE_APPROACH &&
+        approachOwners[next] !== connection.index;
+      if (avoidTraffic && (visits[next] || otherApproach)) continue;
+
       const a = pointAt(id),
         b = pointAt(next),
         dx = b[0] - a[0],
@@ -453,7 +481,7 @@ function routeConnection(connection: Connection, grid: ReturnType<typeof createR
         length +
         (Number(turnsHere) + Number(turnsAtTarget)) * BEND_COST +
         (stubBend ? STUB_BEND_COST : 0) +
-        (crossing ? CROSSING_COST : 0) +
+        (crossing || otherApproach ? CROSSING_COST : 0) +
         Math.min(0.45, link.used[link.key] * 0.15) * length +
         Math.min(4, visits[next] * 2);
       const nextState = next * 2 + axis;
@@ -496,6 +524,11 @@ function routeConnection(connection: Connection, grid: ReturnType<typeof createR
   return { index: connection.index, points, path: roundedPath(points) };
 }
 
+// Prioritize nearby connections using the distance between their routing stubs.
+function connectionDistance({ from, to }: Connection) {
+  return Math.abs(from.stub[0] - to.stub[0]) + Math.abs(from.stub[1] - to.stub[1]);
+}
+
 // Route all connections using shared ports, obstacles, and congestion costs.
 export function routeGraphEdges(nodes: GraphCard[], edges: GraphEdge[], bounds: GraphBounds) {
   if (!nodes.length || !edges.length) return [];
@@ -512,9 +545,24 @@ export function routeGraphEdges(nodes: GraphCard[], edges: GraphEdge[], bounds: 
 
   const grid = createRoutingGrid(rects, connections, bounds);
 
-  return connections.map(
-    // Find each connection's route against the shared routing grid.
-    (connection) => routeConnection(connection, grid),
+  const ordered = connections.toSorted(
+    // Give the shortest connections first choice of the lanes between cards.
+    (a, b) => connectionDistance(a) - connectionDistance(b),
+  );
+  const routes = ordered.map(
+    // When an edge leaves from the side to bypass a card, look for a clear corridor first.
+    (connection) => {
+      if (connection.from.normal[0] && connection.to.normal[1]) {
+        const separate = routeConnection(connection, grid, true);
+        if (separate.path) return separate;
+      }
+      return routeConnection(connection, grid);
+    },
+  );
+
+  return routes.sort(
+    // Keep routes aligned with their original edges in the diagram.
+    (a, b) => a.index - b.index,
   );
 }
 

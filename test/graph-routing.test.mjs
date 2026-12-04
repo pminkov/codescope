@@ -222,6 +222,42 @@ test('a skipped-row connection joins from its side of the centered connection', 
   }
 });
 
+// Reproduce ScanWorker's bypass around ProjectIndexer and CodeScanner.
+test('skipped-row routes leave separate approaches around CodeScanner and its cache', () => {
+  const nodes = [
+    card('store', 428.5, 32, 220, 84),
+    card('queue', 160.5, 212, 220, 84),
+    card('selection', 428.5, 212, 220, 84),
+    card('project-scanner', 696.5, 212, 220, 84),
+    card('worker', 428.5, 392, 220, 84),
+    card('indexer', 428.5, 572, 220, 84),
+    card('code-scanner', 294.5, 752, 220, 84),
+    card('directory', 562.5, 752, 220, 84),
+    card('cache', 428.5, 932, 220, 84),
+  ];
+  const bypass = link('worker', 'cache');
+  const scannerEntry = link('indexer', 'code-scanner');
+  const scannerExit = link('code-scanner', 'cache');
+  const directToCache = link('indexer', 'cache');
+  const connections = [
+    link('store', 'selection'), link('store', 'project-scanner'), link('store', 'queue'),
+    link('project-scanner', 'worker'), bypass, link('worker', 'indexer'),
+    link('indexer', 'directory'), scannerEntry, directToCache, scannerExit,
+    link('store', 'directory'),
+  ];
+  const [first, ...rest] = connections;
+
+  for (const edges of [connections, connections.toReversed(), [...rest, first]]) {
+    const routes = checkRoutes(nodes, edges, { width: 1077, height: 1048 });
+    const longRoute = routes[edges.indexOf(bypass)];
+    for (const approach of [scannerEntry, scannerExit, directToCache])
+      assert.equal(connectionsCross(longRoute, routes[edges.indexOf(approach)]), false);
+
+    for (let a = 0; a < routes.length; a++)
+      for (let b = a + 1; b < routes.length; b++) assert.equal(sharedLength(routes[a], routes[b]), 0);
+  }
+});
+
 // Exercise the open center aisle and staggered branches of the etcd architecture.
 test('etcd peer and core connect straight through the gap between intervening cards', () => {
   const nodes = [
