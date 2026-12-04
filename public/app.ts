@@ -29,7 +29,9 @@ import { renderNounsView, renderNounDetails } from './views/nouns.js';
 import { renderAreasView } from './views/areas.js';
 import { renderEndpointsView } from './views/endpoints.js';
 import { renderJsonSchemasView } from './views/json-schemas.js';
-import { renderDiskLayoutView } from './views/disk-layout.js';
+import {
+  getDiskLayoutPath, renderDiskLayoutPathDetails, renderDiskLayoutView,
+} from './views/disk-layout.js';
 import { renderSequencesView, renderSequenceDetails } from './views/sequences.js';
 import {
   renderPresentationsView,
@@ -163,6 +165,7 @@ const scanLanguagesDialog = requireElement<HTMLDialogElement>('#scan-languages-d
 const scanLanguageRows = requireElement('#scan-language-rows', scanLanguagesDialog);
 const analysisPromptsDialog = requireElement<HTMLDialogElement>('#analysis-prompts-dialog');
 const renameAnalysisDialog = requireElement<HTMLDialogElement>('#rename-analysis-dialog');
+const diskLayoutPathDialog = requireElement<HTMLDialogElement>('#disk-layout-path-dialog');
 let analysisPromptsMarkup: string | undefined;
 const presentationSlides = new Map<string, number>();
 const modificationDrafts = new Map<string, string>();
@@ -723,20 +726,46 @@ function renderJsonSchemas(project: BrowserProject) {
   });
 }
 
-// Show the saved layout selected in the project's Disk Layout tab.
-function renderDiskLayout(project: BrowserProject) {
-  const analyses = project.diskLayoutAnalyses || [];
+// Resolve the layout used by the tree and its path details.
+function getSelectedDiskLayout() {
+  const analyses = data?.diskLayoutAnalyses || [];
   const { selection } = currentRoute();
-  const selected = analyses.find(
+
+  return analyses.find(
     // Fall back to the first saved layout when no specific result is selected.
     (analysis) => analysis.id === selection,
   ) || analyses[0];
+}
+
+// Show the saved layout selected in the project's Disk Layout tab.
+function renderDiskLayout(project: BrowserProject) {
+  const selected = getSelectedDiskLayout();
   if (!selected) return;
 
-  requireElement('#view').innerHTML = renderDiskLayoutView(analyses, selected, {
-    projectUrl,
-    actionsBusy: isAnalysisBusy(),
-  });
+  requireElement('#view').innerHTML = renderDiskLayoutView(
+    project.diskLayoutAnalyses, selected, { projectUrl, actionsBusy: isAnalysisBusy() },
+  );
+}
+
+// Open the clicked path with its description and source references already visible.
+function openDiskLayoutPathDetails(selection: string) {
+  const { tab, id } = currentRoute();
+  if (tab !== 'disk-layout' || id !== data?.id) return;
+  const analysis = getSelectedDiskLayout();
+  if (!analysis) return;
+  const details = getDiskLayoutPath(analysis, selection);
+  if (!details) return;
+
+  diskLayoutPathDialog.dataset.route = currentRouteLocation();
+  diskLayoutPathDialog.dataset.analysis = analysis.id;
+  diskLayoutPathDialog.dataset.path = selection;
+  requireElement('#disk-layout-path-title').textContent = details.title;
+  requireElement('#disk-layout-path-context').textContent = details.context;
+  const body = requireElement('#disk-layout-path-body');
+  body.innerHTML = renderDiskLayoutPathDetails(details.node);
+  if (IS_DEMO) updateDemoSourceControls(diskLayoutPathDialog);
+  body.scrollTop = 0;
+  if (!diskLayoutPathDialog.open) diskLayoutPathDialog.showModal();
 }
 
 // Copy the schema text verbatim, or select it in the raw view if clipboard access fails.
@@ -1399,6 +1428,15 @@ function render() {
     requireElement<HTMLDialogElement>('#source-dialog').close();
     nounDialog.close();
   }
+  if (
+    diskLayoutPathDialog.open &&
+    (tab !== 'disk-layout' ||
+      diskLayoutPathDialog.dataset.route !== currentRouteLocation() ||
+      diskLayoutPathDialog.dataset.analysis !== getSelectedDiskLayout()?.id)
+  ) {
+    requireElement<HTMLDialogElement>('#source-dialog').close();
+    diskLayoutPathDialog.close();
+  }
   const nodeDialog = requireElement<HTMLDialogElement>('#node-dialog');
   const relationshipDialog = requireElement<HTMLDialogElement>('#class-relationship-dialog');
   if (relationshipDialog.open && (tab !== 'classes' ||
@@ -1958,7 +1996,8 @@ function clearPreviousProject(id: string) {
   ++sourceRequest;
   for (const dialog of [
     'source', 'action', 'modify-analysis', 'rename-project', 'project-info', 'delete-node',
-    'node', 'noun-details', 'sequence-details', 'analysis-changes', 'analysis-prompts',
+    'node', 'noun-details', 'disk-layout-path', 'sequence-details', 'analysis-changes',
+    'analysis-prompts',
     'rename-analysis',
   ]) requireElement<HTMLDialogElement>(`#${dialog}-dialog`).close('cancel');
 
@@ -3120,6 +3159,12 @@ document.addEventListener('click', (event) => {
     return;
   }
 
+  const diskLayoutPath = target.closest<HTMLButtonElement>('[data-disk-layout-path]');
+  if (diskLayoutPath?.dataset.diskLayoutPath) {
+    openDiskLayoutPathDetails(diskLayoutPath.dataset.diskLayoutPath);
+    return;
+  }
+
   const sequenceItem = target.closest<SVGElement | HTMLElement>(
     '[data-sequence-message], [data-sequence-participant]',
   );
@@ -3304,6 +3349,21 @@ requireElement<HTMLDialogElement>('#noun-details-dialog').addEventListener('clos
 // Dismiss concept details only when the pointer is outside the dialog's bounds.
 requireElement<HTMLDialogElement>('#noun-details-dialog')
   .addEventListener('click', closeOnBackdrop);
+
+// Dismiss Disk Layout details without changing the selected analysis or tree.
+requireElement('#close-disk-layout-path').addEventListener('click', () =>
+  diskLayoutPathDialog.close(),
+);
+
+// Dismiss path details only when a click falls outside the modal bounds.
+diskLayoutPathDialog.addEventListener('click', closeOnBackdrop);
+
+// Return keyboard focus to the clicked path when the dialog closes.
+diskLayoutPathDialog.addEventListener('close', () => {
+  const { route, analysis, path } = diskLayoutPathDialog.dataset;
+  if (!path || route !== currentRouteLocation() || analysis !== getSelectedDiskLayout()?.id) return;
+  findElement(`[data-disk-layout-path="${CSS.escape(path)}"]`)?.focus({ preventScroll: true });
+});
 
 // Dismiss the modification prompt without submitting a job.
 requireElement<HTMLButtonElement>('#close-modify-analysis').addEventListener('click', () =>

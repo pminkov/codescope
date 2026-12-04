@@ -1767,43 +1767,73 @@ button.class-detail-connection-name:hover, .class-detail-connection-toggle:hover
   background: var(--input);
 }
 .disk-layout-destination + .disk-layout-destination { margin-top: 10px; }
-.disk-layout-root {
-  display: flex;
+.disk-layout-root { margin: 0; }
+.disk-layout-root > .disk-layout-path {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 12px;
-  margin: 0;
-  font-size: .875rem;
 }
-.disk-layout-root > :is(code, span) { color: var(--muted); }
-.disk-layout-root code, .disk-layout-path code { white-space: pre-wrap; }
+.disk-layout-root :is(code, span) { color: var(--muted); }
+.disk-layout-path code { white-space: pre-wrap; }
 .disk-layout-tree {
   list-style: none;
   margin: 8px 0 0 5px;
   border-inline-start: 1px solid var(--accent-line);
   padding-inline-start: 10px;
 }
-.disk-layout-tree > li + li { margin-top: 8px; }
-.disk-layout-path { display: flex; align-items: baseline; gap: 8px; font-size: .875rem; }
+.disk-layout-tree > li + li { margin-top: 2px; }
+.disk-layout-path {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-radius: 4px;
+  padding: 5px 7px;
+  background: transparent;
+  text-align: start;
+  font: inherit;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.disk-layout-path:hover { background: var(--hover); }
+.disk-layout-path:hover code { color: var(--accent); }
+.disk-layout-path:focus-visible { outline-offset: 0; }
 .disk-layout-path > .icon {
-  align-self: start;
   flex: none;
   width: 14px;
   height: 14px;
   color: var(--faint);
 }
-.disk-layout-tree .disk-layout-entry { padding-inline-start: 22px; }
-.disk-layout-entry > p { margin: 4px 0; color: var(--muted); font-size: .875rem; }
-.disk-layout-entry > .source-disclosure { margin: 4px 0; }
 .disk-layout-notes, .disk-layout-empty { margin-top: 20px; color: var(--muted); }
 .disk-layout-notes > h3 { color: var(--text); font-size: 1rem; }
 .disk-layout-notes > ul { margin: 8px 0 0; padding-inline-start: 20px; }
+
+#disk-layout-path-dialog {
+  width: min(680px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+#disk-layout-path-dialog .source-heading { align-items: flex-start; flex-shrink: 0; }
+#disk-layout-path-dialog .source-heading > div { min-width: 0; }
+#disk-layout-path-title { margin: 0; white-space: pre-wrap; }
+#disk-layout-path-context { margin: 5px 0 0; color: var(--muted); white-space: pre-wrap; }
+#close-disk-layout-path { flex: none; font-size: 1.4375rem; }
+.disk-layout-write + .disk-layout-write {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.disk-layout-write h3 { margin: 12px 0 8px; font-size: .9375rem; }
 
 @media (max-width: 520px) {
   .disk-layout-group > summary { grid-template-columns: auto minmax(0, 1fr); }
   .disk-layout-group > summary > span { grid-column: 2; text-align: start; }
   .disk-layout-tree { padding-inline-start: 6px; }
 }
+@media (pointer: coarse) { .disk-layout-path { min-height: 44px; } }
 
 /* Share dropdown styling between project, progress, and analysis actions. */
 .content-heading > div:first-child { min-width: 0; }

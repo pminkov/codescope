@@ -9,7 +9,9 @@ import { getAnalysisEntries } from '../public/analysis-list.js';
 import { getProjectTabCounts } from '../public/analysis-types.js';
 import { getJobAnalysisTargets } from '../public/job-progress.js';
 import { renderNewAnalysisFormContent } from '../public/ui/new-analysis.js';
-import { renderDiskLayoutView } from '../public/views/disk-layout.js';
+import {
+  getDiskLayoutPath, renderDiskLayoutPathDetails, renderDiskLayoutView,
+} from '../public/views/disk-layout.js';
 import { selectedAskContext } from '../src/ask.mjs';
 import { createApp } from '../src/server.mjs';
 import { ProjectStore } from '../src/storage.mjs';
@@ -31,6 +33,9 @@ const WRITER = [
   'export function checkpoint(hdfs, state) {',
   '  return hdfs.write(process.env.CHECKPOINT_PATH, state);',
   '}',
+  'export function prepareReports(fs) {',
+  `  return fs.mkdir('${LOCAL_ROOT}/daily', { recursive: true });`,
+  '}',
 ].join('\n');
 
 // Return a layout with a shared pipeline, distinct backends, and a runtime-only destination.
@@ -44,6 +49,9 @@ function diskLayoutResult(scoped) {
       rootPath: LOCAL_ROOT,
       entries: [{
         path: 'today.json', kind: 'file', description: 'Saves the current report.', sources,
+      }, {
+        path: 'daily', kind: 'directory', description: 'Creates the daily export directory.',
+        sources: [{ path: 'writer.js', line: 14, symbol: 'prepareReports' }],
       }],
     }, {
       backend: 'Amazon S3',
@@ -175,14 +183,39 @@ test('Disk Layout saves scoped and whole-project layouts with source evidence', 
   assert.match(markup, /<code>latest<\/code>/);
   assert.match(markup, /<code>latest\/<\/code>[\s\S]+<code>{date}\/<\/code>/);
   assert.match(markup, /<code>report&lt;&amp;&gt;\.json<\/code>/);
-  assert.match(markup, /data-citation-id="cit_/);
+  assert.match(markup, /data-disk-layout-path="0\/1\/1"\s+aria-haspopup="dialog"/);
+  assert.doesNotMatch(markup, /data-citation-id=|Stores the latest report pointer/);
   assert.doesNotMatch(markup, /HDFS/);
+
+  const object = getDiskLayoutPath(scoped, '0/1/0');
+  const objectDetails = renderDiskLayoutPathDetails(object.node);
+  assert.equal(object.title, 'latest');
+  assert.match(objectDetails, /Stores the latest report pointer/);
+  assert.match(objectDetails, /<h3>Sources<\/h3>\s*<ul class="source-list">/);
+  assert.match(objectDetails, /data-citation-id="cit_[^"]+"\s+data-line="8"/);
+  assert.doesNotMatch(objectDetails, /<details/);
+
+  const prefix = getDiskLayoutPath(scoped, '0/1/1');
+  const prefixDetails = renderDiskLayoutPathDetails(prefix.node);
+  assert.equal(prefix.title, 'latest/');
+  assert.match(prefixDetails, /Sources for writes under this path/);
+  assert.match(prefixDetails, /data-line="7"/);
+  assert.doesNotMatch(prefixDetails, /data-line="8"/);
+
+  const directoryPath = getDiskLayoutPath(scoped, '0/0/1');
+  const directoryDetails = renderDiskLayoutPathDetails(directoryPath.node);
+  assert.equal(directoryPath.title, 'daily/');
+  assert.match(directoryDetails, /Creates the daily export directory/);
+  assert.match(directoryDetails, /data-line="14"/);
 
   const fullMarkup = renderDiskLayoutView(view.diskLayoutAnalyses, broad, options);
   assert.doesNotMatch(fullMarkup, /class="disk-layout-group" open/);
   assert.match(fullMarkup, /HDFS/);
   assert.match(fullMarkup, /Root path unknown/);
-  assert.match(fullMarkup, /Uses the configured checkpoint path/);
+  assert.doesNotMatch(fullMarkup, /Uses the configured checkpoint path/);
+  const checkpoint = getDiskLayoutPath(broad, '1/0');
+  assert.equal(checkpoint.title, 'Root path unknown');
+  assert.match(renderDiskLayoutPathDetails(checkpoint.node), /Uses the configured checkpoint path/);
   const emptyMarkup = renderDiskLayoutView([broad], { ...broad, groups: [] }, options);
   assert.match(emptyMarkup, /No matching storage writes found/);
 
