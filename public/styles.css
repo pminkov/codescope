@@ -2228,12 +2228,15 @@ button.class-detail-connection-name:hover, .class-detail-connection-toggle:hover
 .database-table > summary > .icon { width: 14px; height: 14px; color: var(--faint); }
 .database-table[open] > summary > .icon { transform: rotate(90deg); color: var(--accent); }
 .database-field-count { color: var(--muted); font-size: .8125rem; }
-.database-table-body { padding: 3px 12px 12px; border-top: 1px solid var(--border); }
+.database-table-body {
+  container-type: inline-size;
+  padding: 3px 12px 12px;
+  border-top: 1px solid var(--border);
+}
 .database-fields {
   width: 100%;
   margin-top: 12px;
   border-collapse: collapse;
-  table-layout: fixed;
   text-align: left;
   font-size: .875rem;
   line-height: 1.55;
@@ -2245,8 +2248,15 @@ button.class-detail-connection-name:hover, .class-detail-connection-toggle:hover
   overflow-wrap: anywhere;
 }
 .database-fields thead { background: var(--input); }
-.database-fields thead th:first-child { width: 24%; }
-.database-fields thead th:nth-child(2) { width: 22%; }
+/* Size the first two columns to their contents and let Description take the remaining space. */
+.database-fields tr > :nth-child(-n + 2) { width: 1%; white-space: nowrap; }
+.database-fields tbody tr > :nth-child(-n + 2) > code {
+  display: inline-block;
+  inline-size: max-content;
+  vertical-align: top;
+}
+.database-fields tbody th > code { max-inline-size: min(36ch, 34cqi); }
+.database-fields tbody td:nth-child(2) > code { max-inline-size: min(16ch, 22cqi); }
 .database-fields tbody th { font-weight: 500; }
 .database-fields td, .database-notes, .database-empty { color: var(--muted); }
 .database-fields .source-disclosure { margin: 4px 0 0; }
