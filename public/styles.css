@@ -1507,6 +1507,10 @@ button.class-detail-connection-name:hover, .class-detail-connection-toggle:hover
 .sequence-participant-link:focus { outline: none; }
 .sequence-participant-link:focus .sequence-participant-name { text-decoration: underline; }
 .sequence-participant-name { fill: var(--text); font-weight: 550; }
+.sequence-participant-link.is-message-participant rect {
+  fill: color-mix(in srgb, var(--panel-raised), var(--accent) 10%);
+  stroke: color-mix(in srgb, var(--accent-line), var(--accent) 30%);
+}
 .sequence-message { color: var(--accent); cursor: pointer; }
 .sequence-message-hit { fill: transparent; }
 .sequence-message:hover .sequence-message-hit, .sequence-message:focus .sequence-message-hit { fill: var(--hover); }

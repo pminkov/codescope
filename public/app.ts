@@ -914,6 +914,40 @@ function renderSequences(project: BrowserProject) {
     const preference = sequenceZoomPreferences.get(key) ?? { mode: 'fit', scale: 1 };
     sequenceZoomPreferences.set(key, preference);
     disposeSequenceZoom = setupSequenceZoom(figure, preference);
+    setupSequenceParticipantHighlighting(figure, selected.messages);
+  }
+}
+
+// Highlight the participant cards for the active message in this diagram.
+function setupSequenceParticipantHighlighting(figure: HTMLElement, messages: Sequence['messages']) {
+  const headers = figure.querySelectorAll<SVGAElement>('[data-sequence-participant]');
+  let hoveredMessage: Sequence['messages'][number] | undefined;
+  let focusedMessage: Sequence['messages'][number] | undefined;
+
+  // Use keyboard focus as a fallback when the pointer is outside a message.
+  const updateParticipantHighlights = (event: PointerEvent | FocusEvent) => {
+    const link = event.currentTarget as SVGAElement;
+    const message = messages[Number(link.dataset.sequenceMessage) - 1];
+    if ('pointerType' in event) {
+      if (event.pointerType === 'touch') return;
+      hoveredMessage = event.type === 'pointerenter' ? message : undefined;
+    } else {
+      focusedMessage = event.type === 'focus' && link.matches(':focus-visible')
+        ? message : undefined;
+    }
+
+    const activeMessage = hoveredMessage ?? focusedMessage;
+    for (const header of headers) {
+      const id = header.dataset.sequenceParticipant;
+      const isParticipant = activeMessage && (id === activeMessage.from || id === activeMessage.to);
+      header.classList.toggle('is-message-participant', Boolean(isParticipant));
+    }
+  };
+
+  // Bind to the link so a move between the arrow and its label stays on the same message.
+  for (const link of figure.querySelectorAll<SVGAElement>('[data-sequence-message]')) {
+    for (const event of ['pointerenter', 'pointerleave', 'focus', 'blur'] as const)
+      link.addEventListener(event, updateParticipantHighlights);
   }
 }
 
