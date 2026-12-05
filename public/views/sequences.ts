@@ -13,6 +13,7 @@ import {
   renderAnalysisFreshness,
   renderAnalysisLabel,
 } from '../ui/analysis-controls.js';
+import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
 import { renderSequenceDiagram, renderSequenceZoomControls } from '../sequence-diagram.js';
 
 // Render a saved sequence diagram's navigation entry.
@@ -225,9 +226,7 @@ export function renderSequencesView(
   const busy = isActiveJob(project.job);
   const navigation = /* HTML */ `
     <aside class="sidebar sequence-sidebar" aria-label="Sequence diagram navigation">
-      <div class="sidebar-heading">
-        <h2>Sequence diagrams</h2>
-      </div>
+      ${renderAnalysisSidebarHeading('sequences', 'Sequence diagrams', { busy: actionsBusy })}
       <h3 class="tiny-label saved-analysis-count">${analyses.length} SAVED</h3>
       <div class="flow-options">
         ${analyses

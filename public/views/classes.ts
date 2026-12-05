@@ -1,9 +1,10 @@
 import type { ClassDiagramAction } from '../../shared/analysis.js';
-import type { BrowserProject, ClassAnalysis, ProjectUrl, ViewActions } from '../browser-types.js';
+import type { BrowserProject, ClassAnalysis, ViewActions } from '../browser-types.js';
 import { escapeHtml as escape, formatText } from '../content.js';
 import { groupGraphLevels } from '../graph-routing.js';
 import { renderAnalysisControls, renderAnalysisFreshness } from '../ui/analysis-controls.js';
 import { renderIcon } from '../ui/icons.js';
+import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
 import { renderSourceDisclosure, renderSourceList } from '../ui/source-links.js';
 
 type CatalogClass = ClassAnalysis['classes'][number];
@@ -69,29 +70,31 @@ export function getClassDiagram(analysis: ClassAnalysis) {
   return { nodes, edges, pinned };
 }
 
-// List separate saved catalogs when more than one analysis exists.
+// List the saved class catalogs beside the action to discover a new one.
 function renderClassNavigation(
-  analyses: ClassAnalysis[], selected: ClassAnalysis, projectUrl: ProjectUrl,
+  analyses: ClassAnalysis[], selected: ClassAnalysis | undefined,
+  { projectUrl, actionsBusy }: ViewActions,
 ) {
-  if (analyses.length < 2) return '';
   return /* HTML */ `
     <aside class="sidebar" aria-label="Saved Classes analyses">
-      <div class="sidebar-heading"><h2>Saved analyses</h2></div>
-      <nav class="flow-options">
-        ${analyses.map(
-          // Link to each independent class catalog and diagram.
-          (analysis) => /* HTML */ `
-            <a
-              class="flow-option ${analysis.id === selected.id ? 'active' : ''}"
-              href="${projectUrl('classes', analysis.id)}"
-              ${analysis.id === selected.id ? 'aria-current="page"' : ''}
-            >
-              <strong>${escape(analysis.title)}</strong>
-              ${renderIcon('arrow')}
-            </a>
-          `,
-        ).join('')}
-      </nav>
+      ${renderAnalysisSidebarHeading('classes', 'Saved analyses', { busy: actionsBusy })}
+      ${analyses.length ? /* HTML */ `
+        <nav class="flow-options">
+          ${analyses.map(
+            // Link to each independent class catalog and diagram.
+            (analysis) => /* HTML */ `
+              <a
+                class="flow-option ${analysis.id === selected?.id ? 'active' : ''}"
+                href="${projectUrl('classes', analysis.id)}"
+                ${analysis.id === selected?.id ? 'aria-current="page"' : ''}
+              >
+                <strong>${escape(analysis.title)}</strong>
+                ${renderIcon('arrow')}
+              </a>
+            `,
+          ).join('')}
+        </nav>
+      ` : ''}
     </aside>
   `;
 }
@@ -357,17 +360,22 @@ export function renderClassesView(
   project: BrowserProject, analysis: ClassAnalysis | undefined, graph: ClassGraph | undefined,
   showCatalog: boolean, { projectUrl, actionsBusy }: ViewActions,
 ) {
+  const navigation = renderClassNavigation(project.classAnalyses ?? [], analysis, {
+    projectUrl, actionsBusy,
+  });
   if (!analysis || !graph) return /* HTML */ `
-    <article class="analysis-catalog">
-      <h2>Classes</h2>
-      <p class="lead">Open Add Analysis to discover project classes.</p>
-    </article>
+    <div class="workspace architecture-workspace classes-workspace">
+      ${navigation}
+      <article class="architecture-content classes-content">
+        <h2>Classes</h2>
+        <p class="lead">Discover project classes and pin them to a UML diagram.</p>
+      </article>
+    </div>
   `;
-  const navigation = renderClassNavigation(project.classAnalyses, analysis, projectUrl);
   const showingDiagram = graph.nodes.length > 0 && !showCatalog;
 
   return /* HTML */ `
-    <div class="workspace architecture-workspace classes-workspace ${navigation ? '' : 'single'}">
+    <div class="workspace architecture-workspace classes-workspace">
       ${navigation}
       <article class="architecture-content classes-content">
         <div class="content-heading">

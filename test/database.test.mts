@@ -165,6 +165,9 @@ test('Database discovery saves and displays field types, explanations, and citat
     const markup = renderDatabaseView(view.databaseAnalyses, analysis, {
       projectUrl, actionsBusy: false,
     });
+    assert.match(
+      markup, /<h2>Saved Database analyses<\/h2>\s*<button[^>]*data-new-analysis="database"/,
+    );
     assert.match(markup, /class="database-engine">PostgreSQL</);
     assert.match(markup, /<code>discount&lt;rate&gt;<\/code>/);
     assert.match(markup, /<code>numeric\(10,  2\)<\/code>/);

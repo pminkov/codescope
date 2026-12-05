@@ -287,9 +287,21 @@ main { padding-bottom: 32px; }
 .sidebar { background: var(--input); border-right: 1px solid var(--border); padding: 24px 17px; display: flex; flex-direction: column; align-self: stretch; }
 .sidebar-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; gap: 8px; }
 .sidebar-heading h2 { margin: 0; font-size: 1rem; font-weight: 550; letter-spacing: .1px; }
+.analysis-sidebar-heading { padding-inline: 0; }
+.analysis-sidebar-heading h2 { min-width: 0; overflow-wrap: anywhere; }
+.analysis-sidebar-heading > .button {
+  flex: none;
+  justify-content: center;
+  padding: 5px 11px;
+  font-size: .875rem;
+  line-height: 1.5;
+}
+.analysis-sidebar-heading + :is(.flow-options, .search-field) { margin-top: 16px; }
+@media (pointer: coarse) {
+  .analysis-sidebar-heading > .button { min-height: 44px; }
+}
 .tiny-label { font: 0.8125rem ui-monospace, SFMono-Regular, monospace; letter-spacing: .7px; color: var(--faint); }
 .search-field { display: flex; align-items: center; gap: 8px; padding: 8px 9px; border: 1px solid var(--border); border-radius: 5px; margin: 20px 0 18px; background: var(--panel); color: var(--faint); }
-.directory-workspace .search-field { margin-top: 0; }
 .workspace.directory-workspace { margin-top: var(--project-layout-gap); }
 /* Start directory navigation at the same height as its overview heading. */
 @media (min-width: 801px) { .directory-workspace > .sidebar { padding: var(--analysis-content-padding); padding-inline: 17px; } }
@@ -1076,8 +1088,6 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 /* Each architecture question has its own saved diagram and navigation entry. */
 .architecture-workspace > .architecture-content { margin: 0; border: 0; border-radius: 0; min-width: 0; }
 
-.classes-workspace.single { grid-template-columns: minmax(0, 1fr); }
-.classes-workspace .sidebar .flow-options { margin-top: 16px; }
 .classes-workspace .flow-option { justify-content: space-between; overflow-wrap: anywhere; }
 .class-view-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
 .class-catalog { margin-top: 25px; }
@@ -1541,7 +1551,6 @@ button.class-detail-connection-name:hover, .class-detail-connection-toggle:hover
 /* Share spacing so switching analysis types keeps Actions on the same right edge. */
 .workspace > article { min-width: 0; padding: var(--analysis-content-padding); }
 
-.json-schemas-saved { margin-top: 18px; }
 .json-schemas-saved .flow-option { overflow-wrap: anywhere; }
 .json-schema-list { display: grid; gap: 10px; }
 .json-schema-card {
@@ -1760,7 +1769,6 @@ button.class-detail-connection-name:hover, .class-detail-connection-toggle:hover
 
 .disk-layout-workspace { overflow-wrap: anywhere; }
 .disk-layout-workspace .content-heading h2 { margin-top: 0; }
-.disk-layout-saved { margin-top: 18px; }
 .disk-layout-groups { display: grid; gap: 10px; margin-top: 20px; }
 .disk-layout-group {
   min-width: 0;
@@ -2175,9 +2183,7 @@ button.class-detail-connection-name:hover, .class-detail-connection-toggle:hover
 
 /* Keep database names and field definitions readable at narrow widths. */
 .database-workspace { min-height: 0; overflow-wrap: anywhere; }
-.database-workspace:not(:has(> .sidebar)) { grid-template-columns: minmax(0, 1fr); }
 .database-content .content-heading h2 { margin-top: 0; }
-.database-saved { margin-top: 16px; }
 .database-inventory, .database-notes { margin-top: 24px; }
 .database-entry + .database-entry {
   margin-top: 24px;

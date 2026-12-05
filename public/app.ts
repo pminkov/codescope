@@ -1392,6 +1392,8 @@ function render() {
   const counts = getProjectTabCounts(data);
   const tab = updateProjectTabs(counts);
   if (!IS_DEMO && !canRenderProjectTab(data, tab)) return;
+  if (newAnalysisDialog.open && newAnalysisDialog.dataset.route !== currentRouteLocation())
+    newAnalysisDialog.close();
   const changesDialog = requireElement<HTMLDialogElement>('#analysis-changes-dialog');
   if (analysisPromptsDialog.open) {
     if (analysisPromptsDialog.dataset.route === currentRouteLocation())
@@ -2280,17 +2282,18 @@ function restoreAnalysisDraft(input: HTMLTextAreaElement, id: string, kind: Anal
 // Start the first inventory directly or open its confirmation or the scoped prompt.
 function chooseNewAnalysis(kind?: string) {
   const { id, tab } = currentRoute();
-  if (!id || !isAnalysisKind(kind)) return;
-  const type = ANALYSIS_TYPES[kind];
+  if (!id || !isAnalysisKind(kind) || (tab !== 'new-analysis' && tab !== kind)) return;
   if (!data || deletingProject || isAnalysisBusy() || newAnalysisDialog.open ||
-    id !== data.id || tab !== 'new-analysis') return;
+    id !== data.id) return;
 
+  const type = ANALYSIS_TYPES[kind];
   if (!type.field && (!type.rerunTitle || !getProjectTabCounts(data)[kind])) {
     runAnalysisAction('run', kind);
     return;
   }
 
-  newAnalysisForm.innerHTML = renderNewAnalysisFormContent(kind, data.name, projectUrl(kind));
+  const savedUrl = tab === 'new-analysis' ? projectUrl(kind) : undefined;
+  newAnalysisForm.innerHTML = renderNewAnalysisFormContent(kind, data.name, savedUrl);
   if (type.field) {
     const input = requireElement<HTMLTextAreaElement>('textarea', newAnalysisForm);
     restoreAnalysisDraft(input, id, kind);
@@ -2303,10 +2306,10 @@ function chooseNewAnalysis(kind?: string) {
 // Start the requested analysis and hand the accepted job to the existing progress view.
 async function submitNewAnalysis(event: SubmitEvent) {
   event.preventDefault();
-  const { id, tab } = currentRoute();
+  const { id } = currentRoute();
   const { kind } = newAnalysisDialog.dataset;
   if (!id || !isAnalysisKind(kind) || !newAnalysisDialog.open ||
-    newAnalysisDialog.dataset.route !== currentRouteLocation() || tab !== 'new-analysis' ||
+    newAnalysisDialog.dataset.route !== currentRouteLocation() ||
     data?.id !== id || deletingProject || isAnalysisBusy()) return;
 
   const input = newAnalysisForm.querySelector('textarea');
@@ -2409,7 +2412,6 @@ async function runAnalysisAction(action: AnalysisAction, kind: AnalysisKind, id 
   if (
     !data ||
     data.id !== currentRoute().id ||
-    (action === 'run' && currentRoute().tab !== 'new-analysis') ||
     analysisActionPending ||
     deletingProject ||
     isActiveJob(data.job)

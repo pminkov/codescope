@@ -3,6 +3,7 @@ import type { DirectoryProject, ViewActions } from '../browser-types.js';
 import { escapeHtml as escape, formatText } from '../content.js';
 import { renderDirectoryNavigation, renderSubdirectories } from '../ui/directory-navigation.js';
 import { renderIcon } from '../ui/icons.js';
+import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
 import { renderSourceDisclosure } from '../ui/source-links.js';
 import { renderAnalysisControls, renderAnalysisFreshness } from '../ui/analysis-controls.js';
 
@@ -179,7 +180,7 @@ export function renderDirectoriesView(
   project: DirectoryProject, node: DirectoryNode,
   options: ViewActions & { query: string; expanded: Set<string> },
 ) {
-  const { query, expanded, projectUrl } = options;
+  const { query, expanded, projectUrl, actionsBusy } = options;
   // Keep every directory link in the current project.
   const directoryUrl = (path: string) => projectUrl('directories', path);
   const treeOptions = {
@@ -191,6 +192,7 @@ export function renderDirectoriesView(
   return /* HTML */ `
     <div class="workspace directory-workspace">
       <aside class="sidebar" aria-label="Directory navigation">
+        ${renderAnalysisSidebarHeading('directories', 'Directories', { busy: actionsBusy })}
         ${renderDirectoryNavigation(project.tree, node.path, treeOptions)}
       </aside>
       <article class="directory-content">

@@ -2,6 +2,7 @@ import type { DatabaseAnalysis, ViewActions } from '../browser-types.js';
 import { escapeHtml as escape, formatText } from '../content.js';
 import { renderAnalysisControls, renderAnalysisFreshness } from '../ui/analysis-controls.js';
 import { renderIcon } from '../ui/icons.js';
+import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
 import { renderSourceDisclosure, renderSourceList } from '../ui/source-links.js';
 
 type Database = DatabaseAnalysis['databases'][number];
@@ -136,16 +137,14 @@ function renderDatabaseEntry(database: Database, openFirst: boolean, idPrefix: s
   `;
 }
 
-// Link to other saved inventories when there is more than one result.
+// List saved database inventories beside the action to discover a new one.
 function renderSavedDatabases(
-  analyses: DatabaseAnalysis[], id: string, projectUrl: ViewActions['projectUrl'],
+  analyses: DatabaseAnalysis[], id: string, { projectUrl, actionsBusy }: ViewActions,
 ) {
-  if (analyses.length <= 1) return '';
-
   return /* HTML */ `
     <aside class="sidebar">
-      <div class="sidebar-heading"><h2>Saved Database analyses</h2></div>
-      <nav class="flow-options database-saved" aria-label="Saved Database analyses">
+      ${renderAnalysisSidebarHeading('database', 'Saved Database analyses', { busy: actionsBusy })}
+      <nav class="flow-options" aria-label="Saved Database analyses">
         ${analyses.map(
           // Mark the inventory currently open in the workspace.
           (analysis) => /* HTML */ `
@@ -176,7 +175,7 @@ export function renderDatabaseView(
 
   return /* HTML */ `
     <div class="workspace database-workspace">
-      ${renderSavedDatabases(analyses, id, projectUrl)}
+      ${renderSavedDatabases(analyses, id, { projectUrl, actionsBusy })}
       <article class="database-content">
         <div class="content-heading">
           <div>

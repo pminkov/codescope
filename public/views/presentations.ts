@@ -8,6 +8,7 @@ import {
   renderAnalysisFreshness,
   renderAnalysisLabel,
 } from '../ui/analysis-controls.js';
+import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
 
 // Render the visual slide independently from navigation, notes, and browser state.
 export function renderPresentationSlide(
@@ -53,43 +54,25 @@ export function renderPresentationNotes(slide: Slide) {
   `;
 }
 
-// Render a deck workspace with saved decks, slide outline, and presenter controls.
-export function renderPresentationsView(
-  project: BrowserProject, selected: Presentation | undefined,
-  { projectUrl, actionsBusy, slideIndex = 0 }: ViewActions & { slideIndex?: number },
+// List the saved decks and show slide navigation for the selected deck.
+function renderPresentationNavigation(
+  decks: Presentation[], selected: Presentation | undefined,
+  { projectUrl, actionsBusy }: ViewActions, slideIndex: number,
 ) {
-  if (!selected) return /* HTML */ `
-    <article class="empty-analysis presentation-empty">
-      <span class="eyebrow">PRESENTATION</span>
-      <h2>Turn your codebase into a story</h2>
-      <p>
-        Enter a topic. CodeScope will inspect the source and create a deck with clear
-        explanations, custom diagrams, and speaker notes.
-      </p>
-      <div class="presentation-types" aria-label="Available diagram types">
-        <span>System maps</span><span>Request journeys</span><span>Module details</span>
-      </div>
-    </article>
-  `;
-  const slide = selected.slides[slideIndex];
-  const exportUrl = `/api/projects/${project.id}/presentations/${selected.id}/export`;
-
   return /* HTML */ `
-    <div class="workspace presentation-workspace">
-      <aside class="sidebar presentation-sidebar" aria-label="Presentation navigation">
-        <div class="sidebar-heading">
-          <h2>Presentations</h2>
-        </div>
-        <p class="sidebar-description">Explore your codebase through slides and diagrams.</p>
-        <h3 class="tiny-label saved-analysis-count">${project.presentations.length} SAVED</h3>
+    <aside class="sidebar presentation-sidebar" aria-label="Presentation navigation">
+      ${renderAnalysisSidebarHeading('presentations', 'Presentations', { busy: actionsBusy })}
+      <p class="sidebar-description">Explore your codebase through slides and diagrams.</p>
+      <h3 class="tiny-label saved-analysis-count">${decks.length} SAVED</h3>
+      ${decks.length ? /* HTML */ `
         <nav class="flow-options presentation-decks" aria-label="Saved presentations">
-          ${project.presentations.map(
+          ${decks.map(
             // Keep every saved deck independently addressable and selectable.
             (deck, index) => /* HTML */ `
               <a
                 href="${projectUrl('presentations', deck.id)}"
-                class="flow-option ${deck.id === selected.id ? 'active' : ''}"
-                ${deck.id === selected.id ? 'aria-current="page"' : ''}
+                class="flow-option ${deck.id === selected?.id ? 'active' : ''}"
+                ${deck.id === selected?.id ? 'aria-current="page"' : ''}
               >
                 <span class="flow-option-number">${String(index + 1).padStart(2, '0')}</span>
                 <div>
@@ -101,6 +84,8 @@ export function renderPresentationsView(
             `,
           ).join('')}
         </nav>
+      ` : ''}
+      ${selected ? /* HTML */ `
         <h3 class="eyebrow">SLIDE OUTLINE</h3>
         <nav class="presentation-outline" aria-label="Slides">
           ${selected.slides.map(
@@ -116,7 +101,41 @@ export function renderPresentationsView(
             `,
           ).join('')}
         </nav>
-      </aside>
+      ` : ''}
+    </aside>
+  `;
+}
+
+// Render a deck workspace with saved decks, slide outline, and presenter controls.
+export function renderPresentationsView(
+  project: BrowserProject, selected: Presentation | undefined,
+  { projectUrl, actionsBusy, slideIndex = 0 }: ViewActions & { slideIndex?: number },
+) {
+  const navigation = renderPresentationNavigation(project.presentations ?? [], selected, {
+    projectUrl, actionsBusy,
+  }, slideIndex);
+  if (!selected) return /* HTML */ `
+    <div class="workspace presentation-workspace">
+      ${navigation}
+      <article class="presentation-empty">
+        <span class="eyebrow">PRESENTATION</span>
+        <h2>Turn your codebase into a story</h2>
+        <p class="lead">
+          Enter a topic. CodeScope will inspect the source and create a deck with clear
+          explanations, custom diagrams, and speaker notes.
+        </p>
+        <div class="presentation-types" aria-label="Available diagram types">
+          <span>System maps</span><span>Request journeys</span><span>Module details</span>
+        </div>
+      </article>
+    </div>
+  `;
+  const slide = selected.slides[slideIndex];
+  const exportUrl = `/api/projects/${project.id}/presentations/${selected.id}/export`;
+
+  return /* HTML */ `
+    <div class="workspace presentation-workspace">
+      ${navigation}
       <section class="presentation-content">
         <div class="content-heading">
           <div>

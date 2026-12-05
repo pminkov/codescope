@@ -290,6 +290,7 @@ test('areas view renders immediate children, breadcrumbs, leaves, and empty stat
   assert.match(leaf, /most detailed level/);
   assert.match(leaf, /data-citation-id="main"/);
   assert.match(leaf, /data-analysis-kind="areas"/);
+  assert.match(leaf, /data-new-analysis="areas"[^>]*>\s*New\s*<\/button>/);
   assert.match(leaf, /saved\/backend/);
   assert.match(leaf, /saved\/jobs/);
   assert.equal(renderAreasView(project, selected, { ...options, areaId: 'missing' }), top);
@@ -298,13 +299,12 @@ test('areas view renders immediate children, breadcrumbs, leaves, and empty stat
   const safe = renderAreasView(project, selected, options);
   assert.doesNotMatch(safe, /<img|<script/);
   assert.match(safe, /&lt;img/);
-  assert.doesNotMatch(safe, /data-new-analysis/);
   const empty = renderAreasView(project, { ...selected, areas: [] }, options);
   assert.match(empty, /No areas were identified/);
   const introduction = renderAreasView(project, undefined, { ...options, actionsBusy: true });
   assert.match(introduction, /App &lt;demo&gt;/);
   assert.match(introduction, /backend services and infrastructure/);
-  assert.doesNotMatch(introduction, /data-new-analysis/);
+  assert.match(introduction, /data-new-analysis="areas"[^>]*\bdisabled\b/);
 });
 
 // Nested area pages expose the map's prompt history through its own overflow menu.

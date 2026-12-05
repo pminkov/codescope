@@ -1,11 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { escapeHtml } from '../public/content.js';
-import { renderAnalysisMenu, renderAnalysisPrompts } from '../public/ui/analysis-controls.js';
-import { renderNewAnalysisFormContent } from '../public/ui/new-analysis.js';
+import {
+  renderAnalysisControls, renderAnalysisMenu, renderAnalysisPrompts,
+} from '../public/ui/analysis-controls.js';
+import {
+  renderAnalysisSidebarHeading, renderNewAnalysisFormContent,
+} from '../public/ui/new-analysis.js';
 import { renderSavedAnalysisLinks } from '../public/ui/saved-analyses.js';
 import { renderNewAnalysisView } from '../public/views/new-analysis.js';
-import { ANALYSIS_TYPES, getProjectTabCounts, type ProjectTab } from '../public/analysis-types.js';
+import {
+  ANALYSIS_TYPES, getProjectTabCounts, type AnalysisKind, type ProjectTab,
+} from '../public/analysis-types.js';
 import type { Architecture, ClassAnalysis, DirectoryProject, Flow, Sequence }
   from '../public/browser-types.js';
 import type { AnalysisMetadata } from '../shared/analysis.js';
@@ -128,6 +134,29 @@ test('Add Analysis lists aligned actions with plain New buttons for scoped resul
   }
 });
 
+// Keep New beside the sidebar title for analyses that save independent results.
+test('analysis sidebars offer New for types that can save another result', () => {
+  for (const kind of Object.keys(ANALYSIS_TYPES) as AnalysisKind[]) {
+    const { field, rerunTitle, label } = ANALYSIS_TYPES[kind];
+    for (const busy of [false, true]) {
+      const html = renderAnalysisSidebarHeading(kind, label, { busy });
+      assert.doesNotMatch(renderAnalysisControls(kind, 'saved', { busy }), /data-new-analysis/);
+      if (rerunTitle) {
+        assert.doesNotMatch(html, /data-new-analysis/);
+        continue;
+      }
+
+      const [, button] = requireValue(
+        html.match(/(<button[^>]*data-new-analysis="[^"]+"[^>]*>)\s*New\s*<\/button>/),
+      );
+      assert.match(html, /<\/h2>\s*<button/);
+      assert.ok(button.includes(`data-new-analysis="${kind}"`));
+      assert.equal(button.includes('aria-controls="new-analysis-dialog"'), Boolean(field));
+      assert.equal(/\bdisabled\b/.test(button), busy);
+    }
+  }
+});
+
 // Keep Code Scan and every saved view in the dropdown, ordered by their visible labels.
 test('Saved lists Code Scan and analysis destinations in alphabetical order', () => {
   const links = Array.from(renderSavedAnalysisLinks().matchAll(/<a href="\/([a-z-]+)"/g),
@@ -151,6 +180,9 @@ test('saved inventories offer their project link and explicit rerun and cancel c
     assert.match(form, /type="button"[^>]*data-close-new-analysis autofocus>\s*No\s*</);
     assert.match(form, /type="submit"[^>]*>Yes, run again</);
     assert.doesNotMatch(form, /<textarea/);
+    const fromResult = renderNewAnalysisFormContent(kind, 'Demo');
+    assert.match(fromResult, /A new run will replace it when it finishes\./);
+    assert.doesNotMatch(fromResult, /saved-analysis-link/);
   }
 });
 
@@ -180,7 +212,7 @@ test('project tab counts follow saved results across creation and deletion', () 
   assert.deepEqual(counts(), base);
 });
 
-// Preserve each dialog's request format while keeping creation out of individual result views.
+// Keep each dialog's request format and let the analysis page open it on demand.
 test('analysis forms retain their own request fields and scope rules', () => {
   const project = createViewProject();
   for (const [kind, renderView, field] of [
@@ -192,7 +224,9 @@ test('analysis forms retain their own request fields and scope rules', () => {
     ['presentations', renderPresentationsView, 'topic'],
   ] as const) {
     const html = renderView(project, undefined, createViewOptions());
-    assert.doesNotMatch(html, /<textarea|<form|data-new-analysis/);
+    assert.doesNotMatch(html, /<textarea|<form/);
+    const [, sidebar] = requireValue(html.match(/<aside\b[^>]*>([\s\S]*?)<\/aside>/));
+    assert.ok(sidebar.includes(`data-new-analysis="${kind}"`));
 
     const form = renderNewAnalysisFormContent(kind, project.name);
     assert.ok(form.includes(escapeHtml(project.name)));
@@ -215,6 +249,8 @@ test('directory views retain root labels, nested kinds, filtering, and expansion
   assert.ok(childNode?.type === 'directory');
   const child = renderDirectoriesView(project, childNode, options);
   assert.doesNotMatch(root, /Repository structure|\bDIRS\b/);
+  assert.match(root, /<h2>Directories<\/h2>/);
+  assert.doesNotMatch(root, /data-new-analysis/);
   assert.match(root, /<h2 class="directory-overview-title">Directory overview<\/h2>/);
   assert.doesNotMatch(root, /data-analysis-action="run"/);
   assert.match(requireValue(child.match(/class="eyebrow">([\s\S]*?)<\/div>/))[1], /server/);
@@ -222,6 +258,10 @@ test('directory views retain root labels, nested kinds, filtering, and expansion
   assert.match(root, /Demo &lt;&amp;&gt;/);
   assert.match(root, /href="\/projects\/demo\/directories\/src"/);
   assert.match(root, /src<span class="slash">\/<\/span>/);
+  const analyzedProject = { ...project, hasDirectoryAnalysis: true };
+  const saved = renderDirectoriesView(analyzedProject, childNode, options);
+  assert.doesNotMatch(saved, /data-new-analysis/);
+  assert.match(saved, /data-analysis-action="rerun"/);
   const expanded = new Set<string>();
   const treeOptions = {
     expanded,
@@ -360,7 +400,7 @@ test('flow templates keep numbered phases, collapsed steps, and encoded related 
   const options = createViewOptions();
   options.detailState.set('flow:first', false);
   const html = renderFlowsView(project, flow, options);
-  assert.doesNotMatch(html, /data-new-analysis/);
+  assert.match(html, /<h2>Code flows<\/h2>\s*<button[^>]*data-new-analysis="flows"/);
   const savedCount = html.indexOf('1 SAVED');
   const firstEntry = html.indexOf('class="flow-option active"');
   assert.ok(savedCount >= 0 && savedCount < firstEntry);

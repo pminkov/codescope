@@ -11,6 +11,7 @@ import {
   renderAnalysisFreshness,
   renderAnalysisLabel,
 } from '../ui/analysis-controls.js';
+import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
 
 // Render a saved architecture view's navigation entry.
 function renderArchitectureOption(
@@ -51,13 +52,12 @@ function renderGraphNode(node: ArchitectureNode) {
 
 // List the saved architecture diagrams by title.
 function renderArchitectureNavigation(
-  views: Architecture[], selected: Architecture | undefined, projectUrl: ProjectUrl,
+  views: Architecture[], selected: Architecture | undefined,
+  { projectUrl, actionsBusy }: ViewActions,
 ) {
   return /* HTML */ `
     <aside class="sidebar architecture-sidebar" aria-label="Architecture navigation">
-      <div class="sidebar-heading">
-        <h2>Architecture views</h2>
-      </div>
+      ${renderAnalysisSidebarHeading('architecture', 'Architecture views', { busy: actionsBusy })}
       <p class="sidebar-description">Explore the whole system or focus on a smaller part.</p>
       <h3 class="tiny-label saved-analysis-count">${views.length} SAVED</h3>
       <div class="flow-options">
@@ -78,7 +78,7 @@ export function renderArchitectureView(
   { projectUrl, actionsBusy }: ViewActions,
 ) {
   const views = project.architectures || [];
-  const navigation = renderArchitectureNavigation(views, graph, projectUrl);
+  const navigation = renderArchitectureNavigation(views, graph, { projectUrl, actionsBusy });
   if (!graph) {
     const generatingDiagram = project.job?.kind === 'architecture' &&
       ['queued', 'running'].includes(project.job.status);
@@ -267,7 +267,7 @@ function renderArchitectureFigure(project: BrowserProject, graph: Architecture) 
             <div class="graph-empty">
               <h3>No components in this diagram</h3>
               <p>
-                All nodes have been removed. Open Add Analysis to create another diagram.
+                All nodes have been removed. Select New to create another diagram.
               </p>
             </div>
           `

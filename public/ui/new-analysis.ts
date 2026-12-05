@@ -1,6 +1,34 @@
 import { escapeHtml as escape } from '../content.js';
 import { ANALYSIS_TYPES, type AnalysisKind, type AnalysisType } from '../analysis-types.js';
 
+// Offer New beside the sidebar title for types with independent saved results.
+export function renderAnalysisSidebarHeading(
+  kind: AnalysisKind,
+  title: string,
+  { busy }: { busy: boolean },
+) {
+  const type = ANALYSIS_TYPES[kind];
+  const label = type.field ? type.title : `New analysis for ${type.label}`;
+
+  return /* HTML */ `
+    <div class="sidebar-heading analysis-sidebar-heading">
+      <h2>${escape(title)}</h2>
+      ${type.rerunTitle ? '' : /* HTML */ `
+        <button
+          type="button"
+          class="button primary"
+          data-new-analysis="${kind}"
+          aria-label="${escape(label)}"
+          ${type.field ? 'aria-haspopup="dialog" aria-controls="new-analysis-dialog"' : ''}
+          ${busy ? 'disabled' : ''}
+        >
+          New
+        </button>
+      `}
+    </div>
+  `;
+}
+
 // Render the prompt and input rules for a scoped analysis.
 function renderAnalysisPrompt({ field, promptLabel, placeholder, optionalHint }: AnalysisType) {
   const hint = field === 'scope' ? 'Leave blank to analyze the whole project.' : optionalHint;
@@ -26,7 +54,9 @@ function renderAnalysisPrompt({ field, promptLabel, placeholder, optionalHint }:
 function renderSavedAnalysisChoice(name?: string, url?: string) {
   return /* HTML */ `
     <p>This project already has a saved ${name}. A new run will replace it when it finishes.</p>
-    <a class="saved-analysis-link" href="${escape(url)}">View saved ${name}</a>
+    ${url ? /* HTML */ `
+      <a class="saved-analysis-link" href="${escape(url)}">View saved ${name}</a>
+    ` : ''}
   `;
 }
 

@@ -8,14 +8,18 @@ import {
   renderAnalysisFreshness,
   renderAnalysisLabel,
 } from '../ui/analysis-controls.js';
+import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
 
 // Render a saved flow's navigation entry and selection state.
-function renderFlowOption(flow: Flow, index: number, selected: Flow, projectUrl: ProjectUrl) {
+function renderFlowOption(
+  flow: Flow, index: number, selected: Flow | undefined, projectUrl: ProjectUrl,
+) {
+  const active = flow.id === selected?.id;
   return /* HTML */ `
     <a
-      class="flow-option ${flow.id === selected.id ? 'active' : ''}"
+      class="flow-option ${active ? 'active' : ''}"
       href="${projectUrl('flows', flow.id)}"
-      ${flow.id === selected.id ? 'aria-current="page"' : ''}
+      ${active ? 'aria-current="page"' : ''}
     >
       <span class="flow-option-number">0${index + 1}</span>
       <div>
@@ -138,21 +142,55 @@ function renderFlowStep(
   `;
 }
 
+// List saved flows and keep New available on the introduction page.
+function renderFlowNavigation(
+  project: BrowserProject, selected: Flow | undefined, { projectUrl, actionsBusy }: ViewActions,
+) {
+  const flows = project.flows ?? [];
+  return /* HTML */ `
+    <aside class="sidebar flow-sidebar" aria-label="Code flow navigation">
+      ${renderAnalysisSidebarHeading('flows', 'Code flows', { busy: actionsBusy })}
+      <p class="sidebar-description">From a user action to the code that makes it happen.</p>
+      <h3 class="tiny-label saved-analysis-count">${flows.length} SAVED</h3>
+      <div class="flow-options">
+        ${flows.map(
+          // Mark the current walkthrough in the saved list.
+          (flow, index) => renderFlowOption(flow, index, selected, projectUrl),
+        ).join('')}
+      </div>
+      ${selected ? /* HTML */ `
+        <div class="sidebar-bottom">
+          <span class="eyebrow">FLOW SCOPE</span>
+          <p>${formatText(project.scope)}</p>
+          <div class="scope-tag">
+            <i></i>
+            ${escape(project.name)}
+          </div>
+        </div>
+      ` : ''}
+    </aside>
+  `;
+}
+
 // Compose the selected walkthrough without changing expansion state.
 export function renderFlowsView(
   project: BrowserProject, selected: Flow | undefined,
   { detailState, projectUrl, actionsBusy }: ViewActions & { detailState: DetailState },
 ) {
+  const navigation = renderFlowNavigation(project, selected, { projectUrl, actionsBusy });
   if (!selected || !project.flows.length) {
     return /* HTML */ `
-      <article class="empty-analysis">
-        <span class="eyebrow">CODE FLOWS</span>
-        <h2>Follow a feature through the code</h2>
-        <p>
-          Describe a user action, request, or process to trace. CodeScope will inspect this project
-          and create a source-linked walkthrough.
-        </p>
-      </article>
+      <div class="workspace flow-workspace">
+        ${navigation}
+        <article class="flow-content">
+          <span class="eyebrow">CODE FLOWS</span>
+          <h2>Follow a feature through the code</h2>
+          <p class="lead">
+            Describe a user action, request, or process to trace. CodeScope will inspect this
+            project and create a source-linked walkthrough.
+          </p>
+        </article>
+      </div>
     `;
   }
 
@@ -181,29 +219,7 @@ export function renderFlowsView(
   );
   return /* HTML */ `
     <div class="workspace flow-workspace">
-      <aside class="sidebar flow-sidebar" aria-label="Code flow navigation">
-        <div class="sidebar-heading">
-          <h2>Code flows</h2>
-        </div>
-        <p class="sidebar-description">From a user action to the code that makes it happen.</p>
-        <h3 class="tiny-label saved-analysis-count">${project.flows.length} SAVED</h3>
-        <div class="flow-options">
-          ${project.flows
-            .map(
-              // Render each flow navigation entry using the current selection.
-              (flow, index) => renderFlowOption(flow, index, selected, projectUrl),
-            )
-            .join('')}
-        </div>
-        <div class="sidebar-bottom">
-          <span class="eyebrow">FLOW SCOPE</span>
-          <p>${formatText(project.scope)}</p>
-          <div class="scope-tag">
-            <i></i>
-            ${escape(project.name)}
-          </div>
-        </div>
-      </aside>
+      ${navigation}
       <article class="flow-content">
         <div class="content-heading">
           <div>

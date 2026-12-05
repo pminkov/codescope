@@ -11,6 +11,7 @@ import {
   renderAnalysisFreshness,
   renderAnalysisLabel,
 } from '../ui/analysis-controls.js';
+import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
 
 // Recover the selected box's ancestry for a bounded, source-independent breadcrumb.
 function getAreaTrail(areas: Area[], areaId?: string) {
@@ -55,15 +56,14 @@ function renderAreaCard(
 
 // List the saved maps and highlight the current selection.
 function renderAreasNavigation(
-  project: BrowserProject, selected: AreaAnalysis | undefined, { projectUrl }: ViewActions,
+  project: BrowserProject, selected: AreaAnalysis | undefined,
+  { projectUrl, actionsBusy }: ViewActions,
 ) {
   const analyses = project.areaAnalyses || [];
 
   return /* HTML */ `
     <aside class="sidebar areas-sidebar" aria-label="Areas analysis navigation">
-      <div class="sidebar-heading">
-        <h2>Areas</h2>
-      </div>
+      ${renderAnalysisSidebarHeading('areas', 'Areas', { busy: actionsBusy })}
       <p class="sidebar-description">Explore the pieces that make up your application.</p>
       <h3 class="tiny-label saved-analysis-count">${analyses.length} SAVED</h3>
       <div class="flow-options">

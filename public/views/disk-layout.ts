@@ -2,6 +2,7 @@ import type { DiskLayoutAnalysis, ViewActions } from '../browser-types.js';
 import { escapeHtml as escape, formatText } from '../content.js';
 import { renderAnalysisControls, renderAnalysisFreshness } from '../ui/analysis-controls.js';
 import { renderIcon } from '../ui/icons.js';
+import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
 import { renderSourceDisclosure, renderSourceList } from '../ui/source-links.js';
 
 type DiskLayoutGroup = DiskLayoutAnalysis['groups'][number];
@@ -215,8 +216,8 @@ export function renderDiskLayoutView(
   return /* HTML */ `
     <div class="workspace disk-layout-workspace">
       <aside class="sidebar" aria-label="Disk Layout analyses">
-        <div class="sidebar-heading"><h2>Disk Layout</h2></div>
-        <nav class="flow-options disk-layout-saved" aria-label="Saved analyses">
+        ${renderAnalysisSidebarHeading('disk-layout', 'Disk Layout', { busy: actionsBusy })}
+        <nav class="flow-options" aria-label="Saved analyses">
           ${analyses.map(
             // Mark the saved analysis that owns the visible storage groups.
             (analysis) => /* HTML */ `

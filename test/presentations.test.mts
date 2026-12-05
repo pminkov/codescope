@@ -345,11 +345,11 @@ test('presentation views escape content and render every custom diagram type', (
   assert.match(html, /data-presentation-slide="1"[\s\S]*?aria-current="step"/);
   assert.match(html, /data-analysis-kind="presentations"/);
   assert.match(html, /data-citation-id="main"/);
-  assert.doesNotMatch(html, /data-new-analysis/);
+  assert.match(html, /data-new-analysis="presentations"[^>]*>\s*New\s*<\/button>/);
   assert.doesNotMatch(html, /<textarea/);
   const empty = renderPresentationsView(project, undefined, { ...options, actionsBusy: true });
   assert.match(empty, /Turn your codebase into a story/);
-  assert.doesNotMatch(empty, /data-new-analysis/);
+  assert.match(empty, /data-new-analysis="presentations"[^>]*\bdisabled\b/);
   const document = renderPresentationDocument(deck, project.name, '.deck-slide {}');
   assert.doesNotMatch(document, /<img|<script|<textarea/);
   assert.match(document, /&lt;\/textarea&gt;/);

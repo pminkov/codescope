@@ -293,7 +293,7 @@ test('endpoints view renders grouped routes, safe details, and honest empty stat
   assert.match(html, /data-analysis-kind="endpoints"/);
   assert.doesNotMatch(html, /data-analysis-action="modify"|data-analysis-action="duplicate"/);
   assert.match(html, /data-analysis-action="rerun"/);
-  assert.doesNotMatch(html, /<textarea|endpoints-form|flow-option|<aside/);
+  assert.doesNotMatch(html, /<textarea|endpoints-form|flow-option|<aside|data-new-analysis/);
   assert.match(html, /Handler/);
   assert.match(html, /Request/);
   assert.match(html, /Response/);
@@ -308,4 +308,5 @@ test('endpoints view renders grouped routes, safe details, and honest empty stat
   const introduction = renderEndpointsView(project, undefined, options);
   assert.match(introduction, /Find the REST endpoints in API &lt;demo&gt;/);
   assert.doesNotMatch(introduction, /<textarea|data-action="endpoints"|data-analysis-action="run"/);
+  assert.doesNotMatch(introduction, /data-new-analysis/);
 });

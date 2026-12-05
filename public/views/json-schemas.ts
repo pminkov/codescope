@@ -6,6 +6,7 @@ import {
   renderAnalysisLabel,
 } from '../ui/analysis-controls.js';
 import { renderIcon } from '../ui/icons.js';
+import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
 import { renderSourceButton, renderSourceList } from '../ui/source-links.js';
 
 type SchemaEntry = JsonSchemaAnalysis['schemas'][number];
@@ -353,7 +354,7 @@ export function renderJsonSchemasView(
   return /* HTML */ `
     <div class="workspace json-schemas-workspace">
       <aside class="sidebar" aria-label="JSON Schema analyses">
-        <div class="sidebar-heading"><h2>JSON Schemas</h2></div>
+        ${renderAnalysisSidebarHeading('json-schemas', 'JSON Schemas', { busy: actionsBusy })}
         <nav class="flow-options json-schemas-saved" aria-label="Saved queries">
           ${analyses.map(
             // Link to each saved query independently of the outputs it matched.

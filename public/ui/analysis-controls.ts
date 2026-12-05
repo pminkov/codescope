@@ -80,14 +80,14 @@ export function renderFileCheckBadge(comparison?: BrowserComparison) {
 
 // Place the file check beside the selected analysis's overflow menu.
 export function renderAnalysisControls(
-  kind: string, id: string, { sourceComparison, ...options }: {
+  kind: string, id: string, { sourceComparison, busy }: {
     sourceComparison?: BrowserComparison; busy: boolean;
   },
 ) {
   return /* HTML */ `
     <div class="analysis-header-controls">
       ${renderFileCheckBadge(sourceComparison)}
-      ${renderAnalysisMenu(kind, id, options)}
+      ${renderAnalysisMenu(kind, id, { busy })}
     </div>
   `;
 }
