@@ -258,7 +258,7 @@ export function renderSequencesView(
     content = /* HTML */ `
       <div class="content-heading">
         <div>
-          ${renderAnalysisLabel('SEQUENCE ANALYSIS', analyses, selected.id)}
+          ${renderAnalysisLabel('SEQUENCE DIAGRAMS', analyses, selected.id)}
           <h2>${escape(selected.title)}</h2>
           <p class="lead">${formatText(selected.description)}</p>
         </div>

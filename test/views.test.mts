@@ -443,6 +443,7 @@ test('sequence sections share a disclosure, with only the diagram open by defaul
   project.sequences = [analysis];
   const options = createViewOptions();
   const html = renderSequencesView(project, analysis, options);
+  assert.match(html, /class="eyebrow">\s*SEQUENCE DIAGRAMS\s*<span>\/<\/span>\s*01/);
   const sections = [...html.matchAll(
     /class="analysis-disclosure sequence-section"\s+data-sequence-section="(\w+)"([^>]*)>/g,
   )];
