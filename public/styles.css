@@ -1527,7 +1527,8 @@ button.class-detail-connection-name:hover, .class-detail-connection-toggle:hover
 .sequence-participants h3 { margin: 0 0 4px; font-size: 1rem; font-weight: 550; }
 .sequence-participants p { margin: 0; color: var(--muted); }
 .sequence-participants .source-disclosure { margin: 8px 0 0; }
-.sequence-branch { color: var(--amber) !important; }
+.sequence-branch { color: var(--amber); }
+.sequence-messages .sequence-branch { display: block; margin-top: 4px; font-size: .875rem; }
 .sequence-messages .edge-row { scroll-margin-top: 24px; }
 .sequence-messages .edge-row:first-child { margin-top: 0; }
 .sequence-notes ul { margin: 0; padding-left: 20px; color: var(--muted); line-height: 1.75; }

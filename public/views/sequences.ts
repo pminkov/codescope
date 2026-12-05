@@ -32,16 +32,9 @@ function renderSequenceOption(
   `;
 }
 
-// Share message explanations and evidence between the modal and optional list.
-export function renderSequenceMessageBody(message: SequenceMessage) {
+// Share message explanations and evidence between the timeline and the dialog.
+function renderSequenceMessageBody(message: SequenceMessage) {
   return /* HTML */ `
-    ${
-      message.condition
-        ? /* HTML */ `
-            <p class="sequence-branch">When: ${escape(message.condition)}</p>
-          `
-        : ''
-    }
     <p class="node-description">${formatText(message.description)}</p>
     ${renderSourceDisclosure(message.sources)}
   `;
@@ -61,6 +54,9 @@ function renderSequenceMessage(
             ${escape(message.kind)}${message.inferred ? ' · Inferred' : ''}
           </span>
           <strong>${escape(message.label)}</strong>
+          ${message.condition ? /* HTML */ `
+            <span class="sequence-branch">[${escape(message.condition)}]</span>
+          ` : ''}
         </div>
         ${renderIcon('chevron')}
       </summary>
@@ -314,6 +310,9 @@ export function renderSequenceDetails(
     <p class="sequence-message-endpoints">
       ${escape(names.get(message.from))} → ${escape(names.get(message.to))}
     </p>
+    ${message.condition ? /* HTML */ `
+      <p class="sequence-branch">When: ${escape(message.condition)}</p>
+    ` : ''}
     ${renderSequenceMessageBody(message)}
   `;
 }

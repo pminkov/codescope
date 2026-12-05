@@ -358,10 +358,17 @@ test('sequence sections share a disclosure, with only the diagram open by defaul
     participants: [{
       id: 'worker', name: 'Worker', description: 'Processes jobs.', sources: [REFERENCE],
     }],
-    messages: [{
-      from: 'worker', to: 'worker', kind: 'call', label: 'Process',
-      description: 'Runs the job.', sources: [REFERENCE],
-    }],
+    messages: [
+      {
+        from: 'worker', to: 'worker', kind: 'call', label: 'Process',
+        description: 'Runs the job.', condition: null, sources: [REFERENCE],
+      },
+      {
+        from: 'worker', to: 'worker', kind: 'call', label: 'Retry',
+        description: 'Retries the job.', condition: 'Attempts < 3 & work remains',
+        sources: [REFERENCE],
+      },
+    ],
     notes: ['The worker retries on failure.'],
   };
   project.sequences = [analysis];
@@ -378,7 +385,15 @@ test('sequence sections share a disclosure, with only the diagram open by defaul
     ['diagram', 'open'], ['participants', ''], ['messages', ''], ['sources', ''], ['notes', ''],
   ]);
   const timeline = html.slice(sections[2].index, sections[3].index);
-  assert.match(timeline, /Events timeline · 1\s*<\/summary>/);
+  assert.match(timeline, /Events timeline · 2\s*<\/summary>/);
+  const eventSummaries = [...timeline.matchAll(
+    /<details class="edge-row" id="sequence-message-\d+">\s*<summary>([\s\S]*?)<\/summary>/g,
+  )];
+  const [[, processSummary], [, retrySummary]] = eventSummaries;
+  assert.doesNotMatch(processSummary, /sequence-branch/);
+  assert.match(retrySummary, /<strong>Retry<\/strong>\s*<span class="sequence-branch">/);
+  assert.ok(retrySummary.includes('[Attempts &lt; 3 &amp; work remains]'));
+  assert.equal(timeline.match(/class="sequence-branch"/g)?.length, 1);
   const sourceSection = html.slice(sections[3].index, sections[4].index);
   assert.match(sourceSection, /Relevant source code\s*<\/summary>/);
   assert.match(sourceSection, /<ul class="source-list">/);
