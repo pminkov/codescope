@@ -60,6 +60,7 @@ class ProjectViewBuilder {
     const presentations = (understanding.presentations || []).map(presentAnalysis);
     const jsonSchemaAnalyses = (understanding.jsonSchemaAnalyses || []).map(presentAnalysis);
     const diskLayoutAnalyses = (understanding.diskLayoutAnalyses || []).map(presentAnalysis);
+    const databaseAnalyses = (understanding.databaseAnalyses || []).map(presentAnalysis);
     const saved = {
       ...project,
       description: directoryData?.summary ||
@@ -81,6 +82,7 @@ class ProjectViewBuilder {
       presentations,
       jsonSchemaAnalyses,
       diskLayoutAnalyses,
+      databaseAnalyses,
       nextPrompts: understanding.nextPrompts || {},
       job,
       coverage: job?.coverage || understanding.directoryAnalysis?.coverage || null,
@@ -123,6 +125,7 @@ class ProjectViewBuilder {
         presentations: presentations.length,
         jsonSchemaAnalyses: jsonSchemaAnalyses.length,
         diskLayoutAnalyses: diskLayoutAnalyses.length,
+        databaseAnalyses: databaseAnalyses.length,
       },
       indexedAt: index.indexedAt,
       excluded: EXCLUSIONS,

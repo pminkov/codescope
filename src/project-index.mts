@@ -55,7 +55,7 @@ const TEXT_EXTENSIONS = new Set(
     '.ts .mts .cts .tsx .js .jsx .mjs .cjs .json .md .mdx .html .css .scss .sql .dot .txt ' +
     '.py .rb .go .rs .java .kt .kts .swift .m .mm .h .hpp .hh .hxx .c .cpp .cc .cxx .cs ' +
     '.fs .vue .svelte .php .ex .exs .erl .sh .bash .zsh .yaml .yml .toml .xml .graphql .gql ' +
-    '.proto .tf .dockerfile .r .R .lua .dart .clj .cljs .scala .pl .ps1 .ipynb'
+    '.proto .tf .dockerfile .r .R .lua .dart .clj .cljs .scala .pl .ps1 .ipynb .prisma .cql'
   ).split(' '),
 );
 const NAMED_TEXT_FILES = new Set([

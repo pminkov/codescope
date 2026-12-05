@@ -243,7 +243,7 @@ export function renderAnalysisPrompts(
   `;
   const original = analysis.requestedQuestion ?? analysis.requestedScope ??
     analysis.requestedFeature ?? analysis.requestedTopic;
-  const wholeProject = ['directories', 'endpoints', 'classes'].includes(kind) ||
+  const wholeProject = ['directories', 'endpoints', 'classes', 'database'].includes(kind) ||
     analysis.requestedQuestion === null || analysis.requestedScope === null ||
     (kind === 'architecture' && analysis.id === 'overview');
   const fallback = wholeProject

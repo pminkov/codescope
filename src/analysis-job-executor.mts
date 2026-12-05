@@ -12,6 +12,7 @@ import type { ProjectStore } from './storage.mjs';
 const ANALYSIS_MESSAGES: Record<AnalysisStage, string> = {
   'json-schemas': 'Tracing JSON outputs to their producers…',
   'disk-layout': 'Tracing writes to their storage destinations…',
+  database: 'Finding databases, tables, and field definitions…',
   presentation: 'Creating slides and custom diagrams for your topic…',
   directories: 'Analyzing directory responsibilities…',
   architecture: 'Diagramming the requested architecture…',
@@ -73,6 +74,7 @@ export class AnalysisJobExecutor {
         signal,
         ['nouns', 'areas', 'sequence', 'presentation', 'json-schemas', 'disk-layout']
           .includes(job.kind) ? job.feature || '' : '',
+        job.kind,
       );
       await updateJob(job, { coverage: snapshot.coverage });
       await this.#runAnalysisStage(project, job, index, snapshot, directory, signal, run);

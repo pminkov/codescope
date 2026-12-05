@@ -58,6 +58,7 @@ const createEmptyUnderstanding = (): ProjectUnderstanding => ({
   presentations: [],
   jsonSchemaAnalyses: [],
   diskLayoutAnalyses: [],
+  databaseAnalyses: [],
 });
 
 // Recognize jobs that are queued or currently running.
@@ -561,6 +562,8 @@ export class ProjectStore {
     if (kind === 'disk-layout' && feature !== undefined && feature !== null &&
       (typeof feature !== 'string' || feature.length > 4000))
       throw fail('Enter a Disk Layout query of up to 4,000 characters, or leave it blank.');
+    if (kind === 'database' && feature !== undefined)
+      throw fail('Database discovery covers the entire project and does not accept a scope.');
 
     return this.queueAnalysisJob(project, kind, typeof feature === 'string' ? feature : undefined);
   }
@@ -574,7 +577,7 @@ export class ProjectStore {
     const job: AnalysisJob = {
       id: randomUUID(),
       kind,
-      feature: !['directories', 'endpoints'].includes(kind)
+      feature: !['directories', 'endpoints', 'database'].includes(kind)
         ? feature?.trim() || null : null,
       status: 'queued',
       stage: 'queued',

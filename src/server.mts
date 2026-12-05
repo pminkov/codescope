@@ -45,6 +45,7 @@ const ANALYSIS_INPUT_FIELDS = {
   presentations: 'topic',
   'json-schemas': 'question',
   'disk-layout': 'question',
+  database: 'scope',
 } as const satisfies Record<AnalysisKind, string>;
 
 interface RequestContext {

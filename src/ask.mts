@@ -117,6 +117,7 @@ export function selectedAskContext(view: ProjectView, context: AskContext) {
     presentations: view.presentations || [],
     'json-schemas': view.jsonSchemaAnalyses || [],
     'disk-layout': view.diskLayoutAnalyses || [],
+    database: view.databaseAnalyses || [],
   };
   const collection = hasOwnKey(collections, context.view) ? collections[context.view] : undefined;
   if (collection) {
@@ -208,7 +209,8 @@ export class AskService {
       controller.signal.throwIfAborted();
       directory = await mkdtemp(join(tmpdir(), 'codescope-ask-'));
       const snapshot = await createSnapshot(project, { tree: view.tree }, directory,
-        controller.signal, `${request.context.selection}\n${request.context.excerpt}`);
+        controller.signal, `${request.context.selection}\n${request.context.excerpt}`,
+        request.context.view === 'database' ? 'database' : undefined);
       const schemaPath = join(directory, 'answer.schema.json');
       await writeFile(schemaPath, JSON.stringify(ANSWER_SCHEMA), { mode: 0o600 });
       const run = await this.store.resolveAssistantRunner();

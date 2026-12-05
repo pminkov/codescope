@@ -54,6 +54,7 @@ See how CodeScope analyzes the open-source [Typesense search engine][typesense-r
 | [Endpoints][endpoints] | Look up REST routes by server, HTTP method, and path, then inspect each route's handler, request, and response. |
 | JSON Schemas | Ask for one or more JSON outputs, inspect schemas derived from their producers, and copy the raw JSON. |
 | Disk Layout | Explore where the code writes files and objects, grouped by the query and labeled by storage backend. Leave the query blank to look for all writes. |
+| Database | Discover databases, tables, and collections from source and look up field types, explanations, and citations. |
 | [Presentation][presentations] | Turn a topic into a slide deck with diagrams, speaker notes, and references to the code. |
 
 Open **Saved** for Code Scan and the project's saved analysis views in alphabetical

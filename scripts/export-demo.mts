@@ -19,7 +19,7 @@ const COLLECTIONS = {
   architectures: 'architecture', flows: 'flow', areaAnalyses: 'areas', nounAnalyses: 'nouns',
   sequences: 'sequence', endpointAnalyses: 'endpoints', presentations: 'presentation',
   jsonSchemaAnalyses: 'json-schemas', diskLayoutAnalyses: 'disk-layout',
-  classAnalyses: 'classes',
+  databaseAnalyses: 'database', classAnalyses: 'classes',
 } as const satisfies Record<keyof AnalysisCollections, AnalysisStage>;
 const DEMO_MARKER = '<html lang="en" data-theme="dark" data-demo>';
 const DEMO_PROJECTS_TAG = '<script id="demo-projects" type="application/json">';

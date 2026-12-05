@@ -110,7 +110,8 @@ a directory analysis. Its summary cites the return statement in `main.js`.
   "endpointAnalyses": [],
   "presentations": [],
   "jsonSchemaAnalyses": [],
-  "diskLayoutAnalyses": []
+  "diskLayoutAnalyses": [],
+  "databaseAnalyses": []
 }
 ```
 
@@ -270,6 +271,14 @@ have zero groups.
   and at least one source reference in `sources[]`.
 The `schemaJson` string preserves the schema document and its keywords. Sources
 point to the schema declaration or producer.
+
+#### `databaseAnalyses[]`
+
+Each analysis has a `title`, `description`, `sources[]`, `databases[]`, and `notes[]`.
+A database has a `name`, engine `type`, `description`, `sources[]`, and `tables[]`.
+Tables and collections carry a `name`, `kind`, `description`, `sources[]`, and
+`fields[]`. Each field has its stored `name`, `type`, `description`, and `sources[]`.
+An unknown database engine or field type is stored as `null`.
 
 Generated results pass field, relationship, and citation checks before the storage
 writer saves them with analysis metadata. The generation schemas give the full text

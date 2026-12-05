@@ -118,6 +118,31 @@ export const SCHEMAS = {
     }), 100),
     notes: arraySchema({ ...TEXT, maxLength: 600 }, 12),
   }),
+  database: objectSchema({
+    nextPrompts: NEXT_PROMPTS,
+    title: { ...TEXT, maxLength: 120 },
+    description: { ...TEXT, maxLength: 1200 },
+    sources: arraySchema(SOURCE, 16),
+    databases: arraySchema(objectSchema({
+      name: { ...TEXT, maxLength: 200, pattern: '\\S' },
+      type: nullableSchema({ ...TEXT, maxLength: 120, pattern: '\\S' }),
+      description: { ...TEXT, maxLength: 800 },
+      sources: { ...arraySchema(SOURCE, 8), minItems: 1 },
+      tables: arraySchema(objectSchema({
+        name: { ...TEXT, maxLength: 300, pattern: '\\S' },
+        kind: { type: 'string', enum: ['table', 'collection'] },
+        description: { ...TEXT, maxLength: 800 },
+        sources: { ...arraySchema(SOURCE, 8), minItems: 1 },
+        fields: arraySchema(objectSchema({
+          name: { ...TEXT, maxLength: 200, pattern: '\\S' },
+          type: nullableSchema({ ...TEXT, maxLength: 240, pattern: '\\S' }),
+          description: { ...TEXT, maxLength: 600, pattern: '\\S' },
+          sources: { ...arraySchema(SOURCE, 4), minItems: 1 },
+        })),
+      })),
+    }), 100),
+    notes: arraySchema({ ...TEXT, maxLength: 600 }, 12),
+  }),
   areas: objectSchema({
     nextPrompts: NEXT_PROMPTS,
     title: { ...TEXT, maxLength: 120 },

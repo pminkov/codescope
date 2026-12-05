@@ -3,7 +3,7 @@ import type { ProjectView } from '../shared/project.js';
 
 export type AnalysisKind =
   'areas' | 'presentations' | 'nouns' | 'sequences' | 'architecture' | 'endpoints' | 'flows' |
-  'json-schemas' | 'disk-layout' | 'classes' | 'directories';
+  'json-schemas' | 'disk-layout' | 'database' | 'classes' | 'directories';
 export type ProjectTab = AnalysisKind | 'new-analysis' | 'code-scan' | 'all';
 export type TabCounts = Partial<Record<ProjectTab, number>>;
 
@@ -100,6 +100,12 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     optionalHint: 'Leave blank to include all storage writes.',
     submit: 'Analyze storage writes',
   },
+  database: {
+    label: 'Database', icon: 'database', collection: 'databaseAnalyses',
+    description: 'Find databases and tables in the code, with types and explanations for fields.',
+    title: 'Discover databases',
+    shortAction: 'Discover',
+  },
   flows: {
     label: 'Code flows', icon: 'flow', collection: 'flows',
     description: 'Trace an action from its entry point through function calls and branches.',
@@ -121,7 +127,7 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
 export const DEFAULT_PROJECT_TAB = 'code-scan';
 export const RENAMABLE_ANALYSIS_KINDS = new Set<string>([
   'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'classes',
-  'json-schemas', 'disk-layout', 'flows',
+  'json-schemas', 'disk-layout', 'database', 'flows',
 ]);
 export const MAX_ANALYSIS_TITLE_LENGTH = 120;
 export const PROJECT_TABS: ProjectTab[] = [

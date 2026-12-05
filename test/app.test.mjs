@@ -2115,23 +2115,36 @@ test('nouns analyses run on demand, retain separate scopes, and survive scans an
   assert.deepEqual(restored.nounAnalyses, view.nounAnalyses);
 });
 
-// Verify a scoped request can reach its files even beyond the general snapshot cap.
-test('nouns snapshot focus prioritizes named paths while retaining instruction exclusions', async (context) => {
+// Verify the snapshot keeps requested paths and database schemas within its file limit.
+test('snapshots prioritize named paths and database schemas', async (context) => {
   const setup = await createProjectFixture(context);
-  for (let index = 0; index < 600; index++)
-    await writeFile(join(setup.root, `context-${String(index).padStart(3, '0')}.ts`), 'export const value = 1;\n');
+  for (let index = 0; index < 600; index++) {
+    const name = `context-${String(index).padStart(3, '0')}.ts`;
+    await writeFile(join(setup.root, name), 'export const value = 1;\n');
+  }
   await mkdir(join(setup.root, 'z-domain'));
   await writeFile(join(setup.root, 'z-domain/model.ts'), 'export class Model {}\n');
+  await writeFile(join(setup.root, 'z-domain/schema.prisma'), 'model Account { id Int @id }\n');
   await writeFile(join(setup.root, 'z-domain/AGENTS.md'), 'Do not include instructions.\n');
   const index = await indexProject(setup.root, 'Demo');
   const project = { root: setup.root };
   const baseline = await createSnapshot(project, index, join(setup.directory, 'baseline'));
   assert.equal(baseline.sources['z-domain/model.ts'], undefined);
-  const focused = await createSnapshot(project, index, join(setup.directory, 'focused'), undefined, 'Nouns in z-domain');
+  assert.equal(baseline.sources['z-domain/schema.prisma'], undefined);
+  const focused = await createSnapshot(
+    project, index, join(setup.directory, 'focused'), undefined, 'Nouns in z-domain',
+  );
   assert.equal(focused.sources['z-domain/model.ts'], 'export class Model {}\n');
   assert.equal(focused.sources['z-domain/AGENTS.md'], undefined);
   assert.equal(focused.coverage.included, 600);
   assert.equal(focused.coverage.limited, true);
+
+  const database = await createSnapshot(
+    project, index, join(setup.directory, 'database'), undefined, '', 'database',
+  );
+  assert.equal(database.sources['z-domain/schema.prisma'], 'model Account { id Int @id }\n');
+  assert.equal(database.sources['z-domain/model.ts'], 'export class Model {}\n');
+  assert.equal(database.coverage.included, 600);
 });
 
 // Verify failed and cancelled noun requests do not discard earlier results.

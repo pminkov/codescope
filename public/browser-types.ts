@@ -56,5 +56,6 @@ export type Endpoints = ProjectView['endpointAnalyses'][number];
 export type Presentation = ProjectView['presentations'][number];
 export type JsonSchemaAnalysis = ProjectView['jsonSchemaAnalyses'][number];
 export type DiskLayoutAnalysis = ProjectView['diskLayoutAnalyses'][number];
+export type DatabaseAnalysis = ProjectView['databaseAnalyses'][number];
 export type ClassAnalysis = ProjectView['classAnalyses'][number];
 export type Slide = Presentation['slides'][number];

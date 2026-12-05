@@ -84,7 +84,7 @@ function createViewOptions() {
 test('Add Analysis lists aligned actions with plain New buttons for scoped results', () => {
   const expected = [
     'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'classes', 'endpoints',
-    'json-schemas', 'disk-layout', 'flows', 'directories',
+    'json-schemas', 'disk-layout', 'database', 'flows', 'directories',
   ];
   for (const busy of [false, true]) {
     const html = renderNewAnalysisView(getProjectTabCounts({}), busy);
@@ -98,7 +98,7 @@ test('Add Analysis lists aligned actions with plain New buttons for scoped resul
       assert.ok(choice.includes(`id="choice-description-${kind}"`));
       kinds.push(kind);
       assert.equal(/\bdisabled\b/.test(button), busy);
-      const direct = ['classes', 'endpoints', 'directories'].includes(kind);
+      const direct = ['classes', 'endpoints', 'database', 'directories'].includes(kind);
       assert.equal(button.includes('aria-controls="new-analysis-dialog"'), !direct);
       assert.equal(label, direct ? (kind === 'directories' ? 'Run' : 'Discover') : 'New');
     }
@@ -126,8 +126,8 @@ test('Saved lists Code Scan and analysis destinations in alphabetical order', ()
     // Check route order so display labels can differ from route names.
     ([, tab]) => tab);
   assert.deepEqual(links, [
-    'all', 'architecture', 'areas', 'classes', 'flows', 'code-scan', 'directories', 'disk-layout',
-    'endpoints', 'json-schemas', 'nouns', 'presentations', 'sequences',
+    'all', 'architecture', 'areas', 'classes', 'flows', 'code-scan', 'database', 'directories',
+    'disk-layout', 'endpoints', 'json-schemas', 'nouns', 'presentations', 'sequences',
   ]);
 });
 
@@ -240,7 +240,7 @@ test('shared controls escape saved citations and gate actions', () => {
   }
   for (const kind of [
     'architecture', 'classes', 'sequences', 'areas', 'presentations', 'nouns', 'json-schemas',
-    'disk-layout', 'flows',
+    'disk-layout', 'database', 'flows',
   ]) {
     const menu = renderAnalysisMenu(kind, 'saved', { busy: false });
     const busyMenu = renderAnalysisMenu(kind, 'saved', { busy: true });

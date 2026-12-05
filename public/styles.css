@@ -2136,6 +2136,91 @@ button.class-detail-connection-name:hover, .class-detail-connection-toggle:hover
 .endpoint-notes h3 { color: var(--text); font-size: 1rem; font-weight: 500; }
 @media (max-width: 420px) { .endpoint-server > header { flex-direction: column; gap: 6px; } .endpoint-details dl > div { grid-template-columns: 1fr; gap: 4px; } }
 
+/* Keep database names and field definitions readable at narrow widths. */
+.database-workspace { min-height: 0; overflow-wrap: anywhere; }
+.database-workspace:not(:has(> .sidebar)) { grid-template-columns: minmax(0, 1fr); }
+.database-content .content-heading h2 { margin-top: 0; }
+.database-saved { margin-top: 16px; }
+.database-inventory, .database-notes { margin-top: 24px; }
+.database-entry + .database-entry {
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+}
+.database-entry-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.database-entry-heading h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+  font-size: 1.125rem;
+  font-weight: 550;
+}
+.database-entry-heading h3 > .icon { width: 16px; height: 16px; flex: none; color: var(--accent); }
+.database-engine {
+  color: var(--muted);
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: .8125rem;
+}
+.database-entry > p, .database-table-body > p { margin: 8px 0 0; color: var(--muted); }
+.database-table-list { display: grid; gap: 8px; margin-top: 12px; }
+.database-table {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: clip;
+}
+.database-table > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--input);
+  cursor: pointer;
+  list-style: none;
+}
+.database-table > summary::-webkit-details-marker { display: none; }
+.database-table > summary:hover, .database-table[open] > summary { background: var(--hover); }
+.database-table > summary:focus-visible { outline-offset: -2px; }
+.database-table > summary > .icon { width: 14px; height: 14px; color: var(--faint); }
+.database-table[open] > summary > .icon { transform: rotate(90deg); color: var(--accent); }
+.database-field-count { color: var(--muted); font-size: .8125rem; }
+.database-table-body { padding: 3px 12px 12px; border-top: 1px solid var(--border); }
+.database-fields {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+  font-size: .875rem;
+  line-height: 1.55;
+}
+.database-fields th, .database-fields td {
+  padding: 7px 9px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.database-fields thead { background: var(--input); }
+.database-fields thead th:first-child { width: 24%; }
+.database-fields thead th:nth-child(2) { width: 22%; }
+.database-fields tbody th { font-weight: 500; }
+.database-fields td, .database-notes, .database-empty { color: var(--muted); }
+.database-fields .source-disclosure { margin: 4px 0 0; }
+.database-fields code, .database-table > summary code { white-space: pre-wrap; }
+.database-notes h3 { margin: 0 0 8px; color: var(--text); font-size: 1rem; font-weight: 550; }
+.database-notes ul { margin: 0; padding-left: 20px; }
+@media (max-width: 480px) {
+  .database-fields th, .database-fields td { padding: 6px 5px; }
+  .database-table-body { padding-inline: 8px; }
+}
+
 /* These details and downloads need files that are absent from the exported snapshot. */
 html[data-demo] :is(
   #app-settings, #runner-status, #last-analysis, #project-info,

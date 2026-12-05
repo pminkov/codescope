@@ -4,6 +4,7 @@ import { isRecord } from './json-record.mjs';
 interface CitationOptions {
   knownPaths?: ReadonlySet<string>;
   hashes?: FileHashes;
+  literalFields?: ReadonlySet<string>;
 }
 
 // Recognize inline source markers returned despite the structured evidence schema.
@@ -113,7 +114,8 @@ export function normalizeAnalysis(value: unknown, options: CitationOptions = {})
 
   for (const [key, entry] of Object.entries(value)) {
     if (key === 'sources') continue;
-    if (PROTECTED_FIELDS.has(key) || key === 'source' || key === 'calls')
+    if (PROTECTED_FIELDS.has(key) || options.literalFields?.has(key) ||
+      key === 'source' || key === 'calls')
       result[key] = structuredClone(entry);
     else if (typeof entry === 'string') result[key] = cleanTextField(entry, key);
     else if (

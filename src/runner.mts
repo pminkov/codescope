@@ -51,6 +51,14 @@ const DEFAULT_STAGE_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_DIAGNOSTIC_LENGTH = 2500;
 const MAX_PENDING_OUTPUT_LENGTH = 4 * 1024 * 1024;
 const PROCESS_KILL_GRACE_MS = 2000;
+const SNAPSHOT_MANIFEST_PATH = new RegExp(
+  '(^|/)(README[^/]*|package.json|Cargo.toml|go.mod|pyproject.toml|Gemfile|Dockerfile|' +
+  '.*config\\.[^/]+)$',
+  'i',
+);
+const DATABASE_SCHEMA_EXTENSION = /\.(?:sql|cql|prisma)$/i;
+const DATABASE_DEFINITION_PATH = /(^|\/)(db|database|migrations?|schemas?|models?|entities)[./_-]/i;
+const DATABASE_LITERAL_FIELDS = new Set(['name', 'type']);
 export const DEFAULT_CODEX = process.env.CODESCOPE_CODEX_BIN || 'codex';
 
 export const DEFAULT_CLAUDE = process.env.CODESCOPE_CLAUDE_BIN || 'claude';
@@ -105,7 +113,7 @@ export async function runClaude(options: AssistantRunOptions) {
 // Copy bounded indexed text into a read-only snapshot, prioritizing a requested scope.
 export async function createSnapshot(
   project: Pick<ProjectRecord, 'root'>, index: Pick<ProjectIndex, 'tree'>, directory: string,
-  signal?: AbortSignal, focus = '',
+  signal?: AbortSignal, focus = '', stage?: AnalysisStage,
 ): Promise<SourceSnapshot> {
   const root = resolve(directory, 'source');
   await mkdir(root, { recursive: true });
@@ -131,16 +139,16 @@ export async function createSnapshot(
   };
 
   // Prioritize manifests and entrypoints ahead of tests and documentation.
-  const snapshotPriority = (path: string) =>
-    /(^|\/)(README[^/]*|package.json|Cargo.toml|go.mod|pyproject.toml|Gemfile|Dockerfile|.*config\.[^/]+)$/i.test(
-      path,
-    )
-      ? 0
-      : /(^|\/)(test|tests|docs)\//.test(path)
-        ? 3
-        : /(^|\/)(index|main|app|server)\.[^/]+$/.test(path)
-          ? 1
-          : 2;
+  const snapshotPriority = (path: string) => {
+    // Keep database definitions in the snapshot when a large project reaches its file limit.
+    if (stage === 'database' &&
+      (DATABASE_SCHEMA_EXTENSION.test(path) || DATABASE_DEFINITION_PATH.test(path))) return -1;
+
+    if (SNAPSHOT_MANIFEST_PATH.test(path)) return 0;
+    if (/(^|\/)(test|tests|docs)\//.test(path)) return 3;
+
+    return /(^|\/)(index|main|app|server)\.[^/]+$/.test(path) ? 1 : 2;
+  };
 
   const files = flattenTree(index.tree)
     .filter(
@@ -208,6 +216,7 @@ function analysisHistory(understanding: Partial<ProjectUnderstanding>) {
     presentations: understanding.presentations || [],
     'json-schemas': understanding.jsonSchemaAnalyses || [],
     'disk-layout': understanding.diskLayoutAnalyses || [],
+    database: understanding.databaseAnalyses || [],
   };
 
   return Object.fromEntries(Object.entries(groups).map(
@@ -300,6 +309,29 @@ export function buildAnalysisTask(stage: AnalysisStage, feature?: string | null)
       'Cite the writer and any configuration that determines the path. Report unknown backends',
       'and paths explicitly. Describe material scope or coverage limits in notes. If no',
       'matching writes are found, return an empty groups array and describe what you checked.',
+    ].join(' '),
+    database: [
+      'Inventory every database, table, and persisted collection defined or used by this project.',
+      'Inspect every service in the project. Start with database configuration, SQL schemas,',
+      'migrations, and ORM models. Follow client setup, queries, and writes to find additional',
+      'databases and fields, including externally managed databases used by the code.',
+      'Apply migrations in order to describe the current schema, accounting for renames, changes,',
+      'and drops. Combine definitions and usage for the same table. Exclude examples, test-only',
+      'fixtures, query aliases, and application models with no evidence of persistence.',
+      'Group tables under the database they belong to. Use distinct, source-backed database',
+      'names. Where a runtime name is unavailable, use the binding, config key, or owning module.',
+      'Use the database engine as its type, such as PostgreSQL, SQLite, or MongoDB. Use null',
+      'when the engine is unknown. Keep credentials and connection strings out of the result.',
+      'Use actual stored names, including ORM mappings and any necessary schema qualifiers.',
+      'Set kind to table or collection as appropriate. Include every field supported by the',
+      'source. Preserve the exact declared storage type, including size or precision. A field',
+      'type inferred from usage should be identified as inferred in its description. Use null',
+      'when the stored type is unknown.',
+      'Explain in plain language what each database and table stores, and what each field means',
+      'or how it is used. Cite the defining or using code for each database, table, and field.',
+      'Leave tables or fields empty when the corresponding schema is unavailable and explain',
+      'material gaps in notes. If no databases are identifiable, return an empty databases array',
+      'and describe the sources you checked.',
     ].join(' '),
     presentation: [
       `Create a presentation about this topic: ${JSON.stringify(feature)}.`,
@@ -457,6 +489,16 @@ limits or excluded instruction files. ${coverageGuidance}
 ${sourceInventory}`;
 }
 
+// Reject repeated database, table, or field names within the same parent.
+function validateDatabaseNames(entries: readonly { name: string }[], scope: string) {
+  const names = new Set<string>();
+  for (const { name } of entries) {
+    if (names.has(name))
+      throw new Error(`Database analysis repeated the ${scope} name “${name}”.`);
+    names.add(name);
+  }
+}
+
 // Validate generated shapes, graph references, and source citations.
 function validateStageResult(
   kind: AnalysisStage, input: unknown, index: ProjectIndex,
@@ -469,6 +511,7 @@ function validateStageResult(
     value: normalizeAnalysis(input, {
       knownPaths: new Set(Object.keys(snapshot.sources)),
       hashes: snapshot.fingerprints,
+      literalFields: kind === 'database' ? DATABASE_LITERAL_FIELDS : undefined,
     }),
   } as NormalizedResult;
   const { stage, value } = result;
@@ -483,6 +526,13 @@ function validateStageResult(
       }
       if (typeof schema !== 'boolean' && !isRecord(schema))
         throw new Error(`JSON Schema for ${name} must be an object or boolean.`);
+    }
+  }
+  if (stage === 'database') {
+    validateDatabaseNames(value.databases, 'database');
+    for (const database of value.databases) {
+      validateDatabaseNames(database.tables, 'table');
+      for (const table of database.tables) validateDatabaseNames(table.fields, 'field');
     }
   }
   const indexed = new Set(

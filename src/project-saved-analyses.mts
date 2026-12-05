@@ -26,6 +26,7 @@ export const ANALYSIS_TYPES = {
   'disk-layout': {
     collection: 'diskLayoutAnalyses', stage: 'disk-layout', request: 'requestedQuestion',
   },
+  database: { collection: 'databaseAnalyses', stage: 'database', request: null },
 } as const;
 
 export type AnalysisKind = keyof typeof ANALYSIS_TYPES;
@@ -335,6 +336,11 @@ export class ProjectSavedAnalyses {
         id: key,
         requestedQuestion: job.feature,
         createdAt: timestamp,
+      });
+    } else if (stage === 'database') {
+      key = randomUUID();
+      (understanding.databaseAnalyses ||= []).push({
+        ...analysisContent(value), ...metadata, id: key, createdAt: timestamp,
       });
     } else if (stage === 'sequence') {
       key = randomUUID();

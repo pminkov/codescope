@@ -21,6 +21,7 @@ const RESULT_TABS = {
   presentation: ['presentations', 'presentations'],
   'json-schemas': ['jsonSchemaAnalyses', 'json-schemas'],
   'disk-layout': ['diskLayoutAnalyses', 'disk-layout'],
+  database: ['databaseAnalyses', 'database'],
 } as const;
 
 // Identify work that can still be cancelled.

@@ -33,6 +33,7 @@ import { renderJsonSchemasView } from './views/json-schemas.js';
 import {
   getDiskLayoutPath, renderDiskLayoutPathDetails, renderDiskLayoutView,
 } from './views/disk-layout.js';
+import { renderDatabaseView } from './views/database.js';
 import { renderSequencesView, renderSequenceDetails } from './views/sequences.js';
 import {
   renderPresentationsView,
@@ -179,6 +180,7 @@ const JOB_TYPE_LABELS: Partial<Record<BrowserJob['stage'], string>> = {
   endpoints: 'Endpoints',
   'json-schemas': 'JSON Schemas',
   'disk-layout': 'Disk Layout',
+  database: 'Database',
   presentation: 'Presentation',
 };
 const JOB_TABS: Partial<Record<BrowserJob['kind'], AnalysisKind>> = {
@@ -744,6 +746,22 @@ function renderDiskLayout(project: BrowserProject) {
   requireElement('#view').innerHTML = renderDiskLayoutView(
     project.diskLayoutAnalyses, selected, { projectUrl, actionsBusy: isAnalysisBusy() },
   );
+}
+
+// Show the database inventory that owns the selected saved result.
+function renderDatabase(project: BrowserProject) {
+  const analyses = project.databaseAnalyses || [];
+  const { selection } = currentRoute();
+  const selected = analyses.find(
+    // Keep explicit result links independent from the default inventory.
+    (analysis) => analysis.id === selection,
+  ) || analyses[0];
+  if (!selected) return;
+
+  requireElement('#view').innerHTML = renderDatabaseView(analyses, selected, {
+    projectUrl,
+    actionsBusy: isAnalysisBusy(),
+  });
 }
 
 // Open the clicked path with its description and source references already visible.
@@ -1411,6 +1429,7 @@ function render() {
   else if (tab === 'endpoints') renderEndpoints(data);
   else if (tab === 'json-schemas') renderJsonSchemas(data);
   else if (tab === 'disk-layout') renderDiskLayout(data);
+  else if (tab === 'database') renderDatabase(data);
   else if (tab === 'sequences') renderSequences(data);
   else if (tab === 'presentations') renderPresentations(data);
   else if (tab === 'code-scan') renderCodeScanView(data);
