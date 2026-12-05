@@ -36,7 +36,6 @@ const PROTECTED_FIELDS = new Set([
   'baseline',
   'coverage',
   'modificationPrompts',
-  'nextPrompts',
   'schemaJson',
   'pointer',
 ]);

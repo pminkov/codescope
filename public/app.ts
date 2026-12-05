@@ -2267,11 +2267,9 @@ function analysisActionUrl(projectId: string, kind: AnalysisKind, id: string, ac
 function restoreAnalysisDraft(input: HTMLTextAreaElement, id: string, kind: AnalysisKind) {
   const drafts = analysisDrafts.get(id) ?? new Map<AnalysisKind, string>();
   analysisDrafts.set(id, drafts);
-  const suggestion = kind === 'architecture' || kind === 'flows' || kind === 'nouns' ||
-    kind === 'sequences' ? data?.nextPrompts?.[kind] : undefined;
-  input.value = drafts.get(kind) ?? (typeof suggestion === 'string' ? suggestion : '');
+  input.value = drafts.get(kind) ?? '';
 
-  // Keep deliberate edits, including an emptied suggestion, when the dialog is dismissed.
+  // Retain the user's draft and clear errors as they edit.
   input.addEventListener('input', () => {
     drafts.set(kind, input.value);
     input.setCustomValidity('');

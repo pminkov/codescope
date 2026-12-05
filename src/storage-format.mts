@@ -88,6 +88,9 @@ async function readUnderstandingDocument(path: string, fallback?: Partial<Projec
   if (isRecord(document.directoryAnalysis)) delete document.directoryAnalysis.stack;
   const removedNodeTags = removeLegacyArchitectureNodeTags(document);
 
+  // Discard cached suggestions in memory so the next save drops them from disk.
+  delete document.nextPrompts;
+
   const citationIds = referencedCitationIds(document);
   // Saved results can predate today's model schemas and retain optional historical fields.
   const understanding = document as unknown as ProjectUnderstanding;

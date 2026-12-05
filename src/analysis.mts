@@ -83,7 +83,6 @@ class ProjectViewBuilder {
       jsonSchemaAnalyses,
       diskLayoutAnalyses,
       databaseAnalyses,
-      nextPrompts: understanding.nextPrompts || {},
       job,
       coverage: job?.coverage || understanding.directoryAnalysis?.coverage || null,
       version: understanding.updatedAt || project.createdAt,

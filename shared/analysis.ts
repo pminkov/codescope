@@ -2,7 +2,6 @@ import type { SCHEMAS, SchemaValue } from '../src/schemas.mjs';
 
 export type AnalysisStage = keyof typeof SCHEMAS;
 export type GeneratedAnalysis<K extends AnalysisStage> = SchemaValue<(typeof SCHEMAS)[K]>;
-export type NextPrompts = Partial<GeneratedAnalysis<'directories'>['nextPrompts']>;
 export type FileHashes = Record<string, string | null>;
 
 export interface SourceLocation {
@@ -37,7 +36,6 @@ export type WithEvidence<T, Evidence> =
   T extends object ? {
     [K in keyof T]: K extends 'sources' | 'calls' ? Evidence[] :
       K extends 'source' ? Evidence | Extract<T[K], null> :
-      K extends 'nextPrompts' ? T[K] :
       WithEvidence<T[K], Evidence>;
   } & ('sources' extends keyof T ? object : { sources?: Evidence[] }) : T;
 
@@ -81,10 +79,8 @@ export interface AnalysisMetadata {
   requestedTopic?: string | null;
 }
 
-type AnalysisContent<K extends AnalysisStage, Evidence> =
-  WithEvidence<Omit<GeneratedAnalysis<K>, 'nextPrompts'>, Evidence>;
-
-export type SavedDirectoryAnalysis = AnalysisContent<'directories', CitationReference> &
+export type SavedDirectoryAnalysis =
+  WithEvidence<GeneratedAnalysis<'directories'>, CitationReference> &
   AnalysisMetadata & { scope?: string; stack?: unknown };
 
 export interface ClassDiagramState {
@@ -110,7 +106,7 @@ export interface AnalysisCollections {
 }
 
 export type SavedAnalysis<K extends Exclude<AnalysisStage, 'directories'>> =
-  AnalysisContent<K, CitationReference> & AnalysisMetadata & { id: string } &
+  WithEvidence<GeneratedAnalysis<K>, CitationReference> & AnalysisMetadata & { id: string } &
   (K extends 'classes' ? { diagram?: ClassDiagramState } : object);
 
 export type SavedResult = AnalysisCollections[keyof AnalysisCollections][number];
@@ -118,7 +114,6 @@ export type SavedResult = AnalysisCollections[keyof AnalysisCollections][number]
 export interface ProjectUnderstanding extends Partial<AnalysisCollections> {
   schemaVersion: number;
   updatedAt?: string | null;
-  nextPrompts?: NextPrompts;
   directoryAnalysis?: SavedDirectoryAnalysis | null;
 }
 

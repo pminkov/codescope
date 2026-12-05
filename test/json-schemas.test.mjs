@@ -51,12 +51,6 @@ function createSchemaResult(query, schemaJson) {
     title: query,
     description: 'Contracts for the JSON exports.',
     schemas,
-    nextPrompts: {
-      architecture: 'Explain the export subsystem.',
-      nouns: 'Identify the export format concepts.',
-      flows: 'Trace writing the export file.',
-      sequences: 'Diagram a snapshot export.',
-    },
   };
 }
 

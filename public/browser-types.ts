@@ -15,9 +15,9 @@ export type ProjectSummary = Pick<ProjectRecord, 'id' | 'name'> & {
 };
 
 // The static snapshot includes the same display data but omits local-only project fields.
-export type BrowserProject = Omit<ProjectView, 'root' | 'job' | 'coverage' | 'nextPrompts' |
-  'appName' | 'warnings'> & ProjectSummary & Partial<Pick<ProjectView,
-  'coverage' | 'nextPrompts' | 'appName' | 'warnings'>>;
+export type BrowserProject =
+  Omit<ProjectView, 'root' | 'job' | 'coverage' | 'appName' | 'warnings'> &
+  ProjectSummary & Partial<Pick<ProjectView, 'coverage' | 'appName' | 'warnings'>>;
 
 export type DirectoryProject = BrowserProject & { tree: DirectoryNode };
 

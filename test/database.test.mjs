@@ -32,10 +32,6 @@ function sourceAt(path, line) {
 // Model two databases whose table names match but whose fields serve different purposes.
 function createDatabaseResult() {
   return {
-    nextPrompts: {
-      architecture: 'Map billing storage.', nouns: 'Explain account concepts.',
-      flows: 'Trace creation of an account.', sequences: 'Diagram saving a discount.',
-    },
     title: 'Application databases',
     description: 'Billing and authentication each have a database.',
     sources: [],

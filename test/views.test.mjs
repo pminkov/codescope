@@ -183,9 +183,10 @@ test('analysis forms retain their own request fields and scope rules', () => {
     const form = renderNewAnalysisFormContent(kind, project.name);
     assert.ok(form.includes(escapeHtml(project.name)));
     assert.match(form, /id="new-analysis-title">New /);
-    const input = form.match(/<textarea\b[^>]*>/)[0];
+    const [input] = form.match(/<textarea\b[^>]*><\/textarea>/);
     assert.ok(input.includes(`name="${field}"`));
     assert.match(input, /maxlength="4000"/);
+    assert.match(input, /placeholder="[A-Z][^".!?]+\."/);
     assert.equal(/\brequired\b/.test(input), field !== 'scope');
     assert.equal(form.includes('Leave blank to analyze the whole project.'), field === 'scope');
   }

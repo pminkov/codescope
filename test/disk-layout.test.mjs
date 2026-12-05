@@ -84,12 +84,6 @@ function diskLayoutResult(scoped) {
     sources: [],
     groups,
     notes: scoped ? [] : ['The checkpoint path depends on deployment configuration.'],
-    nextPrompts: {
-      architecture: 'Explain the report pipeline.',
-      nouns: 'Identify the stored artifacts.',
-      flows: 'Trace a report to storage.',
-      sequences: 'Diagram the checkpoint write.',
-    },
   };
 }
 

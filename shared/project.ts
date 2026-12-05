@@ -1,6 +1,6 @@
 import type {
-  AnalysisCollections, AnalysisStage, DisplayCitation, NextPrompts, PresentedAnalysis,
-  SnapshotCoverage, SourceComparison,
+  AnalysisCollections, AnalysisStage, DisplayCitation, PresentedAnalysis, SnapshotCoverage,
+  SourceComparison,
 } from './analysis.js';
 import type { CodeScanInventory, DirectoryNode } from './code-scan.js';
 
@@ -101,7 +101,6 @@ export type ProjectView = {
   directorySourceComparison: SourceComparison;
   directoryBuiltInPrompt?: string;
   hasDirectoryAnalysis: boolean;
-  nextPrompts: NextPrompts;
   coverage: SnapshotCoverage | null;
   version?: string;
   warnings: string[];

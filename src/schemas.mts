@@ -66,23 +66,9 @@ const NODE = objectSchema({
 const CLASS_DIAGRAM_ID = { ...TEXT, pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 };
 const MAX_CATALOG_CLASSES = 1000;
 const MAX_CATALOG_RELATIONSHIPS = 3000;
-const NEXT_PROMPT = {
-  type: 'string',
-  minLength: 1,
-  maxLength: 600,
-  pattern: '\\S',
-  description: 'A concise, code-specific next analysis request in plain text.',
-} as const;
-const NEXT_PROMPTS = objectSchema({
-  architecture: NEXT_PROMPT,
-  nouns: NEXT_PROMPT,
-  flows: NEXT_PROMPT,
-  sequences: NEXT_PROMPT,
-});
 
 export const SCHEMAS = {
   'json-schemas': objectSchema({
-    nextPrompts: NEXT_PROMPTS,
     title: { ...TEXT, maxLength: 120 },
     description: { ...TEXT, maxLength: 1200 },
     schemas: arraySchema(objectSchema({
@@ -98,7 +84,6 @@ export const SCHEMAS = {
     }), 100),
   }),
   'disk-layout': objectSchema({
-    nextPrompts: NEXT_PROMPTS,
     title: { ...TEXT, maxLength: 120 },
     description: { ...TEXT, maxLength: 1200 },
     sources: arraySchema(SOURCE, 16),
@@ -119,7 +104,6 @@ export const SCHEMAS = {
     notes: arraySchema({ ...TEXT, maxLength: 600 }, 12),
   }),
   database: objectSchema({
-    nextPrompts: NEXT_PROMPTS,
     title: { ...TEXT, maxLength: 120 },
     description: { ...TEXT, maxLength: 1200 },
     sources: arraySchema(SOURCE, 16),
@@ -147,7 +131,6 @@ export const SCHEMAS = {
     notes: arraySchema({ ...TEXT, maxLength: 600 }, 12),
   }),
   areas: objectSchema({
-    nextPrompts: NEXT_PROMPTS,
     title: { ...TEXT, maxLength: 120 },
     description: { ...TEXT, maxLength: 1200 },
     scope: { ...TEXT, maxLength: 600 },
@@ -162,7 +145,6 @@ export const SCHEMAS = {
     notes: arraySchema({ ...TEXT, maxLength: 600 }, 8),
   }),
   presentation: objectSchema({
-    nextPrompts: NEXT_PROMPTS,
     formatVersion: { type: 'integer', enum: [1] },
     title: { ...TEXT, maxLength: 100 },
     description: { ...TEXT, maxLength: 500 },
@@ -194,7 +176,6 @@ export const SCHEMAS = {
     }), 14), minItems: 3 },
   }),
   endpoints: objectSchema({
-    nextPrompts: NEXT_PROMPTS,
     title: { ...TEXT, maxLength: 120 },
     description: { ...TEXT, maxLength: 1200 },
     scope: { ...TEXT, maxLength: 600 },
@@ -221,7 +202,6 @@ export const SCHEMAS = {
     notes: arraySchema({ ...TEXT, maxLength: 600 }, 12),
   }),
   sequence: objectSchema({
-    nextPrompts: NEXT_PROMPTS,
     title: { ...TEXT, maxLength: 120 },
     description: { ...TEXT, maxLength: 1200 },
     precondition: { ...TEXT, maxLength: 600 },
@@ -246,7 +226,6 @@ export const SCHEMAS = {
     notes: arraySchema({ ...TEXT, maxLength: 600 }, 8),
   }),
   nouns: objectSchema({
-    nextPrompts: NEXT_PROMPTS,
     title: { ...TEXT, maxLength: 120 },
     description: { ...TEXT, maxLength: 1200 },
     scope: { ...TEXT, maxLength: 600 },
@@ -273,7 +252,6 @@ export const SCHEMAS = {
     notes: arraySchema({ ...TEXT, maxLength: 600 }, 8),
   }),
   directories: objectSchema({
-    nextPrompts: NEXT_PROMPTS,
     summary: { ...TEXT, maxLength: 1200 },
     sources: arraySchema(SOURCE, 16),
     directories: arraySchema(
@@ -299,7 +277,6 @@ export const SCHEMAS = {
     ),
   }),
   architecture: objectSchema({
-    nextPrompts: NEXT_PROMPTS,
     title: TEXT,
     description: TEXT,
     scope: TEXT,
@@ -319,7 +296,6 @@ export const SCHEMAS = {
     notes: arraySchema(objectSchema({ title: TEXT, description: TEXT }), 8),
   }),
   classes: objectSchema({
-    nextPrompts: NEXT_PROMPTS,
     title: { ...TEXT, maxLength: 120 },
     description: { ...TEXT, maxLength: 1200 },
     scope: { ...TEXT, maxLength: 600 },
@@ -339,7 +315,6 @@ export const SCHEMAS = {
     }), MAX_CATALOG_RELATIONSHIPS),
   }),
   flow: objectSchema({
-    nextPrompts: NEXT_PROMPTS,
     title: TEXT,
     subtitle: TEXT,
     description: TEXT,

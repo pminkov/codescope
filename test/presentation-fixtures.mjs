@@ -21,10 +21,6 @@ export function createPresentationResult() {
 
   return {
     formatVersion: 1,
-    nextPrompts: {
-      architecture: 'Explain the request handler.', nouns: 'Identify the request concepts.',
-      flows: 'Trace main().', sequences: 'Show the handler interaction.',
-    },
     title: 'Request walkthrough', description: 'Follow a request through the source.',
     slides: [slide, ...['system-map', 'request-journey', 'module-detail'].map(
       // Exercise independent diagram instances and unique slide identities.

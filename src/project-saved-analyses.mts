@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  AnalysisMetadata, AnalysisRevision, AnalysisStage, CapturedResult, NextPrompts,
+  AnalysisMetadata, AnalysisRevision, AnalysisStage, CapturedResult,
   ProjectUnderstanding, SavedDirectoryAnalysis, SavedResult, SourceSnapshot,
 } from '../shared/analysis.js';
 import type { AnalysisJob } from '../shared/project.js';
@@ -82,12 +82,6 @@ function copiedAnalysisTitle(entries: SavedResult[], analysis: SavedResult) {
   while (titles.has(name)) name = `${base} (copy ${++number})`;
 
   return name;
-}
-
-// Keep suggestions at project level while retaining the result's stage-specific fields.
-function analysisContent<T extends { nextPrompts: NextPrompts }>(value: T): Omit<T, 'nextPrompts'> {
-  const { nextPrompts, ...content } = value;
-  return content;
 }
 
 // Manage the saved results in one loaded project document.
@@ -280,7 +274,7 @@ export class ProjectSavedAnalyses {
       key = previous?.id || 'endpoints';
       // Rediscovery replaces the project-wide inventory only after validation succeeds.
       understanding.endpointAnalyses = [{
-        ...analysisContent(value), ...metadata,
+        ...value, ...metadata,
         id: key, createdAt: previous?.createdAt || timestamp,
       }];
     } else if (job.analysisId && stage !== 'directories') {
@@ -290,7 +284,7 @@ export class ProjectSavedAnalyses {
       key = target.analysis.id;
       // The stage chooses both the collection and the schema for the replacement payload.
       target.entries[target.index] = Object.assign(
-        {}, target.analysis, analysisContent(value), metadata, { id: key },
+        {}, target.analysis, value, metadata, { id: key },
       );
       if (job.modificationPrompt)
         target.entries[target.index].modificationPrompts = [
@@ -299,11 +293,11 @@ export class ProjectSavedAnalyses {
     } else if (stage === 'directories') {
       if (understanding.directoryAnalysis)
         metadata.builtInPrompt = understanding.directoryAnalysis.builtInPrompt;
-      understanding.directoryAnalysis = { ...analysisContent(value), ...metadata };
+      understanding.directoryAnalysis = { ...value, ...metadata };
     } else if (stage === 'architecture') {
       key = randomUUID();
       (understanding.architectures ||= []).push({
-        ...analysisContent(value), ...metadata,
+        ...value, ...metadata,
         id: key,
         requestedQuestion: job.feature,
         createdAt: timestamp,
@@ -311,12 +305,12 @@ export class ProjectSavedAnalyses {
     } else if (stage === 'classes') {
       key = randomUUID();
       (understanding.classAnalyses ||= []).push({
-        ...analysisContent(value), ...metadata, id: key, createdAt: timestamp,
+        ...value, ...metadata, id: key, createdAt: timestamp,
       });
     } else if (stage === 'presentation') {
       key = randomUUID();
       (understanding.presentations ||= []).push({
-        ...analysisContent(value), ...metadata,
+        ...value, ...metadata,
         id: key,
         requestedTopic: job.feature,
         createdAt: timestamp,
@@ -324,7 +318,7 @@ export class ProjectSavedAnalyses {
     } else if (stage === 'json-schemas') {
       key = randomUUID();
       (understanding.jsonSchemaAnalyses ||= []).push({
-        ...analysisContent(value), ...metadata,
+        ...value, ...metadata,
         id: key,
         requestedQuestion: job.feature,
         createdAt: timestamp,
@@ -332,7 +326,7 @@ export class ProjectSavedAnalyses {
     } else if (stage === 'disk-layout') {
       key = randomUUID();
       (understanding.diskLayoutAnalyses ||= []).push({
-        ...analysisContent(value), ...metadata,
+        ...value, ...metadata,
         id: key,
         requestedQuestion: job.feature,
         createdAt: timestamp,
@@ -340,12 +334,12 @@ export class ProjectSavedAnalyses {
     } else if (stage === 'database') {
       key = randomUUID();
       (understanding.databaseAnalyses ||= []).push({
-        ...analysisContent(value), ...metadata, id: key, createdAt: timestamp,
+        ...value, ...metadata, id: key, createdAt: timestamp,
       });
     } else if (stage === 'sequence') {
       key = randomUUID();
       (understanding.sequences ||= []).push({
-        ...analysisContent(value), ...metadata,
+        ...value, ...metadata,
         id: key,
         requestedQuestion: job.feature,
         createdAt: timestamp,
@@ -353,7 +347,7 @@ export class ProjectSavedAnalyses {
     } else if (stage === 'areas') {
       key = randomUUID();
       (understanding.areaAnalyses ||= []).push({
-        ...analysisContent(value), ...metadata,
+        ...value, ...metadata,
         id: key,
         requestedScope: job.feature,
         createdAt: timestamp,
@@ -361,7 +355,7 @@ export class ProjectSavedAnalyses {
     } else if (stage === 'nouns') {
       key = randomUUID();
       (understanding.nounAnalyses ||= []).push({
-        ...analysisContent(value), ...metadata,
+        ...value, ...metadata,
         id: key,
         requestedScope: job.feature,
         createdAt: timestamp,
@@ -369,13 +363,9 @@ export class ProjectSavedAnalyses {
     } else {
       key = randomUUID();
       (understanding.flows ||= []).push({
-        id: key, ...analysisContent(value), ...metadata, requestedFeature: job.feature,
+        id: key, ...value, ...metadata, requestedFeature: job.feature,
       });
     }
-    understanding.nextPrompts = Object.fromEntries(Object.entries(value.nextPrompts).map(
-      // Store suggestions once at project level rather than inside every saved analysis.
-      ([kind, prompt]) => [kind, prompt.trim()],
-    ));
     understanding.updatedAt = timestamp;
 
     return key;

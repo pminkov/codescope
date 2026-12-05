@@ -9,12 +9,6 @@ export function createEndpointsResult() {
   };
 
   return {
-    nextPrompts: {
-      architecture: 'Explain how the API server owns project storage.',
-      nouns: 'Identify the project and analysis entities.',
-      flows: 'Trace a project listing request.',
-      sequences: 'Diagram the client requesting projects.',
-    },
     title: 'Project HTTP APIs',
     description: 'The public and administration servers expose project APIs.',
     scope: 'Every server in the project.',

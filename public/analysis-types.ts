@@ -30,7 +30,7 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     description: 'Map the parts of a feature or service and find the code responsible for each.',
     title: 'New area map',
     field: 'scope',
-    placeholder: 'The whole application, or a specific subsystem…',
+    placeholder: 'Name the feature or subsystem you want to map.',
     submit: 'Map areas',
   },
   presentations: {
@@ -39,7 +39,7 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     title: 'New presentation',
     field: 'topic',
     promptLabel: 'Presentation topic',
-    placeholder: 'Explain how this project processes a request, from start to finish.',
+    placeholder: 'Describe the topic you want the slides to explain.',
     submit: 'Create presentation',
   },
   nouns: {
@@ -47,7 +47,7 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     description: 'Identify domain concepts, what they mean in the code, and how they relate.',
     title: 'New noun analysis',
     field: 'scope',
-    placeholder: '',
+    placeholder: 'Name the feature or area whose concepts you want to explore.',
     submit: 'Analyze nouns',
   },
   sequences: {
@@ -56,7 +56,7 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     title: 'New sequence diagram',
     field: 'question',
     promptLabel: 'Interaction to diagram',
-    placeholder: 'What happens when an analysis starts?',
+    placeholder: 'Describe the interaction you want to diagram.',
     submit: 'Generate sequence',
   },
   architecture: {
@@ -65,7 +65,7 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     title: 'New architecture diagram',
     field: 'question',
     promptLabel: 'Architecture question',
-    placeholder: 'How does authentication fit together?',
+    placeholder: 'Describe the system or component you want to understand.',
     submit: 'Generate diagram',
   },
   classes: {
@@ -87,7 +87,7 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     title: 'New JSON Schema analysis',
     field: 'question',
     promptLabel: 'Which JSON outputs do you want to inspect?',
-    placeholder: 'Schema of the export file, or schemas of all API responses…',
+    placeholder: 'Describe the JSON output you want to inspect.',
     submit: 'Find schemas',
   },
   'disk-layout': {
@@ -96,7 +96,7 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     title: 'New Disk Layout analysis',
     field: 'question',
     promptLabel: 'Query',
-    placeholder: 'Show report outputs and group them by pipeline stage…',
+    placeholder: 'Describe the files or storage writes you want to map.',
     optionalHint: 'Leave blank to include all storage writes.',
     submit: 'Analyze storage writes',
   },
@@ -112,7 +112,7 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     title: 'New code flow',
     field: 'feature',
     promptLabel: 'Action or process to trace',
-    placeholder: 'What happens when a user signs in?',
+    placeholder: 'Describe the action or process you want to trace.',
     submit: 'Trace flow',
   },
   directories: {

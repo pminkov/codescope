@@ -71,7 +71,7 @@ function selectDemoProject(view: IndexedProjectView) {
 
   const results: Partial<Record<keyof AnalysisCollections, Record<string, unknown>[]>> = {};
   for (const collection of Object.keys(COLLECTIONS) as (keyof typeof COLLECTIONS)[]) {
-    const { nextPrompts, ...displayFields } = SCHEMAS[COLLECTIONS[collection]].properties;
+    const displayFields = SCHEMAS[COLLECTIONS[collection]].properties;
     // Normalized results can also have evidence attached to the analysis itself.
     results[collection] = view[collection].map((analysis) => {
       const { id, sourceComparison, sources } = analysis;

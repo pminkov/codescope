@@ -279,10 +279,10 @@ export class ProjectStore {
 
   // Save project metadata before the analysis collections.
   saveUnderstanding(id: string, understanding: ProjectUnderstanding) {
-    const { schemaVersion, updatedAt = null, nextPrompts = {}, ...analyses } = understanding;
+    const { schemaVersion, updatedAt = null, ...analyses } = understanding;
 
     return writeJson(this.path(id, 'understanding.json'), {
-      schemaVersion, updatedAt, nextPrompts, ...analyses,
+      schemaVersion, updatedAt, ...analyses,
     });
   }
 

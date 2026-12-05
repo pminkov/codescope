@@ -294,10 +294,9 @@ test('opening a legacy project saves its migration once and static exports leave
   assert.equal(first.architectures[0].title, graph.title);
   assert.equal(second.architectures[0].title, graph.title);
   const migrated = await readFile(analysisPath, 'utf8');
-  assert.deepEqual(JSON.parse(migrated), { schemaVersion: 3, updatedAt, nextPrompts,
-    architectures: [graph] });
-  assert.deepEqual(Object.keys(JSON.parse(migrated)).slice(0, 3),
-    ['schemaVersion', 'updatedAt', 'nextPrompts']);
+  const migratedData = JSON.parse(migrated);
+  assert.deepEqual(migratedData, { schemaVersion: 3, updatedAt, architectures: [graph] });
+  assert.deepEqual(Object.keys(migratedData), ['schemaVersion', 'updatedAt', 'architectures']);
   await store.view(project.id);
   assert.equal(saveUnderstanding.mock.callCount(), 1);
   assert.equal(await readFile(registryPath, 'utf8'), registry);
@@ -308,10 +307,10 @@ test('opening a legacy project saves its migration once and static exports leave
   await store.changeAnalysis(project.id, 'architecture', graph.id, 'duplicate');
   const savedEdit = await readFile(analysisPath, 'utf8');
   const updated = JSON.parse(savedEdit);
-  assert.deepEqual(Object.keys(updated).slice(0, 3), ['schemaVersion', 'updatedAt', 'nextPrompts']);
+  assert.deepEqual(Object.keys(updated).slice(0, 2), ['schemaVersion', 'updatedAt']);
   assert.equal(updated.schemaVersion, 3);
   assert.ok(Number.isFinite(Date.parse(updated.updatedAt)));
-  assert.deepEqual(updated.nextPrompts, nextPrompts);
+  assert.equal(Object.hasOwn(updated, 'nextPrompts'), false);
   assert.deepEqual(updated.architectures[0], graph);
   await runExport();
   const exported = JSON.parse(await readFile(join(site, 'project.json'), 'utf8'));

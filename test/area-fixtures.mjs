@@ -13,10 +13,6 @@ export function createAreasResult() {
   ];
 
   return {
-    nextPrompts: {
-      architecture: 'Explain the job worker boundary.', nouns: 'Identify the job concepts.',
-      flows: 'Trace a queued request.', sequences: 'Diagram the worker interaction.',
-    },
     title: 'Application areas', description: 'The interface works with a local backend.',
     scope: 'The whole application.', sources: [source],
     areas: boxes.map(

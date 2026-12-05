@@ -12,7 +12,7 @@ import { ProjectStore, writeJson } from '../src/storage.mjs';
 import { ProjectCitationStore } from '../src/citation-store.mjs';
 import { scanDirectory, flattenTree, readSource, indexProject, fingerprint, projectView } from '../src/analysis.mjs';
 import { runCodex, createSnapshot, validateAnalysis, analysisPrompt } from '../src/runner.mjs';
-import { SCHEMAS, validateSchema } from '../src/schemas.mjs';
+import { SCHEMAS } from '../src/schemas.mjs';
 import { createEndpointsResult } from './endpoint-fixtures.mjs';
 import { MAX_ANALYSIS_TITLE_LENGTH } from '../public/analysis-types.js';
 import { getClassDiagram, renderClassDetails, renderClassesView } from '../public/views/classes.js';
@@ -58,12 +58,6 @@ const OUTPUTS = {
   endpoints: createEndpointsResult,
   // Return a source-backed interaction with a reply, event, and self call.
   sequence: () => ({
-    nextPrompts: {
-      architecture: 'Explain the CLI dependency boundary.',
-      nouns: 'Identify the greeting concepts.',
-      flows: 'Trace main() returning its greeting.',
-      sequences: 'Diagram the caller receiving the greeting.',
-    },
     title: 'Calling the CLI',
     description: 'A caller invokes main and receives a greeting.',
     precondition: 'The caller invokes main().',
@@ -84,12 +78,6 @@ const OUTPUTS = {
 
   // Return deterministic directory explanations for the fixture project.
   directories: () => ({
-    nextPrompts: {
-      architecture: 'How does the CLI entrypoint fit into this project?',
-      nouns: 'Identify the command and greeting concepts and their relationship.',
-      flows: 'Trace main() returning its greeting to the caller.',
-      sequences: 'Diagram the caller invoking main() and receiving the greeting.',
-    },
     summary: 'A small CLI.',
     sources: [createSourceCitation()],
     directories: [
@@ -125,12 +113,6 @@ const OUTPUTS = {
 
   // Return a deterministic architecture for the fixture project.
   architecture: () => ({
-    nextPrompts: {
-      architecture: 'How does the CLI entrypoint fit into this project?',
-      nouns: 'Identify the command and greeting concepts and their relationship.',
-      flows: 'Trace main() returning its greeting to the caller.',
-      sequences: 'Diagram the caller invoking main() and receiving the greeting.',
-    },
     title: 'CLI design',
     description: 'A command-line entrypoint.',
     scope: 'All indexed source.',
@@ -149,12 +131,6 @@ const OUTPUTS = {
 
   // Return the fixture's source-backed concepts and their relationship.
   nouns: () => ({
-    nextPrompts: {
-      architecture: 'How does the CLI entrypoint fit into this project?',
-      nouns: 'Identify the command and greeting concepts and their relationship.',
-      flows: 'Trace main() returning its greeting to the caller.',
-      sequences: 'Diagram the caller invoking main() and receiving the greeting.',
-    },
     title: 'CLI concepts',
     description: 'A command returns a greeting.',
     scope: 'The CLI implementation in src/main.ts.',
@@ -179,12 +155,6 @@ const OUTPUTS = {
 
   // Return a deterministic code flow for the fixture project.
   flow: () => ({
-    nextPrompts: {
-      architecture: 'How does the CLI entrypoint fit into this project?',
-      nouns: 'Identify the command and greeting concepts and their relationship.',
-      flows: 'Trace main() returning its greeting to the caller.',
-      sequences: 'Diagram the caller invoking main() and receiving the greeting.',
-    },
     title: 'Run the CLI',
     subtitle: 'Invoke main',
     description: 'Returns a greeting.',
@@ -946,127 +916,42 @@ test('jobs persist four distinct messages, recover interrupted history, and rese
   assert.deepEqual(retry.messages, [{ message: 'Waiting for the analysis worker…', timestamp: retry.createdAt }]);
 });
 
-// Generate fresh questions with each successful result while preserving older analyses.
-test('next prompts are saved once, refreshed with analysis history, and retained after failure', async (context) => {
+// Exercise projects that still have cached follow-up suggestions in their saved data.
+test('analysis jobs discard legacy suggestions when saving results', async (context) => {
   const setup = await createProjectFixture(context);
-  const calls = [];
-  const store = new ProjectStore({
-    ...setup,
-    // Return distinct questions for each stage so persistence and refresh are observable.
-    run: async (options) => {
-      calls.push(options);
-      const result = await runFakeAnalysis(options);
-      const number = calls.length;
-      result.nextPrompts = {
-        architecture: `Explain the CLI dependency boundary after analysis ${number}.`,
-        nouns: `Describe the greeting concepts after analysis ${number}.`,
-        flows: `Trace main() after analysis ${number}.`,
-        sequences: `Diagram the call to main() after analysis ${number}.`,
-      };
-
-      return result;
-    },
-  });
+  const run = context.mock.fn(runFakeAnalysis);
+  const store = new ProjectStore({ ...setup, run });
   // Drain the worker before removing this test's project and stored results.
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
   await runFixtureAnalysis(store, project.id, 'directories');
+  const file = store.path(project.id, 'understanding.json');
+  const previous = JSON.parse(await readFile(file, 'utf8'));
+  await writeJson(file, {
+    ...previous, nextPrompts: { architecture: 'Legacy follow-up text.' },
+  });
+  const legacy = await readFile(file, 'utf8');
+  const opened = await store.view(project.id);
+  assert.equal(opened.description, previous.directoryAnalysis.summary);
+  assert.equal(Object.hasOwn(opened, 'nextPrompts'), false);
+  assert.equal(await readFile(file, 'utf8'), legacy);
+
   await runFixtureAnalysis(store, project.id, 'architecture', 'Explain the CLI design');
-  const file = store.path(project.id, 'understanding.json');
-  let saved = JSON.parse(await readFile(file, 'utf8'));
-  assert.equal(calls.length, 2);
-  assert.deepEqual(Object.keys(saved).slice(0, 3), ['schemaVersion', 'updatedAt', 'nextPrompts']);
+  const { prompt, schemaPath } = run.mock.calls[1].arguments[0];
+  const schema = JSON.parse(await readFile(schemaPath, 'utf8'));
+  assert.match(prompt, /A small CLI\./);
+  assert.doesNotMatch(prompt, /nextPrompts|Legacy follow-up text/i);
+  assert.equal(Object.hasOwn(schema.properties, 'nextPrompts'), false);
+
+  const saved = JSON.parse(await readFile(file, 'utf8'));
+  assert.deepEqual(Object.keys(saved).slice(0, 2), ['schemaVersion', 'updatedAt']);
   assert.equal(saved.updatedAt, saved.architectures[0].baseline.analyzedAt);
-  assert.equal(saved.nextPrompts.architecture, 'Explain the CLI dependency boundary after analysis 2.');
-  assert.deepEqual((await store.view(project.id)).nextPrompts, saved.nextPrompts);
-  assert.equal(Object.hasOwn(saved.directoryAnalysis, 'nextPrompts'), false);
-  assert.equal(Object.hasOwn(saved.architectures[0], 'nextPrompts'), false);
-  assert.ok(calls[1].prompt.includes('A small CLI.'));
-  assert.ok(calls[1].prompt.includes('Trace main() after analysis 1.'));
-  const overview = saved.architectures[0];
+  assert.equal(Object.hasOwn(saved, 'nextPrompts'), false);
+  assert.deepEqual(saved.directoryAnalysis, previous.directoryAnalysis);
 
-  await store.enqueue(project.id, 'flow', 'Follow main returning the greeting.');
-  await waitFor(
-    // Wait for the independently requested flow and its next questions.
-    () => !store.analysisJobs.isRunning,
-  );
-  saved = JSON.parse(await readFile(file, 'utf8'));
-  assert.ok(calls[2].prompt.includes('CLI design'));
-  assert.ok(calls[2].prompt.includes('Follow main returning the greeting.'));
-  assert.ok(calls[2].prompt.includes('do not repeat the current request'));
-  assert.equal(saved.nextPrompts.flows, 'Trace main() after analysis 3.');
-  assert.deepEqual(saved.architectures[0], overview);
-  assert.equal(Object.hasOwn(saved.flows[0], 'nextPrompts'), false);
-
-  await store.enqueue(project.id, 'nouns', 'Greeting concepts');
-  await waitFor(
-    // Verify the next generation receives the saved flow's original request too.
-    () => !store.analysisJobs.isRunning,
-  );
-  assert.ok(calls[3].prompt.includes('Follow main returning the greeting.'));
-  const beforeFailure = await readFile(file, 'utf8');
-  store.run =
-    // Reject an invalid suggestion without changing previously saved results or prompts.
-    async () => ({ ...OUTPUTS.architecture(), nextPrompts: {
-      architecture: ' ', nouns: 'Greeting concepts', flows: 'Trace main()',
-    } });
-  await store.enqueue(project.id, 'architecture', 'Explain the CLI dependencies');
-  await waitFor(
-    // Wait until schema validation has rejected the blank next prompt.
-    () => !store.analysisJobs.isRunning,
-  );
-  assert.equal((await store.get(project.id)).job.status, 'failed');
-  assert.equal(await readFile(file, 'utf8'), beforeFailure);
-  await store.close();
-  const reopened = new ProjectStore({ dataDirectory: setup.dataDirectory });
-  // Close the reopened store after checking persisted suggestions.
-  context.after(() => reopened.close());
-  assert.deepEqual((await reopened.view(project.id)).nextPrompts, JSON.parse(beforeFailure).nextPrompts);
-});
-
-// Reading an older project must not backfill or modify its saved understanding.
-test('projects without next prompts remain unchanged when opened or restarted', async (context) => {
-  const setup = await createProjectFixture(context);
-  const store = new ProjectStore({ ...setup });
-  // Finish registry writes before the test fixture is removed.
-  context.after(() => store.close());
-  const project = await store.add({ path: setup.root });
-  const file = store.path(project.id, 'understanding.json');
-  const created = JSON.parse(await readFile(file, 'utf8'));
-  assert.deepEqual(Object.keys(created).slice(0, 3), ['schemaVersion', 'updatedAt', 'nextPrompts']);
-  assert.equal(created.updatedAt, null);
-  assert.deepEqual(created.nextPrompts, {});
-
-  // Simulate a file created before the metadata fields were required on save.
-  delete created.updatedAt;
-  delete created.nextPrompts;
-  await writeJson(file, created);
-  const original = await readFile(file, 'utf8');
-  assert.deepEqual((await store.view(project.id)).nextPrompts, {});
-  assert.equal(await readFile(file, 'utf8'), original);
-  await store.close();
-  const reopened = new ProjectStore({ dataDirectory: setup.dataDirectory });
-  // Ensure startup also keeps the legacy project free of added prompt fields.
-  context.after(() => reopened.close());
-  assert.deepEqual((await reopened.view(project.id)).nextPrompts, {});
-  assert.equal(await readFile(file, 'utf8'), original);
-});
-
-// Require useful, bounded suggestions for all four analysis kinds in model output.
-test('next prompt schemas reject missing, blank, oversized, and unexpected values', () => {
-  for (const stage of ['directories', 'architecture', 'nouns', 'flow']) {
-    const value = OUTPUTS[stage]();
-    validateSchema(value, SCHEMAS[stage]);
-    for (const nextPrompts of [
-      {},
-      { ...value.nextPrompts, architecture: '' },
-      { ...value.nextPrompts, nouns: '\n  ' },
-      { ...value.nextPrompts, flows: 'x'.repeat(601) },
-      { ...value.nextPrompts, directories: 'Explain the root' },
-    ])
-      // Reject incomplete or unusable suggestions before persisting an analysis.
-      assert.throws(() => validateSchema({ ...value, nextPrompts }, SCHEMAS[stage]), /nextPrompts/);
-  }
+  await runFixtureAnalysis(store, project.id, 'flow', 'Follow main returning the greeting.');
+  assert.match(run.mock.calls[2].arguments[0].prompt, /CLI design/);
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')).architectures, saved.architectures);
 });
 
 // Keep every result's source comparison independent across edits, scans, and reruns.
@@ -1709,7 +1594,7 @@ test('Classes draws only pinned classes and saves edits separately', async (cont
     // Return deterministic discovery output without invoking an installed assistant.
     () => ({
       title: 'Project classes', description: 'Classes in the fixture.', scope: 'Fixture project.',
-      nextPrompts: OUTPUTS.sequence().nextPrompts, classes, relationships,
+      classes, relationships,
     }),
   );
   const store = new ProjectStore({ ...setup, run });
@@ -1952,7 +1837,7 @@ test('sequences run on demand and preserve diagrams and baselines across job lif
   for (const file of ['sequence.schema.json', 'sequence.prompt.txt', 'sequence.result.json'])
     await readFile(join(history, file));
 
-  // Fail a later diagram without changing the successful result or suggestions.
+  // Keep the last successful diagram available after a later failure.
   store.run = async () => { throw new Error('Sequence failure'); };
   await store.enqueue(project.id, 'sequence', 'Another interaction');
   await waitFor(
@@ -1962,7 +1847,6 @@ test('sequences run on demand and preserve diagrams and baselines across job lif
   const failed = await store.view(project.id);
   assert.equal(failed.job.status, 'failed');
   assert.deepEqual(failed.sequences, first.sequences);
-  assert.deepEqual(failed.nextPrompts, first.nextPrompts);
   store.run = runFakeAnalysis;
   await store.enqueue(project.id, failed.job.kind, failed.job.feature);
   await waitFor(
