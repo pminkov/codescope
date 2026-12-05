@@ -163,8 +163,22 @@ test('Database discovery saves and displays field types, explanations, and citat
     assert.match(markup, /<code>discount&lt;rate&gt;<\/code>/);
     assert.match(markup, /<code>numeric\(10,  2\)<\/code>/);
     assert.match(markup, /<strong>discounted amount<\/strong>/);
+    const sourceTargets = Array.from(markup.matchAll(/\bpopovertarget="([^"]+)"/g),
+      // Verify that fields in both accounts tables control their own popovers.
+      ([, id]) => id);
+    const sourcePopovers = Array.from(
+      markup.matchAll(/class="database-field-source-popover"\s+id="([^"]+)"\s+popover/g),
+      // Read the corresponding native popover IDs in row order.
+      ([, id]) => id,
+    );
+    assert.equal(new Set(sourceTargets).size, 2);
+    assert.deepEqual(sourceTargets, sourcePopovers);
+    assert.match(markup, /popover\s+role="group"\s+aria-label="Sources for discount&lt;rate&gt;"/);
+    for (const [, fields] of markup.matchAll(/<tbody>([\s\S]*?)<\/tbody>/g))
+      assert.doesNotMatch(fields, /source-disclosure/);
 
     const [citation] = analysis.databases[1].tables[0].fields[0].sources;
+    assert.ok(markup.includes(`data-citation-id="${citation.citationId}"`));
     const excerpt = await (await fetch(`${api}/source?citationId=${citation.citationId}`)).json();
     assert.equal(excerpt.path, PRISMA_PATH);
     assert.equal(excerpt.line, 3);

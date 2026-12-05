@@ -2259,7 +2259,58 @@ button.class-detail-connection-name:hover, .class-detail-connection-toggle:hover
 .database-fields tbody td:nth-child(2) > code { max-inline-size: min(16ch, 22cqi); }
 .database-fields tbody th { font-weight: 500; }
 .database-fields td, .database-notes, .database-empty { color: var(--muted); }
-.database-fields .source-disclosure { margin: 4px 0 0; }
+.database-fields .database-field-source-cell { width: 1%; padding: 5px; text-align: center; }
+.database-field-source-button {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--faint);
+  vertical-align: top;
+}
+.database-field-source-button > .icon { width: 15px; height: 15px; }
+.database-field-source-button:is(:hover, :focus-visible),
+.database-field-source-button:has(+ :popover-open) {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.database-field-source-popover {
+  display: none;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 24px));
+  max-height: min(45dvh, 14rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-raised);
+  box-shadow: 0 4px 14px var(--shadow);
+  color: var(--text);
+  text-align: start;
+}
+.database-field-source-popover:popover-open { display: block; }
+.database-field-source-popover > p { margin: 0 0 6px; font-weight: 500; }
+.database-field-source-popover .source-list { gap: 6px; }
+.database-field-source-popover .source-list > li { gap: 3px 8px; }
+@supports (position-area: block-start span-inline-start) {
+  .database-field-source-popover {
+    position-area: block-start span-inline-start;
+    position-try-fallbacks: flip-block, --database-field-viewport,
+      --database-field-viewport flip-block;
+    position-visibility: anchors-visible;
+    justify-self: end;
+    margin-block: 4px;
+  }
+}
+@position-try --database-field-viewport {
+  position-area: block-start span-all;
+  justify-self: center;
+}
 .database-fields code, .database-table > summary code { white-space: pre-wrap; }
 .database-notes h3 { margin: 0 0 8px; color: var(--text); font-size: 1rem; font-weight: 550; }
 .database-notes ul { margin: 0; padding-left: 20px; }

@@ -2,31 +2,64 @@ import type { DatabaseAnalysis, ViewActions } from '../browser-types.js';
 import { escapeHtml as escape, formatText } from '../content.js';
 import { renderAnalysisControls, renderAnalysisFreshness } from '../ui/analysis-controls.js';
 import { renderIcon } from '../ui/icons.js';
-import { renderSourceDisclosure } from '../ui/source-links.js';
+import { renderSourceDisclosure, renderSourceList } from '../ui/source-links.js';
 
 type Database = DatabaseAnalysis['databases'][number];
 type Table = Database['tables'][number];
 type Field = Table['fields'][number];
 
+// Open a field's citations in a separate popover from its compact row control.
+function renderDatabaseFieldSources(field: Field, id: string) {
+  const references = renderSourceList(field.sources);
+  if (!references) return '';
+  const name = escape(field.name);
+
+  return /* HTML */ `
+    <button
+      type="button"
+      class="database-field-source-button"
+      aria-label="Sources for ${name}"
+      title="Sources for ${name}"
+      popovertarget="${id}"
+    >${renderIcon('file')}</button>
+    <div
+      class="database-field-source-popover"
+      id="${id}"
+      popover
+      role="group"
+      aria-label="Sources for ${name}"
+    >
+      <p>Sources for <code>${name}</code></p>
+      ${references}
+    </div>
+  `;
+}
+
 // Show the stored field name and type alongside its purpose and source evidence.
-function renderDatabaseField(field: Field) {
+function renderDatabaseField(field: Field, sourceId?: string) {
   return /* HTML */ `
     <tr>
       <th scope="row"><code>${escape(field.name)}</code></th>
       <td>${field.type === null ? 'Unknown' : `<code>${escape(field.type)}</code>`}</td>
-      <td>
-        ${formatText(field.description)}
-        ${renderSourceDisclosure(field.sources)}
-      </td>
+      <td>${formatText(field.description)}</td>
+      ${sourceId ? /* HTML */ `
+        <td class="database-field-source-cell">
+          ${renderDatabaseFieldSources(field, sourceId)}
+        </td>
+      ` : ''}
     </tr>
   `;
 }
 
 // Lay out the field names, types, and explanations in a semantic table.
-function renderDatabaseFields({ name, fields }: Table) {
+function renderDatabaseFields({ name, fields }: Table, idPrefix: string) {
   if (!fields.length) return /* HTML */ `
     <p class="database-empty">No fields could be determined from the available source.</p>
   `;
+  const hasSources = fields.some(
+    // Reserve the icon column only when at least one field has citations.
+    (field) => field.sources?.length,
+  );
 
   return /* HTML */ `
     <table class="database-fields" aria-label="Fields in ${escape(name)}">
@@ -35,17 +68,25 @@ function renderDatabaseFields({ name, fields }: Table) {
           <th scope="col">Field</th>
           <th scope="col">Type</th>
           <th scope="col">Description</th>
+          ${hasSources ? /* HTML */ `
+            <th class="database-field-source-cell" scope="col" aria-label="Sources"></th>
+          ` : ''}
         </tr>
       </thead>
       <tbody>
-        ${fields.map(renderDatabaseField).join('')}
+        ${fields.map(
+          // Use the field's position so repeated names across tables have distinct popovers.
+          (field, index) => renderDatabaseField(
+            field, hasSources ? `${idPrefix}-${index}` : undefined,
+          ),
+        ).join('')}
       </tbody>
     </table>
   `;
 }
 
 // Keep each table visible in the inventory and let readers expand its field definitions.
-function renderDatabaseTable(table: Table, open: boolean) {
+function renderDatabaseTable(table: Table, open: boolean, idPrefix: string) {
   const count = table.fields.length;
 
   return /* HTML */ `
@@ -61,14 +102,14 @@ function renderDatabaseTable(table: Table, open: boolean) {
       <div class="database-table-body">
         <p>${formatText(table.description)}</p>
         ${renderSourceDisclosure(table.sources)}
-        ${renderDatabaseFields(table)}
+        ${renderDatabaseFields(table, idPrefix)}
       </div>
     </details>
   `;
 }
 
 // Group tables and collections by the database engine and configured destination.
-function renderDatabaseEntry(database: Database, openFirst: boolean) {
+function renderDatabaseEntry(database: Database, openFirst: boolean, idPrefix: string) {
   const { name, type, description, sources, tables } = database;
 
   return /* HTML */ `
@@ -83,7 +124,9 @@ function renderDatabaseEntry(database: Database, openFirst: boolean) {
         <div class="database-table-list">
           ${tables.map(
             // Open the first available table as an example while keeping the catalog scannable.
-            (table, index) => renderDatabaseTable(table, openFirst && index === 0),
+            (table, index) => renderDatabaseTable(
+              table, openFirst && index === 0, `${idPrefix}-${index}`,
+            ),
           ).join('')}
         </div>
       ` : /* HTML */ `
@@ -148,7 +191,9 @@ export function renderDatabaseView(
           <div class="database-inventory">
             ${databases.map(
               // Retain the inventory's grouping and show one table's fields immediately.
-              (database) => renderDatabaseEntry(database, database === firstWithTables),
+              (database, index) => renderDatabaseEntry(
+                database, database === firstWithTables, `database-field-sources-${index}`,
+              ),
             ).join('')}
           </div>
         ` : /* HTML */ `

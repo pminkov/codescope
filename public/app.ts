@@ -3231,8 +3231,16 @@ document.addEventListener('click', (event) => {
   if (source && !source.disabled) {
     const { path, source: file, line, symbol, endLine, citationId } = source.dataset;
     const sourcePath = path ?? file;
-    if (sourcePath !== undefined) openSource(sourcePath, line, symbol, endLine,
-      source.classList.contains('stale-source'), citationId);
+    if (sourcePath !== undefined) {
+      const popover = source.closest<HTMLElement>('[popover]:popover-open');
+      if (popover) {
+        // Return focus to the popover trigger when the source preview closes.
+        popover.hidePopover();
+        findElement(`[popovertarget="${CSS.escape(popover.id)}"]`)?.focus({ preventScroll: true });
+      }
+      openSource(sourcePath, line, symbol, endLine, source.classList.contains('stale-source'),
+        citationId);
+    }
   }
   if (target.closest('[data-analysis-changes]')) openAnalysisChanges();
   const node = target.closest<HTMLButtonElement>('button[data-node]');
