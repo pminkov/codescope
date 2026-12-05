@@ -1,7 +1,12 @@
+import type { GeneratedAnalysis } from '../shared/analysis.js';
+
+type PresentationResult = GeneratedAnalysis<'presentation'>;
+type Slide = PresentationResult['slides'][number];
+
 // Supply a source-backed deck covering every custom diagram layout without model usage.
-export function createPresentationResult() {
+export function createPresentationResult(): PresentationResult {
   const source = { path: 'src/main.ts', line: 1, symbol: 'main' };
-  const slide = {
+  const slide: Slide = {
     id: 'intro', layout: 'title', title: 'From request to result',
     subtitle: 'A guided tour of the project', bullets: [],
     notes: 'Introduce the project and its main entry point.', sources: [source], diagram: null,
@@ -22,9 +27,9 @@ export function createPresentationResult() {
   return {
     formatVersion: 1,
     title: 'Request walkthrough', description: 'Follow a request through the source.',
-    slides: [slide, ...['system-map', 'request-journey', 'module-detail'].map(
+    slides: [slide, ...(['system-map', 'request-journey', 'module-detail'] as const).map(
       // Exercise independent diagram instances and unique slide identities.
-      (type) => ({
+      (type): Slide => ({
         ...slide, id: type, layout: 'diagram', title: type.replaceAll('-', ' '),
         bullets: ['The handler owns the response.'],
         diagram: { type, title: 'Request processing', nodes, edges },

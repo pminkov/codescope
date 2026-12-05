@@ -9,6 +9,11 @@ import { getAnalysisEntries } from '../public/analysis-list.js';
 import { getJobAnalysisTargets } from '../public/job-progress.js';
 import { renderJsonSchemasView } from '../public/views/json-schemas.js';
 import { createApp } from '../src/server.mjs';
+import type { JsonSchemaAnalysis, ViewActions } from '../public/browser-types.js';
+import type { GeneratedAnalysis } from '../shared/analysis.js';
+import type { ProjectView } from '../shared/project.js';
+import type { AssistantRunOptions } from '../src/runner.mjs';
+import { citeFixtureSource } from './analysis-view-fixtures.mjs';
 import { ProjectStore } from '../src/storage.mjs';
 
 const SINGLE_QUERY = 'Schema of snapshot.json';
@@ -34,12 +39,12 @@ const FIELD_EXPLANATIONS = [
 ];
 
 // Provide schema results whose payload keys overlap with CodeScope citation fields.
-function createSchemaResult(query, schemaJson) {
+function createSchemaResult(query: string, schemaJson: string): GeneratedAnalysis<'json-schemas'> {
   const sources = [
     { path: 'writer.js', line: 1, symbol: 'writeSnapshot' },
     { path: 'format.js', line: 1, symbol: 'formatSnapshot' },
   ];
-  const schemas = [{
+  const schemas: GeneratedAnalysis<'json-schemas'>['schemas'] = [{
     name: 'snapshot.json', provenance: 'inferred', schemaJson,
     fieldExplanations: FIELD_EXPLANATIONS, sources,
   }];
@@ -55,7 +60,7 @@ function createSchemaResult(query, schemaJson) {
 }
 
 // Wait for a saved result or failure to reach the registry.
-async function waitForSchemaJob(store) {
+async function waitForSchemaJob(store: ProjectStore) {
   const deadline = Date.now() + 8000;
   while (store.analysisJobs.isRunning || store.analysisJobs.pendingCount) {
     if (Date.now() > deadline) throw new Error('JSON Schema job timed out.');
@@ -75,7 +80,7 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     let schemaJson = SCHEMA_JSON;
     const run = context.mock.fn(
       // Return the requested cardinality while exercising the real job and storage pipeline.
-      ({ prompt }) => createSchemaResult(
+      async ({ prompt }: AssistantRunOptions) => createSchemaResult(
         prompt.includes(MULTIPLE_QUERY) ? MULTIPLE_QUERY : SINGLE_QUERY, schemaJson,
       ),
     );
@@ -95,10 +100,12 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     app.listen(0, '127.0.0.1');
     await once(app, 'listening');
 
-    const base = `http://127.0.0.1:${app.address().port}`;
+    const address = app.address();
+    assert.ok(address && typeof address === 'object');
+    const base = `http://127.0.0.1:${address.port}`;
     const api = `/api/projects/${project.id}`;
     // Post user queries and actions to their normal app routes.
-    const post = (path, body) => fetch(`${base}${api}${path}`, {
+    const post = (path: string, body: unknown) => fetch(`${base}${api}${path}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
     assert.equal((await post('/json-schemas', { question: '   ' })).status, 400);
@@ -114,8 +121,8 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     assert.match(prompt, /fieldExplanations.*exact JSON Pointers/);
     assert.doesNotMatch(prompt, /Available source files:|sampleOnlyKey|understanding\.json/);
 
-    const view = await (await fetch(`${base}${api}/saved`)).json();
-    assert.equal(view.job.status, 'completed');
+    const view: ProjectView = await (await fetch(`${base}${api}/saved`)).json();
+    assert.equal(view.job?.status, 'completed');
     const [single, multiple] = view.jsonSchemaAnalyses;
     assert.equal(single.requestedQuestion, SINGLE_QUERY);
     assert.equal(single.schemas[0].schemaJson, SCHEMA_JSON);
@@ -129,13 +136,13 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
       200);
     assert.equal((await fetch(`${base}/views/json-schemas.js`)).status, 200);
 
-    const options = {
+    const options: ViewActions = {
       // Keep rendered links deterministic for the fixture.
       projectUrl: (tab, id) => `/projects/example/${tab}/${id}`,
       actionsBusy: false,
     };
     const oldNote = 'Verbose output from an older analysis.';
-    single.schemas[0].notes = [oldNote];
+    Object.assign(single.schemas[0], { notes: [oldNote] });
     const singleHtml = renderJsonSchemasView([single, multiple], single, options);
     assert.deepEqual(
       Array.from(
@@ -151,13 +158,14 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     assert.match(singleHtml, /aria-label="path\/id~tag description"\s*>Tag assigned by the/);
     assert.ok(singleHtml.includes('<code class="json-schema-field-type">string[]</code>'));
     assert.doesNotMatch(singleHtml, /aria-label="items description"/);
-    const [, previewId] = singleHtml.match(
+    const previewMatch = singleHtml.match(
       /popovertarget="([^"]+)"\s*>Files used to build the snapshot\. One per path\.<\/button>/,
     );
-    const [, popoverId] = singleHtml.match(
+    const popoverMatch = singleHtml.match(
       /id="([^"]+)"\s+popover\s+[^>]*aria-label="sources description"/,
     );
-    assert.equal(previewId, popoverId);
+    assert.ok(previewMatch && popoverMatch);
+    assert.equal(previewMatch[1], popoverMatch[1]);
     assert.match(
       singleHtml,
       /aria-label="sources description"\s*>Files used[^<]*<br>One per path\.<br>/,
@@ -168,7 +176,8 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     assert.equal([...singleHtml.matchAll(/\bpopovertarget=/g)].length, FIELD_EXPLANATIONS.length);
     const header = singleHtml.match(
       /<summary class="json-schema-summary">([\s\S]*?)<\/summary>/,
-    )[1];
+    )?.[1];
+    assert.ok(header);
     assert.match(
       header,
       /Inferred from code[\s\S]*data-copy-schema="0"\s*>\s*<svg[\s\S]*?<\/svg>\s*Copy JSON/,
@@ -182,7 +191,7 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     assert.ok(!singleHtml.includes(oldNote));
     assert.doesNotMatch(singleHtml, /<script>/);
 
-    delete single.schemas[0].fieldExplanations;
+    Reflect.deleteProperty(single.schemas[0], 'fieldExplanations');
     const legacyHtml = renderJsonSchemasView([single, multiple], single, options);
     assert.match(legacyHtml, /aria-label="path\/id~tag description"\s*>Identifier documented/);
     assert.match(legacyHtml, /aria-label="sources description"\s*>Rerun the analysis to explain/);
@@ -194,7 +203,7 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     const analysisPath = `/analyses/json-schemas/${single.id}`;
     const title = 'Snapshot export contracts';
     assert.equal((await post(`${analysisPath}/rename`, { title })).status, 200);
-    const renamedView = await (await fetch(`${base}${api}/saved`)).json();
+    const renamedView: ProjectView = await (await fetch(`${base}${api}/saved`)).json();
     const [renamed, sibling] = renamedView.jsonSchemaAnalyses;
     assert.equal(renamed.id, single.id);
     assert.equal(renamed.requestedQuestion, SINGLE_QUERY);
@@ -215,6 +224,7 @@ test('JSON Schema queries save one or many source-backed schemas without rewriti
     assert.equal((await rerun.json()).feature, SINGLE_QUERY);
     await waitForSchemaJob(store);
     const after = await store.view(project.id);
+    assert.ok(after.job);
     assert.equal(after.job.status, 'failed');
     assert.match(after.job.message, /must be an object or boolean/);
     assert.equal(after.jsonSchemaAnalyses[0].title, title);
@@ -246,7 +256,16 @@ test('schema preview puts uniform array types on their rows and promotes object 
       },
     },
   });
-  const analysis = { id: 'shape', ...createSchemaResult(SINGLE_QUERY, schemaJson) };
+  const result = createSchemaResult(SINGLE_QUERY, schemaJson);
+  const analysis: JsonSchemaAnalysis = {
+    ...result,
+    id: 'shape',
+    sourceComparison: { available: false, analyzedAt: null },
+    schemas: result.schemas.map(
+      // The view consumes expanded citations from the saved result.
+      (schema) => ({ ...schema, sources: schema.sources.map(citeFixtureSource) }),
+    ),
+  };
   analysis.schemas[0].fieldExplanations = [{
     pointer: '/items/properties/nodes/items/properties/id', description: 'Node identifier.',
   }];
@@ -258,10 +277,11 @@ test('schema preview puts uniform array types on their rows and promotes object 
 
   assert.ok(markup.includes('<code class="json-schema-field-name">object[]</code>'));
   assert.ok(markup.includes('<code class="json-schema-field-type">object[]</code>'));
-  const [, branchId] = markup.match(
+  const branchMatch = markup.match(
     /aria-controls="([^"]+)"\s*>\s*<svg[\s\S]*?<\/svg>\s*<code>nodes<\/code>/,
   );
-  const [, nodeFields] = markup.split(`id="${branchId}" hidden>`);
+  assert.ok(branchMatch);
+  const [, nodeFields] = markup.split(`id="${branchMatch[1]}" hidden>`);
   assert.match(nodeFields, /^<ul class="json-schema-fields">\s*<li>/);
   const [firstNodeField] = nodeFields.split('</li>');
   assert.match(firstNodeField, /class="json-schema-field-name"><code>id<\/code><\/span>/);

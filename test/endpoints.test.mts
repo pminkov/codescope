@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,22 +8,30 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ProjectStore } from '../src/storage.mjs';
 import { createApp } from '../src/server.mjs';
 import { indexProject, fingerprint } from '../src/analysis.mjs';
-import { analysisPrompt, validateAnalysis } from '../src/runner.mjs';
+import {
+  analysisPrompt, validateAnalysis, type AssistantRunner, type AssistantRunOptions,
+} from '../src/runner.mjs';
 import { selectedAskContext, validateQuestion } from '../src/ask.mjs';
+import type { Endpoints } from '../public/browser-types.js';
 import { renderEndpointsView } from '../public/views/endpoints.js';
 import { getAnalysisEntries } from '../public/analysis-list.js';
 import { getJobAnalysisTargets } from '../public/job-progress.js';
 import { createEndpointsResult } from './endpoint-fixtures.mjs';
+import { citeFixtureSource, createBrowserProjectFixture } from './analysis-view-fixtures.mjs';
 
 // Simulate structured endpoint discovery without invoking the real CLI.
-function runEndpointsFixture(options) {
+async function runEndpointsFixture(options: AssistantRunOptions) {
+  assert.ok(options.onProgress);
   options.onProgress('Inspecting server entrypoints and route handlers…');
 
   return createEndpointsResult();
 }
 
 // Create source and saved-state directories isolated from registered user projects.
-async function createEndpointsFixture(context, run = runEndpointsFixture) {
+async function createEndpointsFixture(
+  context: TestContext,
+  run: AssistantRunner = runEndpointsFixture,
+) {
   const directory = await mkdtemp(join(tmpdir(), 'codescope-endpoints-'));
   const root = join(directory, 'api');
   await mkdir(join(root, 'src'), { recursive: true });
@@ -40,7 +48,7 @@ async function createEndpointsFixture(context, run = runEndpointsFixture) {
 }
 
 // Await worker teardown so assertions observe persisted result and debugging files.
-async function waitForEndpointsJob(store) {
+async function waitForEndpointsJob(store: ProjectStore) {
   const deadline = Date.now() + 8000;
   while (store.analysisJobs.isRunning || store.analysisJobs.pendingCount) {
     if (Date.now() > deadline) throw new Error('Endpoint fixture job timed out.');
@@ -60,7 +68,7 @@ test('endpoints discovery replaces one inventory and refreshes stale evidence',
     const initial = await store.enqueue(project.id, 'endpoints');
     await waitForEndpointsJob(store);
     let view = await store.view(project.id);
-    assert.equal(view.job.status, 'completed');
+    assert.equal(view.job?.status, 'completed');
     const first = view.endpointAnalyses[0];
     assert.equal(Object.hasOwn(first, 'requestedScope'), false);
     assert.equal(first.servers.length, 2);
@@ -77,7 +85,9 @@ test('endpoints discovery replaces one inventory and refreshes stale evidence',
     assert.equal(inputs.prompts[0].stage, 'endpoints');
     assert.match(inputs.prompts[0].content, /including every server in a monorepo/);
     assert.match(inputs.prompts[0].content, /outgoing HTTP clients/);
-    assert.match(inputs.prompts[0].schema.content, /servers/);
+    const { schema } = inputs.prompts[0];
+    assert.ok(schema);
+    assert.match(schema.content, /servers/);
 
     await store.enqueue(project.id, 'endpoints');
     await waitForEndpointsJob(store);
@@ -85,8 +95,8 @@ test('endpoints discovery replaces one inventory and refreshes stale evidence',
     assert.equal(view.endpointAnalyses.length, 1);
     const second = view.endpointAnalyses[0];
     assert.equal(second.id, first.id);
-    assert.equal(view.job.resultId, second.id);
-    assert.equal(view.stats.endpointAnalyses, 1);
+    assert.equal(view.job?.resultId, second.id);
+    assert.equal(view.stats?.endpointAnalyses, 1);
     assert.equal(run.mock.callCount(), 2);
     assert.match(run.mock.calls[1].arguments[0].prompt, /Inspect the whole project/);
     assert.equal(getAnalysisEntries(view).filter(
@@ -96,23 +106,25 @@ test('endpoints discovery replaces one inventory and refreshes stale evidence',
     assert.deepEqual(getJobAnalysisTargets(view), [{
       tab: 'endpoints', selection: '', label: 'Open analysis',
     }]);
-    assert.equal(selectedAskContext(view, { view: 'endpoints', selection: second.id }).id,
-      second.id);
+    const askContext = { view: 'endpoints', selection: second.id, label: 'Endpoints', excerpt: '' };
+    const selected = selectedAskContext(view, askContext);
+    assert.ok(selected && 'servers' in selected);
+    assert.equal(selected.id, second.id);
     assert.throws(
       // Ask must not silently answer about a different saved endpoint inventory.
-      () => selectedAskContext(view, { view: 'endpoints', selection: 'missing' }),
+      () => selectedAskContext(view, { ...askContext, selection: 'missing' }),
       /no longer exists/,
     );
     assert.equal(validateQuestion({
       question: 'Which endpoints register projects?',
-      context: { view: 'endpoints', selection: second.id, label: 'Endpoints', excerpt: '' },
+      context: askContext,
     }).context.view, 'endpoints');
 
     await writeFile(join(root, 'src/main.ts'), 'export function main() { return "changed"; }\n');
     view = await store.view(project.id);
     assert.equal(view.endpointAnalyses[0].sourceComparison.current, false);
     assert.equal(view.endpointAnalyses[0].servers[0].endpoints[0].sources[0].stale, true);
-    await store.changeAnalysis(project.id, 'endpoints', first.id, 'rerun');
+    await store.changeAnalysis(project.id, 'endpoints', first.id, 'rerun', undefined);
     await waitForEndpointsJob(store);
     view = await store.view(project.id);
     assert.equal(view.endpointAnalyses.length, 1);
@@ -122,9 +134,9 @@ test('endpoints discovery replaces one inventory and refreshes stale evidence',
     const saved = await readFile(store.path(project.id, 'understanding.json'), 'utf8');
     // Invalid rediscovery must leave the complete saved inventory untouched.
     store.run = async () => ({ ...createEndpointsResult(), servers: [{ id: 'invalid' }] });
-    await store.changeAnalysis(project.id, 'endpoints', first.id, 'rerun');
+    await store.changeAnalysis(project.id, 'endpoints', first.id, 'rerun', undefined);
     await waitForEndpointsJob(store);
-    assert.equal((await store.get(project.id)).job.status, 'failed');
+    assert.equal((await store.get(project.id)).job?.status, 'failed');
     assert.equal(await readFile(store.path(project.id, 'understanding.json'), 'utf8'), saved);
     await store.close();
     const reopened = new ProjectStore({ dataDirectory: join(directory, 'data'), run });
@@ -137,16 +149,17 @@ test('endpoints discovery replaces one inventory and refreshes stale evidence',
 // Refuse ambiguous inventories and unsupported claims before replacing any saved result.
 test('endpoints validation enforces server-owned route identity and source evidence',
   async (context) => {
-    const { root } = await createEndpointsFixture(context);
+    const { root, project } = await createEndpointsFixture(context);
     const index = await indexProject(root, 'API');
     const content = await readFile(join(root, 'src/main.ts'), 'utf8');
     const snapshot = {
+      root,
       sources: { 'src/main.ts': content }, fingerprints: { 'src/main.ts': fingerprint(content) },
-      coverage: { included: 1, total: 1, bytes: content.length },
+      coverage: { included: 1, total: 1, bytes: content.length, limited: false },
     };
     const valid = validateAnalysis('endpoints', createEndpointsResult(), index, snapshot);
     assert.ok(valid.servers[0].endpoints[0].sources[0].hash);
-    const changes = [
+    const changes: ((result: ReturnType<typeof createEndpointsResult>) => void)[] = [
       // Independent servers may share paths, but their identifiers must remain distinct.
       (result) => { result.servers[1].id = result.servers[0].id; },
       // A route's ID is unique even when its method differs from neighboring routes.
@@ -158,7 +171,7 @@ test('endpoints validation enforces server-owned route identity and source evide
       // Server groups need evidence of the actual server implementation.
       (result) => { result.servers[1].sources = []; },
       // Methods must use known uppercase HTTP names or an explicit ANY dispatch.
-      (result) => { result.servers[0].endpoints[0].method = 'get'; },
+      (result) => { Object.assign(result.servers[0].endpoints[0], { method: 'get' }); },
       // Route paths must be server-relative, never outgoing service URLs.
       (result) => { result.servers[0].endpoints[0].path = 'https://example.com/api'; },
       // A file present on disk but absent from the snapshot cannot support a claim.
@@ -178,7 +191,9 @@ test('endpoints validation enforces server-owned route identity and source evide
       ...createEndpointsResult(), servers: [], notes: ['No HTTP servers found.'],
     };
     assert.deepEqual(validateAnalysis('endpoints', empty, index, snapshot).servers, []);
-    const prompt = analysisPrompt('endpoints', { name: 'API' }, index, snapshot, 'worker routes');
+    const prompt = analysisPrompt(
+      'endpoints', { ...project, name: 'API' }, index, snapshot, 'worker routes',
+    );
     assert.doesNotMatch(prompt, /worker routes/);
     assert.match(prompt, /mount prefixes/);
     assert.match(prompt, /static assets/);
@@ -199,10 +214,14 @@ test('HTTP endpoints APIs rediscover one inventory and reject unsupported action
     });
     app.listen(0, '127.0.0.1');
     await once(app, 'listening');
-    const base = `http://127.0.0.1:${app.address().port}`;
+    const address = app.address();
+    assert.ok(address && typeof address === 'object');
+    const base = `http://127.0.0.1:${address.port}`;
     const route = `/api/projects/${project.id}/endpoints`;
     // Send JSON to the fixture server while preserving explicit header overrides.
-    const post = (path, body, headers = {}) => fetch(`${base}${path}`, {
+    const post = (
+      path: string, body: unknown, headers: Record<string, string> = {},
+    ) => fetch(`${base}${path}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
     });
@@ -238,17 +257,32 @@ test('HTTP endpoints APIs rediscover one inventory and reject unsupported action
 
 // Keep route details readable, escaped, and correctly grouped without executable model markup.
 test('endpoints view renders grouped routes, safe details, and honest empty states', () => {
-  const analysis = { ...createEndpointsResult(), id: 'saved' };
-  analysis.sources[0].citationId = 'main';
+  const result = createEndpointsResult();
+  const analysis: Endpoints = {
+    ...result,
+    id: 'saved',
+    sourceComparison: { available: false, analyzedAt: null },
+    sources: result.sources.map(citeFixtureSource),
+    servers: result.servers.map(
+      // Expose display citations at both the server and route levels.
+      (server) => ({
+        ...server,
+        sources: server.sources.map(citeFixtureSource),
+        endpoints: server.endpoints.map(
+          // Preserve the source link attached to each individual route.
+          (endpoint) => ({ ...endpoint, sources: endpoint.sources.map(citeFixtureSource) }),
+        ),
+      }),
+    ),
+  };
   analysis.servers[0].name = 'Public <API>';
   analysis.servers[0].endpoints[0].path = '/api/<projects>/:id';
   analysis.servers[0].endpoints[0].description = '<img src=x onerror=alert(1)>';
-  const project = { name: 'API <demo>', endpointAnalyses: [analysis] };
-  const options = {
-    draft: '', actionsBusy: false,
-    // Match application URLs using an explicit tab and saved-result ID.
-    projectUrl: (tab, id = '') => `/projects/api/${tab}${id ? `/${id}` : ''}`,
+  const project = {
+    ...createBrowserProjectFixture({ id: 'api', name: 'API <demo>' }),
+    endpointAnalyses: [analysis],
   };
+  const options = { actionsBusy: false };
   const html = renderEndpointsView(project, analysis, options);
   assert.match(html, /Public &lt;API&gt;/);
   assert.match(html, /Administration API/);

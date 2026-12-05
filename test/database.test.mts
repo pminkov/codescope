@@ -11,6 +11,10 @@ import { getJobAnalysisTargets } from '../public/job-progress.js';
 import { renderDatabaseView } from '../public/views/database.js';
 import { selectedAskContext } from '../src/ask.mjs';
 import { createApp } from '../src/server.mjs';
+import type { ProjectUrl } from '../public/browser-types.js';
+import type { GeneratedAnalysis } from '../shared/analysis.js';
+import type { ProjectView } from '../shared/project.js';
+import type { AssistantRunOptions } from '../src/runner.mjs';
 import { ProjectStore } from '../src/storage.mjs';
 
 const SQL_PATH = 'billing/schema.sql';
@@ -25,12 +29,12 @@ const PRISMA = [
 ].join('\n');
 
 // Point the fixture's database and field evidence to the staged schema files.
-function sourceAt(path, line) {
+function sourceAt(path: string, line: number) {
   return [{ path, line, symbol: '' }];
 }
 
 // Model two databases whose table names match but whose fields serve different purposes.
-function createDatabaseResult() {
+function createDatabaseResult(): GeneratedAnalysis<'database'> {
   return {
     title: 'Application databases',
     description: 'Billing and authentication each have a database.',
@@ -67,7 +71,7 @@ function createDatabaseResult() {
 }
 
 // Wait for the worker to finish publishing the result and its citations.
-async function waitForDatabaseJob(store) {
+async function waitForDatabaseJob(store: ProjectStore) {
   const deadline = Date.now() + 8000;
   while (store.analysisJobs.isRunning || store.analysisJobs.pendingCount) {
     if (Date.now() > deadline) throw new Error('Database analysis fixture timed out.');
@@ -87,7 +91,7 @@ test('Database discovery saves and displays field types, explanations, and citat
 
     let duplicateField = false;
     // Prove that the assistant can read SQL and Prisma schema files through the normal snapshot.
-    const run = async ({ root: snapshot, prompt }) => {
+    const run = async ({ root: snapshot, prompt }: AssistantRunOptions) => {
       assert.equal(await readFile(join(snapshot, SQL_PATH), 'utf8'), SQL);
       assert.equal(await readFile(join(snapshot, PRISMA_PATH), 'utf8'), PRISMA);
       assert.match(prompt, /Inventory every database, table, and persisted collection/);
@@ -119,11 +123,13 @@ test('Database discovery saves and displays field types, explanations, and citat
     const project = await store.add({ path: root });
     app.listen(0, '127.0.0.1');
     await once(app, 'listening');
-    const base = `http://127.0.0.1:${app.address().port}`;
+    const address = app.address();
+    assert.ok(address && typeof address === 'object');
+    const base = `http://127.0.0.1:${address.port}`;
     const api = `${base}/api/projects/${project.id}`;
 
     // Submit the creation and rerun requests just as the browser does.
-    const post = (route, body = {}) => fetch(`${api}${route}`, {
+    const post = (route: string, body: unknown = {}) => fetch(`${api}${route}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
 
@@ -131,24 +137,28 @@ test('Database discovery saves and displays field types, explanations, and citat
     assert.equal((await post('/database')).status, 202);
     await waitForDatabaseJob(store);
 
-    const view = await (await fetch(`${api}/saved`)).json();
-    assert.equal(view.job.status, 'completed', view.job.message);
+    const view: ProjectView = await (await fetch(`${api}/saved`)).json();
+    assert.equal(view.job?.status, 'completed', view.job?.message);
     const [analysis] = view.databaseAnalyses;
     assert.deepEqual(analysis.databases.map(
       // Identical table names belong to separate databases.
       (database) => database.tables[0].name,
     ), ['accounts', 'accounts']);
+    assert.ok(analysis.builtInPrompt);
     assert.match(analysis.builtInPrompt, /Apply migrations in order/);
     assert.equal(getProjectTabCounts(view).database, 1);
     assert.equal(getAnalysisEntries(view)[0].tab, 'database');
     assert.deepEqual(getJobAnalysisTargets(view), [{
       tab: 'database', selection: analysis.id, label: 'Open analysis',
     }]);
-    const ask = selectedAskContext(view, { view: 'database', selection: analysis.id });
+    const ask = selectedAskContext(view, {
+      view: 'database', selection: analysis.id, label: '', excerpt: '',
+    });
+    assert.ok(ask && 'databases' in ask);
     assert.deepEqual(ask.databases, analysis.databases);
 
     // Provide the same project-relative selection URLs as the browser router.
-    const projectUrl = (tab, id) => `/projects/${project.id}/${tab}/${id}`;
+    const projectUrl: ProjectUrl = (tab, id) => `/projects/${project.id}/${tab}/${id}`;
 
     assert.equal((await fetch(`${base}${projectUrl('database', analysis.id)}`)).status, 200);
     assert.equal((await fetch(`${base}/views/database.js`)).status, 200);
@@ -182,7 +192,8 @@ test('Database discovery saves and displays field types, explanations, and citat
     const rerun = `/analyses/database/${analysis.id}/rerun`;
     assert.equal((await post(rerun)).status, 202);
     await waitForDatabaseJob(store);
-    const refreshed = await (await fetch(`${api}/saved`)).json();
+    const refreshed: ProjectView = await (await fetch(`${api}/saved`)).json();
+    assert.ok(refreshed.job);
     assert.equal(refreshed.job.status, 'completed', refreshed.job.message);
     assert.equal(refreshed.job.resultId, analysis.id);
     assert.equal(refreshed.databaseAnalyses.length, 1);
@@ -190,7 +201,8 @@ test('Database discovery saves and displays field types, explanations, and citat
     duplicateField = true;
     assert.equal((await post(rerun)).status, 202);
     await waitForDatabaseJob(store);
-    const failed = await (await fetch(`${api}/saved`)).json();
+    const failed: ProjectView = await (await fetch(`${api}/saved`)).json();
+    assert.ok(failed.job);
     assert.equal(failed.job.status, 'failed');
     assert.match(failed.job.message, /repeated the field name/);
     assert.deepEqual(failed.databaseAnalyses, refreshed.databaseAnalyses);

@@ -3,17 +3,19 @@ import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
+import type { BrowserProject } from '../public/browser-types.js';
 import { ProjectStore } from '../src/storage.mjs';
+import { requireValue } from './test-assertions.mjs';
 
 const runNode = promisify(execFile);
 const EXPORTER = fileURLToPath(new URL('../scripts/export-demo.mjs', import.meta.url));
 
 // Isolate a saved project and exercise the public CLI with its output inside the scanned root.
-async function createExportFixture(t) {
+async function createExportFixture(t: TestContext) {
   const work = await mkdtemp(join(tmpdir(), 'codescope-export-test-'));
   // Remove only this test's isolated source, storage, and generated site.
   t.after(() => rm(work, { recursive: true, force: true }));
@@ -21,14 +23,14 @@ async function createExportFixture(t) {
   const storage = join(work, 'store');
   const saved = join(storage, 'projects', 'example');
   const site = join(root, 'demo');
-  const exportEnv = { ...process.env, CODESCOPE_DATA_DIR: storage };
+  const exportEnv: NodeJS.ProcessEnv = { ...process.env, CODESCOPE_DATA_DIR: storage };
   await mkdir(root);
   await mkdir(saved, { recursive: true });
 
   // Run the same CLI used to publish the real demo.
-  const runExport = (...args) => runNode(process.execPath, [
+  const runExport = (...args: string[]) => runNode(process.execPath, [
     EXPORTER, '--project', 'example', '--out', site, ...args,
-  ], { env: exportEnv });
+  ], { env: exportEnv, encoding: 'utf8' });
 
   return {
     root, saved, site, storage, registryPath: join(storage, 'projects.json'), runExport, exportEnv,
@@ -97,7 +99,8 @@ test('static export selects one project, preserves the registry, and replaces op
     assert.doesNotMatch(second, /public one|demo\/index\.html/);
     const refreshedHtml = await readFile(indexPath, 'utf8');
     assert.match(refreshedHtml, MODULE_URL);
-    assert.notEqual(refreshedHtml.match(MODULE_URL)[1], html.match(MODULE_URL)[1]);
+    assert.notEqual(requireValue(refreshedHtml.match(MODULE_URL))[1],
+      requireValue(html.match(MODULE_URL))[1]);
 
     await writeFile(join(site, 'keep.txt'), 'keep');
     await assert.rejects(runExport(), /Output contains unrelated files/);
@@ -126,7 +129,7 @@ test('multi-project demo publishes the selected projects and removes stale snaps
   await runExport('--project', 'other', '--full-source');
   const html = await readFile(join(site, 'index.html'), 'utf8');
   const catalog = html.match(/<script id="demo-projects" type="application\/json">(.*?)<\/script>/);
-  assert.deepEqual(JSON.parse(catalog[1]), [
+  assert.deepEqual(JSON.parse(requireValue(catalog)[1]), [
     { id: 'example', name: 'Example' }, { id: 'other', name: otherName },
   ]);
   const snapshots = ['project.json', 'project-other.json'];
@@ -134,7 +137,7 @@ test('multi-project demo publishes the selected projects and removes stale snaps
     const { project, sourceFiles } = JSON.parse(await readFile(join(site, filename), 'utf8'));
     assert.equal(project.id, ['example', 'other'][index]);
     const preview = join(site, 'sources', `${sourceFiles['README.md']}.json`);
-    assert.equal(JSON.parse(await readFile(preview)).content,
+    assert.equal(JSON.parse(await readFile(preview, 'utf8')).content,
       ['First project', 'Second project'][index]);
   }
 
@@ -157,7 +160,7 @@ test('static export embeds Google Analytics only when requested with a valid ID'
 
   await runExport('--google-analytics');
   const html = await readFile(indexPath, 'utf8');
-  const head = html.match(/<head>([\s\S]*?)<\/head>/)[1];
+  const head = requireValue(html.match(/<head>([\s\S]*?)<\/head>/))[1];
   const loader = `https://www.googletagmanager.com/gtag/js?id=${TEST_MEASUREMENT_ID}`;
   assert.ok(head.includes(`src="${loader}"`));
   assert.ok(head.includes(`gtag('config', '${TEST_MEASUREMENT_ID}')`));
@@ -192,7 +195,7 @@ test('static export keeps captured versions separate and honors source selection
     second: { ...metadata, lines: ['second context', 'second target'] },
   } }));
   // Read the same exported snapshot the static browser loads.
-  const snapshot = async () => JSON.parse(await readFile(join(site, 'project.json')));
+  const snapshot = async () => JSON.parse(await readFile(join(site, 'project.json'), 'utf8'));
   await runExport();
   assert.deepEqual((await snapshot()).citations, {});
   for (const args of [['--source', path], ['--full-source']]) {
@@ -233,7 +236,8 @@ test('full-source export links uncited symbols to complete files and respects pr
     }
     const snapshotPath = join(site, 'project.json');
     const snapshotText = await readFile(snapshotPath, 'utf8');
-    const { project, sourceFiles } = JSON.parse(snapshotText);
+    const { project, sourceFiles }: { project: BrowserProject; sourceFiles: Record<string, string> }
+      = JSON.parse(snapshotText);
     assert.deepEqual(Object.keys(sourceFiles).sort(), ['README.md', path]);
     assert.doesNotMatch(snapshotText, /café/);
     const sources = join(site, 'sources');
@@ -241,10 +245,10 @@ test('full-source export links uncited symbols to complete files and respects pr
     assert.match(hash, /^[a-f0-9]{64}$/);
     const preview = JSON.parse(await readFile(join(sources, `${hash}.json`), 'utf8'));
     assert.equal(preview.content, content);
-    const directory = project.codeScan.directories.find(
+    const directory = requireValue(project.codeScan?.directories.find(
       // Select the directory containing the nested declaration.
       (entry) => entry.path === 'src',
-    );
+    ));
     const [method] = directory.files[0].symbols[0].children;
     assert.equal(method.name, 'load');
     assert.match(preview.content.split('\n')[method.line - 1], /load\(\)/);
@@ -304,7 +308,7 @@ test('opening a legacy project saves its migration once and static exports leave
   await store.renameProject(project.id, 'Renamed');
   assert.equal(JSON.parse(await readFile(registryPath, 'utf8')).schemaVersion, 1);
   assert.equal(await readFile(analysisPath, 'utf8'), migrated);
-  await store.changeAnalysis(project.id, 'architecture', graph.id, 'duplicate');
+  await store.changeAnalysis(project.id, 'architecture', graph.id, 'duplicate', undefined);
   const savedEdit = await readFile(analysisPath, 'utf8');
   const updated = JSON.parse(savedEdit);
   assert.deepEqual(Object.keys(updated).slice(0, 2), ['schemaVersion', 'updatedAt']);
@@ -338,7 +342,8 @@ test('opening a legacy project saves its migration once and static exports leave
   const future = JSON.stringify({ ...updated, schemaVersion: 4 });
   await writeFile(analysisPath, future);
   await assert.rejects(store.view(project.id), /Unsupported schema version 4/);
-  await assert.rejects(store.changeAnalysis(project.id, 'architecture', graph.id, 'delete'),
+  await assert.rejects(
+    store.changeAnalysis(project.id, 'architecture', graph.id, 'delete', undefined),
     /Unsupported schema version 4/);
   await assert.rejects(runExport(), /Unsupported schema version 4/);
   assert.equal(await readFile(analysisPath, 'utf8'), future);

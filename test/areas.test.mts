@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,19 +10,23 @@ import { createApp } from '../src/server.mjs';
 import { indexProject, fingerprint } from '../src/analysis.mjs';
 import { analysisPrompt, validateAnalysis } from '../src/runner.mjs';
 import { selectedAskContext, validateQuestion } from '../src/ask.mjs';
+import type { AreaAnalysis } from '../public/browser-types.js';
 import { renderAreasView } from '../public/views/areas.js';
 import { getAnalysisEntries } from '../public/analysis-list.js';
 import { getJobAnalysisTargets } from '../public/job-progress.js';
 import { createAreasResult } from './area-fixtures.mjs';
+import { citeFixtureSource, createBrowserProjectFixture } from './analysis-view-fixtures.mjs';
 
 // Isolate source, saved state, and the simulated model from registered user projects.
-async function createAreasFixture(context) {
+async function createAreasFixture(context: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'codescope-areas-'));
   const root = join(directory, 'app');
   await mkdir(join(root, 'src'), { recursive: true });
   await writeFile(join(root, 'src/main.ts'), 'export function main() { return "hello"; }\n');
   const store = new ProjectStore({
-    dataDirectory: join(directory, 'data'), run: createAreasResult,
+    dataDirectory: join(directory, 'data'),
+    // Match the assistant runner's asynchronous result without invoking a model.
+    run: async () => createAreasResult(),
   });
   // Stop all writers before deleting the test source and saved-state directories.
   context.after(async () => {
@@ -35,12 +39,27 @@ async function createAreasFixture(context) {
 }
 
 // Wait for persisted results without depending on a real CLI or model response.
-async function waitForAreasJob(store) {
+async function waitForAreasJob(store: ProjectStore) {
   const deadline = Date.now() + 8000;
   while (store.analysisJobs.isRunning || store.analysisJobs.pendingCount) {
     if (Date.now() > deadline) throw new Error('Areas fixture job timed out.');
     await delay(10);
   }
+}
+
+// Supply the saved-map fields and display citations required by the renderer.
+function createSavedAreasFixture(id: string): AreaAnalysis {
+  const result = createAreasResult();
+  return {
+    ...result,
+    id,
+    sourceComparison: { available: false, analyzedAt: null },
+    sources: result.sources.map(citeFixtureSource),
+    areas: result.areas.map(
+      // Keep each box's source disclosure linked to the fixture source.
+      (area) => ({ ...area, sources: area.sources.map(citeFixtureSource) }),
+    ),
+  };
 }
 
 // Exercise saved maps, revisions, source freshness, and contextual navigation together.
@@ -52,40 +71,48 @@ test('areas persist maps and support revisions and current-area Ask', async (con
   const job = await store.enqueue(project.id, 'areas');
   await waitForAreasJob(store);
   let view = await store.view(project.id);
-  assert.equal(view.job.status, 'completed');
+  assert.equal(view.job?.status, 'completed');
   const first = view.areaAnalyses[0];
   assert.equal(first.requestedScope, null);
   assert.equal(first.areas.length, 8);
   assert.equal(first.areas[6].sources[0].stale, false);
   assert.ok(first.areas[6].sources[0].hash);
-  assert.equal(view.stats.areaAnalyses, 1);
+  assert.equal(view.stats?.areaAnalyses, 1);
   assert.equal(getAnalysisEntries(view)[0].tab, 'areas');
   assert.deepEqual(getJobAnalysisTargets(view), [{
     tab: 'areas', selection: first.id, label: 'Open analysis',
   }]);
   const inputs = await store.jobPrompts(project.id, job.id);
-  assert.equal(inputs.prompts[0].stage, 'areas');
+  const [prompt] = inputs.prompts;
+  assert.equal(prompt.stage, 'areas');
+  assert.ok(first.builtInPrompt);
   assert.match(first.builtInPrompt, /^Partition the whole project/);
-  assert.ok(inputs.prompts[0].content.includes(first.builtInPrompt));
-  assert.match(inputs.prompts[0].content, /backend services/);
-  assert.match(inputs.prompts[0].schema.content, /parentId/);
-  const ask = selectedAskContext(view, { view: 'areas', selection: `${first.id}/jobs` });
+  assert.ok(prompt.content.includes(first.builtInPrompt));
+  assert.match(prompt.content, /backend services/);
+  assert.ok(prompt.schema);
+  assert.match(prompt.schema.content, /parentId/);
+
+  const askContext = { view: 'areas', selection: `${first.id}/jobs`, label: 'Jobs', excerpt: '' };
+  const ask = selectedAskContext(view, askContext);
+  assert.ok(ask && 'selectedArea' in ask);
   assert.equal(ask.id, first.id);
-  assert.equal(ask.selectedArea.name, 'Job processing');
-  assert.equal(selectedAskContext(view, { view: 'areas', selection: first.id }).selectedArea, null);
+  assert.equal(ask.selectedArea?.name, 'Job processing');
+  const map = selectedAskContext(view, { ...askContext, selection: first.id });
+  assert.ok(map && 'selectedArea' in map);
+  assert.equal(map.selectedArea, null);
   assert.throws(
     // An old box URL must not silently resolve to a different responsibility.
-    () => selectedAskContext(view, { view: 'areas', selection: `${first.id}/missing` }),
+    () => selectedAskContext(view, { ...askContext, selection: `${first.id}/missing` }),
     /area no longer exists/,
   );
   assert.throws(
     // Deleted maps must not answer questions using a different saved result.
-    () => selectedAskContext(view, { view: 'areas', selection: 'missing' }),
+    () => selectedAskContext(view, { ...askContext, selection: 'missing' }),
     /analysis no longer exists/,
   );
   assert.equal(validateQuestion({
     question: 'What does this area do?',
-    context: { view: 'areas', selection: `${first.id}/jobs`, label: 'Jobs', excerpt: '' },
+    context: askContext,
   }).context.view, 'areas');
 
   await store.enqueue(project.id, 'areas', ' Backend ');
@@ -98,7 +125,7 @@ test('areas persist maps and support revisions and current-area Ask', async (con
   view = await store.view(project.id);
   assert.equal(view.areaAnalyses[0].sourceComparison.current, false);
   assert.equal(view.areaAnalyses[0].areas[6].sources[0].stale, true);
-  await store.changeAnalysis(project.id, 'areas', first.id, 'rerun');
+  await store.changeAnalysis(project.id, 'areas', first.id, 'rerun', undefined);
   await waitForAreasJob(store);
   view = await store.view(project.id);
   assert.equal(view.areaAnalyses.length, 2);
@@ -109,19 +136,20 @@ test('areas persist maps and support revisions and current-area Ask', async (con
   view = await store.view(project.id);
   assert.deepEqual(view.areaAnalyses[0].modificationPrompts, ['Clarify job ownership.']);
   assert.equal(view.areaAnalyses[0].builtInPrompt, first.builtInPrompt);
-  assert.equal(view.job.status, 'completed');
-  const copy = await store.changeAnalysis(project.id, 'areas', first.id, 'duplicate');
+  assert.equal(view.job?.status, 'completed');
+  const copy = await store.changeAnalysis(project.id, 'areas', first.id, 'duplicate', undefined);
+  assert.ok(copy.analysisId);
   assert.notEqual(copy.analysisId, first.id);
   view = await store.view(project.id);
   assert.equal(view.areaAnalyses.length, 3);
   assert.match(view.areaAnalyses[1].title, /\(copy\)/);
-  await store.changeAnalysis(project.id, 'areas', copy.analysisId, 'delete');
+  await store.changeAnalysis(project.id, 'areas', copy.analysisId, 'delete', undefined);
   const saved = await readFile(store.path(project.id, 'understanding.json'), 'utf8');
   // A malformed rerun must leave the last usable hierarchy intact.
-  store.run = () => ({ ...createAreasResult(), areas: [{ id: 'invalid' }] });
-  await store.changeAnalysis(project.id, 'areas', first.id, 'rerun');
+  store.run = async () => ({ ...createAreasResult(), areas: [{ id: 'invalid' }] });
+  await store.changeAnalysis(project.id, 'areas', first.id, 'rerun', undefined);
   await waitForAreasJob(store);
-  assert.equal((await store.get(project.id)).job.status, 'failed');
+  assert.equal((await store.get(project.id)).job?.status, 'failed');
   assert.equal(await readFile(store.path(project.id, 'understanding.json'), 'utf8'), saved);
   await store.close();
   const reopened = new ProjectStore({ dataDirectory: join(directory, 'data') });
@@ -132,15 +160,16 @@ test('areas persist maps and support revisions and current-area Ask', async (con
 
 // Reject malformed partitions and source claims before they become navigable saved maps.
 test('areas validation rejects ambiguous hierarchies and unavailable evidence', async (context) => {
-  const { root } = await createAreasFixture(context);
+  const { root, project } = await createAreasFixture(context);
   const index = await indexProject(root, 'App');
   const content = await readFile(join(root, 'src/main.ts'), 'utf8');
   const snapshot = {
+    root,
     sources: { 'src/main.ts': content }, fingerprints: { 'src/main.ts': fingerprint(content) },
-    coverage: { included: 1, total: 1, bytes: content.length },
+    coverage: { included: 1, total: 1, bytes: content.length, limited: false },
   };
   assert.equal(validateAnalysis('areas', createAreasResult(), index, snapshot).areas.length, 8);
-  const changes = [
+  const changes: ((value: ReturnType<typeof createAreasResult>) => void)[] = [
     // Each responsibility needs a globally unique address.
     (value) => { value.areas[1].id = value.areas[0].id; },
     // Every parent must belong to the same saved map.
@@ -181,7 +210,7 @@ test('areas validation rejects ambiguous hierarchies and unavailable evidence', 
   assert.equal(validateAnalysis('areas', {
     ...createAreasResult(), areas: [createAreasResult().areas[0]],
   }, index, snapshot).areas.length, 1);
-  const prompt = analysisPrompt('areas', { name: 'App' }, index, snapshot, 'Backend');
+  const prompt = analysisPrompt('areas', { ...project, name: 'App' }, index, snapshot, 'Backend');
   assert.match(prompt, /this scope: "Backend"/);
   assert.match(prompt, /rather than folders/);
 });
@@ -200,10 +229,12 @@ test('areas HTTP APIs serve drill-down routes and saved-map actions', async (con
   });
   app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
+  const address = app.address();
+  assert.ok(address && typeof address === 'object');
+  const base = `http://127.0.0.1:${address.port}`;
   const route = `/api/projects/${project.id}/areas`;
   // Send bounded JSON requests through the same public API used by the browser.
-  const post = (path, body) => fetch(`${base}${path}`, {
+  const post = (path: string, body: unknown) => fetch(`${base}${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   assert.equal((await fetch(`${base}${route}`)).status, 405);
@@ -219,7 +250,7 @@ test('areas HTTP APIs serve drill-down routes and saved-map actions', async (con
   const modification = await post(`${action}/modify`, { prompt: 'Clarify responsibilities.' });
   assert.equal(modification.status, 202);
   await waitForAreasJob(store);
-  assert.equal((await store.view(project.id)).job.status, 'completed');
+  assert.equal((await store.view(project.id)).job?.status, 'completed');
   const copy = await post(`${action}/duplicate`, {});
   assert.equal(copy.status, 200);
   assert.equal((await store.view(project.id)).areaAnalyses.length, 2);
@@ -229,10 +260,12 @@ test('areas HTTP APIs serve drill-down routes and saved-map actions', async (con
 
 // Keep each level small, source-linked, and safely escaped while exposing enclosing boxes.
 test('areas view renders immediate children, breadcrumbs, leaves, and empty states', () => {
-  const selected = { ...createAreasResult(), id: 'saved' };
-  for (const area of selected.areas) area.sources[0].citationId = 'main';
-  const project = { name: 'App <demo>', areaAnalyses: [selected] };
-  const options = {
+  const selected = createSavedAreasFixture('saved');
+  const project = {
+    ...createBrowserProjectFixture({ id: 'app', name: 'App <demo>' }),
+    areaAnalyses: [selected],
+  };
+  const options: Parameters<typeof renderAreasView>[2] = {
     actionsBusy: false,
     // Mirror the browser route convention, including the optional nested box ID.
     projectUrl: (tab, selection = '') => `/projects/app/${tab}/${selection}`,
@@ -277,12 +310,15 @@ test('areas view renders immediate children, breadcrumbs, leaves, and empty stat
 // Nested area pages expose the map's prompt history through its own overflow menu.
 test('area maps list titles and offer prompts only in the selected map menu', () => {
   const jobs = {
-    ...createAreasResult(), id: 'jobs-map', title: 'Jobs map',
+    ...createSavedAreasFixture('jobs-map'), title: 'Jobs map',
     requestedScope: 'Trace **jobs**\n  <queue> & workers.',
   };
   const storage = { ...jobs, id: 'storage-map', title: 'Storage map', requestedScope: 'Find WAL.' };
-  const project = { name: 'App', areaAnalyses: [jobs, storage] };
-  const options = {
+  const project = {
+    ...createBrowserProjectFixture({ id: 'app', name: 'App' }),
+    areaAnalyses: [jobs, storage],
+  };
+  const options: Parameters<typeof renderAreasView>[2] = {
     areaId: 'backend', actionsBusy: false,
     // Keep both saved maps and their nested levels addressable.
     projectUrl: (tab, selection) => `/projects/app/${tab}/${selection}`,

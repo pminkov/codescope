@@ -2,22 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { routeGraphEdges } from '../public/graph-routing.js';
 
+type Route = ReturnType<typeof routeGraphEdges>[number];
+
 // Create a measured diagram card for routing fixtures.
-const card = (id, x, y, width = 250, height = 160) => ({ id, x, y, width, height });
+const card = (id: string, x: number, y: number, width = 250, height = 160) => ({
+  id, x, y, width, height,
+});
 
 // Create a connection between two fixture card identifiers.
-const link = (from, to) => ({ from, to });
+const link = (from: string, to: string) => ({ from, to });
 
 // Convert route points into adjacent segments for geometry assertions.
-function segments(route) {
+function segments(route: Route) {
   return route.points.slice(1).map(
     // Pair each point with its preceding route point.
-    (point, index) => [route.points[index], point],
+    (point, index) => [route.points[index], point] as const,
   );
 }
 
 // Measure the total Manhattan length of a routed connection.
-const routeLength = (route) =>
+const routeLength = (route: Route) =>
   segments(route).reduce(
     // Accumulate the length of each orthogonal segment.
     (sum, [a, b]) => sum + Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]),
@@ -25,14 +29,15 @@ const routeLength = (route) =>
   );
 
 // Measure the direct Manhattan distance between route endpoints.
-const directDistance = (route) => {
-  const a = route.points[0],
-    b = route.points.at(-1);
-  return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+const directDistance = (route: Route) => {
+  const start = route.points[0];
+  const end = route.points.at(-1);
+  assert.ok(start && end, 'Expected a route with endpoints');
+  return Math.abs(start[0] - end[0]) + Math.abs(start[1] - end[1]);
 };
 
 // Check route count, orthogonality, and clearance from every card.
-function checkRoutes(nodes, edges, size) {
+function checkRoutes(...[nodes, edges, size]: Parameters<typeof routeGraphEdges>) {
   const routes = routeGraphEdges(nodes, edges, size);
   assert.equal(routes.length, edges.length);
 
@@ -63,7 +68,7 @@ function checkRoutes(nodes, edges, size) {
 }
 
 // Measure the collinear overlap between two routed connections.
-function sharedLength(first, second) {
+function sharedLength(first: Route, second: Route) {
   let length = 0;
 
   for (const [a, b] of segments(first))
@@ -86,7 +91,7 @@ function sharedLength(first, second) {
 }
 
 // Check whether perpendicular segments from two connections meet at any point.
-function connectionsCross(first, second) {
+function connectionsCross(first: Route, second: Route) {
   for (const [a, b] of segments(first)) {
     const axis = a[0] === b[0] ? 1 : 0;
     const across = 1 - axis;
@@ -185,7 +190,11 @@ test('fan-in connections use different target ports', () => {
     new Set(
       routes.map(
         // Read target anchors for the fan-in uniqueness assertion.
-        (route) => route.points.at(-1).join(','),
+        (route) => {
+          const target = route.points.at(-1);
+          assert.ok(target, 'Expected a target port');
+          return target.join(',');
+        },
       ),
     ).size,
     3,
@@ -254,7 +263,9 @@ test('skipped-row routes leave separate approaches around CodeScanner and its ca
       assert.equal(connectionsCross(longRoute, routes[edges.indexOf(approach)]), false);
 
     for (let a = 0; a < routes.length; a++)
-      for (let b = a + 1; b < routes.length; b++) assert.equal(sharedLength(routes[a], routes[b]), 0);
+      for (let b = a + 1; b < routes.length; b++) {
+        assert.equal(sharedLength(routes[a], routes[b]), 0);
+      }
   }
 });
 
@@ -345,17 +356,20 @@ test('storage diagram keeps its three branches clear of connections to deeper la
 });
 
 // Verify long, return, and self connections avoid intervening cards.
-test('long connections avoid intervening cards, including return paths and self connections', () => {
-  const nodes = [card('top', 180, 32), card('middle', 180, 288), card('bottom', 180, 544)];
-  const edges = [link('top', 'bottom'), link('bottom', 'top'), link('middle', 'middle')];
-  const routes = checkRoutes(nodes, edges, { width: 610, height: 760 });
-  assert.notEqual(routes[0].path, routes[1].path);
-  assert.ok(
-    routeLength(routes[0]) <= directDistance(routes[0]) + 96,
-    'Use a nearby corridor instead of the canvas perimeter',
-  );
-  assert.notDeepEqual(routes[2].points[0], routes[2].points.at(-1));
-});
+test(
+  'long connections avoid intervening cards, including return paths and self connections',
+  () => {
+    const nodes = [card('top', 180, 32), card('middle', 180, 288), card('bottom', 180, 544)];
+    const edges = [link('top', 'bottom'), link('bottom', 'top'), link('middle', 'middle')];
+    const routes = checkRoutes(nodes, edges, { width: 610, height: 760 });
+    assert.notEqual(routes[0].path, routes[1].path);
+    assert.ok(
+      routeLength(routes[0]) <= directDistance(routes[0]) + 96,
+      'Use a nearby corridor instead of the canvas perimeter',
+    );
+    assert.notDeepEqual(routes[2].points[0], routes[2].points.at(-1));
+  },
+);
 
 // Verify routing respects changed card sizes after layout changes.
 test('wrapped and expanded cards remain obstacles after layout changes', () => {

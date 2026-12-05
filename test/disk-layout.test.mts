@@ -14,6 +14,10 @@ import {
 } from '../public/views/disk-layout.js';
 import { selectedAskContext } from '../src/ask.mjs';
 import { createApp } from '../src/server.mjs';
+import type { ViewActions } from '../public/browser-types.js';
+import type { GeneratedAnalysis } from '../shared/analysis.js';
+import type { ProjectView } from '../shared/project.js';
+import type { AssistantRunOptions } from '../src/runner.mjs';
 import { ProjectStore } from '../src/storage.mjs';
 
 const QUERY = 'Show report writes, grouped by pipeline stage';
@@ -39,9 +43,9 @@ const WRITER = [
 ].join('\n');
 
 // Return a layout with a shared pipeline, distinct backends, and a runtime-only destination.
-function diskLayoutResult(scoped) {
+function diskLayoutResult(scoped: boolean): GeneratedAnalysis<'disk-layout'> {
   const sources = [{ path: 'writer.js', line: 3, symbol: 'writeLocal' }];
-  const groups = [{
+  const groups: GeneratedAnalysis<'disk-layout'>['groups'] = [{
     name: 'Publish reports',
     description: 'The report pipeline writes a local export and publishes an archive.',
     destinations: [{
@@ -88,7 +92,7 @@ function diskLayoutResult(scoped) {
 }
 
 // Wait for the job worker to publish a terminal state.
-async function waitForDiskLayoutJob(store) {
+async function waitForDiskLayoutJob(store: ProjectStore) {
   const deadline = Date.now() + 8000;
   while (store.analysisJobs.isRunning || store.analysisJobs.pendingCount) {
     if (Date.now() > deadline) throw new Error('Disk Layout job timed out.');
@@ -104,7 +108,8 @@ test('Disk Layout saves scoped and whole-project layouts with source evidence', 
   await writeFile(join(root, 'writer.js'), WRITER);
   const run = context.mock.fn(
     // Vary the fixture by the current task, independently of saved request history.
-    ({ prompt }) => diskLayoutResult(prompt.includes('Task: Map storage writes for this query:')),
+    async ({ prompt }: AssistantRunOptions) =>
+      diskLayoutResult(prompt.includes('Task: Map storage writes for this query:')),
   );
   const store = new ProjectStore({ dataDirectory: join(directory, 'data'), run });
   const app = createApp({ store });
@@ -122,11 +127,13 @@ test('Disk Layout saves scoped and whole-project layouts with source evidence', 
   const project = await store.add({ path: root });
   app.listen(0, '127.0.0.1');
   await once(app, 'listening');
-  const base = `http://127.0.0.1:${app.address().port}`;
+  const address = app.address();
+  assert.ok(address && typeof address === 'object');
+  const base = `http://127.0.0.1:${address.port}`;
   const api = `${base}/api/projects/${project.id}`;
 
   // Use the same JSON requests as the creation form and saved-result controls.
-  const post = (route, body) => fetch(`${api}${route}`, {
+  const post = (route: string, body: unknown) => fetch(`${api}${route}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
 
@@ -142,10 +149,11 @@ test('Disk Layout saves scoped and whole-project layouts with source evidence', 
   assert.ok(scopedCall.arguments[0].prompt.includes(JSON.stringify(QUERY)));
   assert.match(scopedCall.arguments[0].prompt, /requested grouping/);
 
-  const view = await (await fetch(`${api}/saved`)).json();
-  assert.equal(view.job.status, 'completed');
+  const view: ProjectView = await (await fetch(`${api}/saved`)).json();
+  assert.equal(view.job?.status, 'completed');
   const [broad, scoped] = view.diskLayoutAnalyses;
   assert.equal(broad.requestedQuestion, null);
+  assert.ok(broad.builtInPrompt);
   assert.match(broad.builtInPrompt, /Map all storage writes/);
   assert.equal(scoped.requestedQuestion, QUERY);
   assert.equal(broad.groups.length, 2);
@@ -158,21 +166,26 @@ test('Disk Layout saves scoped and whole-project layouts with source evidence', 
     (entry) => entry.tab === 'disk-layout',
   ).length, 2);
   assert.equal(getJobAnalysisTargets(view)[0].selection, scoped.id);
-  const askContext = selectedAskContext(view, { view: 'disk-layout', selection: scoped.id });
+  const askContext = selectedAskContext(view, {
+    view: 'disk-layout', selection: scoped.id, label: '', excerpt: '',
+  });
+  assert.ok(askContext && 'groups' in askContext);
   assert.deepEqual(askContext.groups, scoped.groups);
   const page = `${base}/projects/${project.id}/disk-layout/${scoped.id}`;
   assert.equal((await fetch(page)).status, 200);
   assert.equal((await fetch(`${base}/views/disk-layout.js`)).status, 200);
 
-  const options = {
+  const options: ViewActions = {
     // Give saved result links the usual project-relative URLs.
     projectUrl: (tab, id) => `/projects/${project.id}/${tab}/${id}`,
     actionsBusy: false,
   };
   const markup = renderDiskLayoutView(view.diskLayoutAnalyses, scoped, options);
-  const [, summary] = markup.match(
+  const summaryMatch = markup.match(
     /<details class="disk-layout-group" open>\s*<summary>([\s\S]*?)<\/summary>/,
   );
+  assert.ok(summaryMatch);
+  const [, summary] = summaryMatch;
   assert.match(summary, /class="disk-layout-group-title">Publish reports<\/span>/);
   const backendTags = Array.from(summary.matchAll(/class="disk-layout-backend-tag">([^<]+)/g),
     // Verify the backend tags appear in the same order as their destinations.
@@ -187,6 +200,7 @@ test('Disk Layout saves scoped and whole-project layouts with source evidence', 
   assert.doesNotMatch(markup, /HDFS/);
 
   const object = getDiskLayoutPath(scoped, '0/1/0');
+  assert.ok(object);
   const objectDetails = renderDiskLayoutPathDetails(object.node);
   assert.equal(object.title, 'latest');
   assert.match(objectDetails, /Stores the latest report pointer/);
@@ -195,6 +209,7 @@ test('Disk Layout saves scoped and whole-project layouts with source evidence', 
   assert.doesNotMatch(objectDetails, /<details/);
 
   const prefix = getDiskLayoutPath(scoped, '0/1/1');
+  assert.ok(prefix);
   const prefixDetails = renderDiskLayoutPathDetails(prefix.node);
   assert.equal(prefix.title, 'latest/');
   assert.match(prefixDetails, /Sources for writes under this path/);
@@ -202,6 +217,7 @@ test('Disk Layout saves scoped and whole-project layouts with source evidence', 
   assert.doesNotMatch(prefixDetails, /data-line="8"/);
 
   const directoryPath = getDiskLayoutPath(scoped, '0/0/1');
+  assert.ok(directoryPath);
   const directoryDetails = renderDiskLayoutPathDetails(directoryPath.node);
   assert.equal(directoryPath.title, 'daily/');
   assert.match(directoryDetails, /Creates the daily export directory/);
@@ -213,6 +229,7 @@ test('Disk Layout saves scoped and whole-project layouts with source evidence', 
   assert.match(fullMarkup, /Root path unknown/);
   assert.doesNotMatch(fullMarkup, /Uses the configured checkpoint path/);
   const checkpoint = getDiskLayoutPath(broad, '1/0');
+  assert.ok(checkpoint);
   assert.equal(checkpoint.title, 'Root path unknown');
   assert.match(renderDiskLayoutPathDetails(checkpoint.node), /Uses the configured checkpoint path/);
   const emptyMarkup = renderDiskLayoutView([broad], { ...broad, groups: [] }, options);
@@ -222,19 +239,22 @@ test('Disk Layout saves scoped and whole-project layouts with source evidence', 
   assert.equal(rerun.status, 202);
   assert.equal((await rerun.json()).feature, null);
   await waitForDiskLayoutJob(store);
-  const after = await (await fetch(`${api}/saved`)).json();
-  assert.equal(after.job.status, 'completed');
+  const after: ProjectView = await (await fetch(`${api}/saved`)).json();
+  assert.equal(after.job?.status, 'completed');
   assert.deepEqual(after.diskLayoutAnalyses.map(
     // A rerun updates the chosen layout in place and preserves the other query.
     (analysis) => analysis.id,
   ), [broad.id, scoped.id]);
-  assert.match(run.mock.calls.at(-1).arguments[0].prompt, /Task: Map all storage writes/);
+  const lastCall = run.mock.calls.at(-1);
+  assert.ok(lastCall);
+  assert.match(lastCall.arguments[0].prompt, /Task: Map all storage writes/);
 });
 
 // Keep the query optional in the actual creation form.
 test('Disk Layout offers an optional query with a whole-project default', () => {
   const markup = renderNewAnalysisFormContent('disk-layout', 'Demo');
-  const [textarea] = markup.match(/<textarea[^>]*>/);
+  const textarea = markup.match(/<textarea[^>]*>/)?.[0];
+  assert.ok(textarea);
   assert.match(textarea, /name="question"/);
   assert.match(textarea, /aria-describedby="new-analysis-hint"/);
   assert.doesNotMatch(textarea, /\brequired\b/);

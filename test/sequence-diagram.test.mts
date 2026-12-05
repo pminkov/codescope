@@ -1,24 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderSequenceDiagram, setupSequencePan, setupSequenceZoom } from '../public/sequence-diagram.js';
+import {
+  renderSequenceDiagram, setupSequencePan, setupSequenceZoom,
+} from '../public/sequence-diagram.js';
+import type { Sequence } from '../public/browser-types.js';
+import { requireValue } from './test-assertions.mjs';
+
+type PanEventOptions = Partial<Pick<PointerEvent,
+  'pointerId' | 'pointerType' | 'button' | 'clientX' | 'clientY'>> & { target?: object };
 
 // Simulate a scrollable canvas while retaining native event cancellation behavior.
 function createPanViewport() {
-  const viewport = new EventTarget();
-  const classes = new Set();
-  const captures = new Set();
-  Object.assign(viewport, {
+  const classes = new Set<string>();
+  const captures = new Set<number>();
+  return Object.assign(new EventTarget(), {
+    focused: false,
     scrollLeft: 100, scrollTop: 200,
     clientLeft: 2, clientTop: 2, clientWidth: 300, clientHeight: 200,
     classList: {
       // Track the dragging cursor state.
-      add(name) { classes.add(name); },
+      add(name: string) { classes.add(name); },
 
       // Restore the normal cursor after release.
-      remove(name) { classes.delete(name); },
+      remove(name: string) { classes.delete(name); },
 
       // Expose observable class state for assertions.
-      contains(name) { return classes.has(name); },
+      contains(name: string) { return classes.has(name); },
     },
 
     // Treat the fixture itself as noninteractive background space.
@@ -28,23 +35,28 @@ function createPanViewport() {
     getBoundingClientRect() { return { left: 10, top: 20, width: 320, height: 220 }; },
 
     // Record keyboard focus without changing scroll offsets.
-    focus() { viewport.focused = true; },
+    focus() { this.focused = true; },
 
     // Keep drags active after the pointer leaves the diagram.
-    setPointerCapture(id) { captures.add(id); },
+    setPointerCapture(id: number) { captures.add(id); },
 
     // Test whether disposal or release must end capture.
-    hasPointerCapture(id) { return captures.has(id); },
+    hasPointerCapture(id: number) { return captures.has(id); },
 
     // Release capture once the gesture ends.
-    releasePointerCapture(id) { captures.delete(id); },
+    releasePointerCapture(id: number) { captures.delete(id); },
   });
+}
 
-  return viewport;
+// Pass the fixture's scroll and pointer methods to the browser panning setup.
+function setupFixturePan(viewport: ReturnType<typeof createPanViewport>) {
+  return setupSequencePan(viewport as unknown as HTMLElement);
 }
 
 // Dispatch a cancellable mouse gesture or click with an optional interactive target.
-function dispatchPanEvent(viewport, type, { target = viewport, ...properties } = {}) {
+function dispatchPanEvent(
+  viewport: EventTarget, type: string, { target = viewport, ...properties }: PanEventOptions = {},
+) {
   const event = new Event(type, { cancelable: true });
   Object.assign(event, { pointerId: 1, pointerType: 'mouse', button: 0,
     clientX: 150, clientY: 150, ...properties });
@@ -57,7 +69,7 @@ function dispatchPanEvent(viewport, type, { target = viewport, ...properties } =
 // Mouse motion moves the canvas in both directions without accidental activation.
 test('sequence background dragging pans in screen pixels and suppresses its click', () => {
   const viewport = createPanViewport();
-  const dispose = setupSequencePan(viewport);
+  const dispose = setupFixturePan(viewport);
   assert.equal(dispatchPanEvent(viewport, 'pointerdown').defaultPrevented, true);
   assert.equal(viewport.focused, true);
   assert.equal(viewport.hasPointerCapture(1), true);
@@ -81,7 +93,7 @@ test('sequence background dragging pans in screen pixels and suppresses its clic
 // Preserve participant/message activation, touch scrolling, and native scrollbars.
 test('sequence panning ignores interactive targets, touch, other buttons, and scrollbars', () => {
   const viewport = createPanViewport();
-  const dispose = setupSequencePan(viewport);
+  const dispose = setupFixturePan(viewport);
   const link = {
     // Represent either an SVG participant link or a message hit target.
     closest() { return link; },
@@ -103,7 +115,7 @@ test('sequence panning ignores interactive targets, touch, other buttons, and sc
 test('sequence panning releases cancelled gestures and removes handlers on disposal', () => {
   for (const ending of ['pointercancel', 'lostpointercapture', 'dispose']) {
     const viewport = createPanViewport();
-    const dispose = setupSequencePan(viewport);
+    const dispose = setupFixturePan(viewport);
     dispatchPanEvent(viewport, 'pointerdown');
     dispatchPanEvent(viewport, 'pointermove', { clientX: 100, clientY: 100 });
     if (ending === 'dispose') dispose();
@@ -124,21 +136,23 @@ test('sequence participant headers stay pinned through scrolling, zoom, and fit'
   // Restore the host environment after the synchronous viewport test.
   context.after(() => {
     if (originalObserver) globalThis.ResizeObserver = originalObserver;
-    else delete globalThis.ResizeObserver;
+    else Reflect.deleteProperty(globalThis, 'ResizeObserver');
   });
   // Stand in for browser resize observation while zoom is driven explicitly.
   globalThis.ResizeObserver = class {
     // Accept the observed canvas without scheduling browser layout work.
     observe() {}
 
+    // Accept removal of an individual observation.
+    unobserve() {}
+
     // Allow diagram disposal to release observation.
     disconnect() {}
   };
-  const viewport = createPanViewport();
-  const headerAttributes = new Map();
+  const headerAttributes = new Map<string, string>();
   const headers = {
     // Record the transform used to keep the participant row visible.
-    setAttribute(name, value) { headerAttributes.set(name, value); },
+    setAttribute(name: string, value: string) { headerAttributes.set(name, value); },
   };
   const svg = {
     viewBox: { baseVal: { width: 1000, height: 2000 } },
@@ -149,12 +163,14 @@ test('sequence participant headers stay pinned through scrolling, zoom, and fit'
     // Expose the foreground participant layer to zoom setup.
     querySelector() { return headers; },
   };
-  // Locate the diagram within the simulated scroll region.
-  viewport.querySelector = () => svg;
+  const viewport = Object.assign(createPanViewport(), {
+    // Locate the diagram within the simulated scroll region.
+    querySelector() { return svg; },
+  });
   const controls = new EventTarget();
   const elements = {
     '.sequence-scroll': viewport, '.sequence-zoom-controls': controls,
-    '.sequence-zoom-level': {}, '[data-sequence-zoom="out"]': {},
+    '.sequence-zoom-level': { textContent: '' }, '[data-sequence-zoom="out"]': {},
     '[data-sequence-zoom="in"]': {}, '[data-sequence-zoom="fit"]': {
       // Accept the fit button's pressed state.
       setAttribute() {},
@@ -162,9 +178,12 @@ test('sequence participant headers stay pinned through scrolling, zoom, and fit'
   };
   const figure = {
     // Provide the diagram and controls owned by this figure.
-    querySelector(selector) { return elements[selector]; },
+    querySelector(selector: keyof typeof elements) { return elements[selector]; },
   };
-  const dispose = setupSequenceZoom(figure, { mode: 'manual', scale: 1 });
+  // The diagram controls only use the canvas and controls exposed by this fixture.
+  const dispose = setupSequenceZoom(figure as unknown as HTMLElement, {
+    mode: 'manual', scale: 1,
+  });
   assert.equal(headerAttributes.get('transform'), 'translate(0 200)');
   viewport.scrollTop = 400;
   viewport.dispatchEvent(new Event('scroll'));
@@ -186,18 +205,37 @@ test('sequence participant headers stay pinned through scrolling, zoom, and fit'
 });
 
 // Build a diagram covering forward, reverse, asynchronous, and self interactions.
-function createSequenceFixture() {
+function createSequenceFixture(): Sequence {
   return {
+    id: 'run',
     title: 'Run <analysis>',
+    description: 'Show the analysis run.',
+    precondition: 'A project is selected.',
+    outcome: 'The job finishes.',
+    sources: [],
+    notes: [],
+    sourceComparison: { available: false, analyzedAt: null },
     participants: [
-      { id: 'browser', name: 'Browser', description: 'Starts the action.' },
-      { id: 'worker', name: 'Analysis worker', description: 'Runs the job.' },
+      { id: 'browser', name: 'Browser', description: 'Starts the action.', sources: [] },
+      { id: 'worker', name: 'Analysis worker', description: 'Runs the job.', sources: [] },
     ],
     messages: [
-      { from: 'browser', to: 'worker', label: 'Start job', description: 'Queue the job.', kind: 'call', condition: null, inferred: false },
-      { from: 'worker', to: 'browser', label: 'Job accepted', description: 'Return status.', kind: 'return', condition: null, inferred: false },
-      { from: 'worker', to: 'worker', label: 'Read snapshot', description: 'Inspect source.', kind: 'call', condition: 'While running', inferred: false },
-      { from: 'worker', to: 'browser', label: 'Notify', description: 'Inferred delivery.', kind: 'event', condition: null, inferred: true },
+      {
+        from: 'browser', to: 'worker', label: 'Start job', description: 'Queue the job.',
+        kind: 'call', condition: null, inferred: false, sources: [],
+      },
+      {
+        from: 'worker', to: 'browser', label: 'Job accepted', description: 'Return status.',
+        kind: 'return', condition: null, inferred: false, sources: [],
+      },
+      {
+        from: 'worker', to: 'worker', label: 'Read snapshot', description: 'Inspect source.',
+        kind: 'call', condition: 'While running', inferred: false, sources: [],
+      },
+      {
+        from: 'worker', to: 'browser', label: 'Notify', description: 'Inferred delivery.',
+        kind: 'event', condition: null, inferred: true, sources: [],
+      },
     ],
   };
 }
@@ -216,7 +254,8 @@ test('sequence renderer draws ordered arrows, replies, events, conditions, and s
   assert.equal((svg.match(/data-sequence-message=/g) || []).length, 4);
   assert.equal((svg.match(/<line x1=/g) || []).length, 2);
   assert.doesNotMatch(svg, /NaN|undefined/);
-  assert.equal(renderSequenceDiagram({ participants: [], messages: [] }), '');
+  const empty = { ...createSequenceFixture(), participants: [], messages: [] };
+  assert.equal(renderSequenceDiagram(empty), '');
 });
 
 // Compact headers must cover passing messages and still accommodate wrapped names.
@@ -249,6 +288,8 @@ test('sequence renderer escapes untrusted text and wraps long labels without cli
   assert.doesNotMatch(svg, /<script|<img|aria-label="[^"]*"x"/);
   assert.match(svg, /&lt;script&gt;/);
   assert.match(svg, /Run &lt;analysis&gt;/);
-  assert.ok(Number(svg.match(/height="(\d+)"/)[1]) > Number(short.match(/height="(\d+)"/)[1]));
+  const expandedHeight = requireValue(svg.match(/height="(\d+)"/))[1];
+  const shortHeight = requireValue(short.match(/height="(\d+)"/))[1];
+  assert.ok(Number(expandedHeight) > Number(shortHeight));
   assert.ok((svg.match(/<tspan/g) || []).length > 15);
 });

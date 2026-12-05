@@ -5,7 +5,13 @@ import { renderAnalysisMenu, renderAnalysisPrompts } from '../public/ui/analysis
 import { renderNewAnalysisFormContent } from '../public/ui/new-analysis.js';
 import { renderSavedAnalysisLinks } from '../public/ui/saved-analyses.js';
 import { renderNewAnalysisView } from '../public/views/new-analysis.js';
-import { ANALYSIS_TYPES, getProjectTabCounts } from '../public/analysis-types.js';
+import { ANALYSIS_TYPES, getProjectTabCounts, type ProjectTab } from '../public/analysis-types.js';
+import type { Architecture, ClassAnalysis, DirectoryProject, Flow, Sequence }
+  from '../public/browser-types.js';
+import type { AnalysisMetadata } from '../shared/analysis.js';
+import type { DirectoryNode } from '../shared/code-scan.js';
+import { createBrowserProjectFixture, createProgressJob } from './analysis-view-fixtures.mjs';
+import { requireValue } from './test-assertions.mjs';
 import { renderSourceButton, renderSourceDisclosure } from '../public/ui/source-links.js';
 import { renderSourcePreview } from '../public/ui/source-preview.js';
 import { renderDirectoriesView } from '../public/views/directories.js';
@@ -30,8 +36,8 @@ const REFERENCE = {
 };
 
 // Provide isolated rendering inputs without browser globals, fetching, or real analysis.
-function createViewProject() {
-  const child = {
+function createViewProject(): DirectoryProject {
+  const child: DirectoryNode = {
     type: 'directory',
     path: 'src',
     name: 'src',
@@ -43,8 +49,7 @@ function createViewProject() {
   };
 
   return {
-    id: 'demo',
-    name: 'Demo <&>',
+    ...createBrowserProjectFixture({ id: 'demo', name: 'Demo <&>' }),
     description: 'Project **overview**.',
     tree: {
       type: 'directory',
@@ -70,10 +75,11 @@ function createViewOptions() {
   return {
     query: '',
     expanded: new Set(['']),
-    detailState: new Map(),
+    detailState: new Map<string, boolean>(),
+    sectionStates: new Map<string, boolean>(),
     actionsBusy: false,
     // Encode selection segments just as app.js does for project navigation.
-    projectUrl: (tab, selection = '') =>
+    projectUrl: (tab: ProjectTab, selection = '') =>
       '/projects/demo/' +
       tab +
       (selection ? '/' + selection.split('/').map(encodeURIComponent).join('/') : ''),
@@ -87,12 +93,14 @@ test('Add Analysis lists aligned actions with plain New buttons for scoped resul
     'json-schemas', 'disk-layout', 'database', 'flows', 'directories',
   ];
   for (const busy of [false, true]) {
-    const html = renderNewAnalysisView(getProjectTabCounts({}), busy);
+    const html = renderNewAnalysisView(getProjectTabCounts({ hasDirectoryAnalysis: false }), busy);
     const choices = [...html.matchAll(/<li class="analysis-choice">([\s\S]*?)<\/li>/g)];
     const kinds = [];
     for (const [, choice] of choices) {
-      const [, button, label] = choice.match(/(<button\b[^>]*>)\s*([^<]+?)\s*<\/button>/);
-      const kind = button.match(/data-new-analysis="([^"]+)"/)[1];
+      const [, button, label] = requireValue(
+        choice.match(/(<button\b[^>]*>)\s*([^<]+?)\s*<\/button>/),
+      );
+      const kind = requireValue(button.match(/data-new-analysis="([^"]+)"/))[1];
       assert.match(choice, /<h3>[^<]+<\/h3>\s*<button/);
       assert.ok(button.includes(`aria-describedby="choice-description-${kind}"`));
       assert.ok(choice.includes(`id="choice-description-${kind}"`));
@@ -135,7 +143,7 @@ test('Saved lists Code Scan and analysis destinations in alphabetical order', ()
 test('saved inventories offer their project link and explicit rerun and cancel choices', () => {
   for (const [kind, name] of [
     ['endpoints', 'endpoint analysis'], ['directories', 'directory analysis'],
-  ]) {
+  ] as const) {
     const url = `/projects/demo/${kind}`;
     const form = renderNewAnalysisFormContent(kind, 'Demo', url);
     assert.ok(form.includes(`Run the ${name} again?`));
@@ -149,21 +157,27 @@ test('saved inventories offer their project link and explicit rerun and cancel c
 // Saved types and All appear only when their project has at least one result.
 test('project tab counts follow saved results across creation and deletion', () => {
   const base = { 'code-scan': 0, 'new-analysis': 0 };
-  const project = { tree: {}, job: { kind: 'nouns', status: 'running' } };
-  assert.deepEqual(getProjectTabCounts(project), base);
+  const project = {
+    tree: {}, job: { kind: 'nouns', status: 'running' }, hasDirectoryAnalysis: false,
+    nounAnalyses: [] as { id: string }[], endpointAnalyses: [] as { id: string }[],
+  };
+  // Tab availability depends on the saved inventory's size, not the analysis payload.
+  const counts = () =>
+    getProjectTabCounts(project as unknown as Parameters<typeof getProjectTabCounts>[0]);
+  assert.deepEqual(counts(), base);
   project.nounAnalyses = [{ id: 'first' }];
-  assert.deepEqual(getProjectTabCounts(project), { ...base, nouns: 1, all: 1 });
+  assert.deepEqual(counts(), { ...base, nouns: 1, all: 1 });
   project.nounAnalyses.push({ id: 'second' });
   project.hasDirectoryAnalysis = true;
   project.endpointAnalyses = [{ id: 'old-inventory' }, { id: 'current-inventory' }];
-  assert.deepEqual(getProjectTabCounts(project), {
+  assert.deepEqual(counts(), {
     ...base, nouns: 2, endpoints: 1, directories: 1, all: 4,
   });
   project.nounAnalyses = [];
-  assert.deepEqual(getProjectTabCounts(project), { ...base, endpoints: 1, directories: 1, all: 2 });
+  assert.deepEqual(counts(), { ...base, endpoints: 1, directories: 1, all: 2 });
   project.hasDirectoryAnalysis = false;
   project.endpointAnalyses = [];
-  assert.deepEqual(getProjectTabCounts(project), base);
+  assert.deepEqual(counts(), base);
 });
 
 // Preserve each dialog's request format while keeping creation out of individual result views.
@@ -176,14 +190,14 @@ test('analysis forms retain their own request fields and scope rules', () => {
     ['nouns', renderNounsView, 'scope'],
     ['sequences', renderSequencesView, 'question'],
     ['presentations', renderPresentationsView, 'topic'],
-  ]) {
+  ] as const) {
     const html = renderView(project, undefined, createViewOptions());
     assert.doesNotMatch(html, /<textarea|<form|data-new-analysis/);
 
     const form = renderNewAnalysisFormContent(kind, project.name);
     assert.ok(form.includes(escapeHtml(project.name)));
     assert.match(form, /id="new-analysis-title">New /);
-    const [input] = form.match(/<textarea\b[^>]*><\/textarea>/);
+    const [input] = requireValue(form.match(/<textarea\b[^>]*><\/textarea>/));
     assert.ok(input.includes(`name="${field}"`));
     assert.match(input, /maxlength="4000"/);
     assert.match(input, /placeholder="[A-Z][^".!?]+\."/);
@@ -197,22 +211,24 @@ test('directory views retain root labels, nested kinds, filtering, and expansion
   const project = createViewProject();
   const options = createViewOptions();
   const root = renderDirectoriesView(project, project.tree, options);
-  const child = renderDirectoriesView(project, project.tree.children[0], options);
+  const childNode = project.tree.children[0];
+  assert.ok(childNode?.type === 'directory');
+  const child = renderDirectoriesView(project, childNode, options);
   assert.doesNotMatch(root, /Repository structure|\bDIRS\b/);
   assert.match(root, /<h2 class="directory-overview-title">Directory overview<\/h2>/);
   assert.doesNotMatch(root, /data-analysis-action="run"/);
-  assert.match(child.match(/class="eyebrow">([\s\S]*?)<\/div>/)[1], /server/);
+  assert.match(requireValue(child.match(/class="eyebrow">([\s\S]*?)<\/div>/))[1], /server/);
   assert.match(child, /<h2>Runtime source<\/h2>/);
   assert.match(root, /Demo &lt;&amp;&gt;/);
   assert.match(root, /href="\/projects\/demo\/directories\/src"/);
   assert.match(root, /src<span class="slash">\/<\/span>/);
-  const expanded = new Set();
+  const expanded = new Set<string>();
   const treeOptions = {
     expanded,
     query: 'Runtime',
     projectName: project.name,
     // Provide directory URLs independently of app.js state.
-    directoryUrl: (path) => options.projectUrl('directories', path),
+    directoryUrl: (path: string) => options.projectUrl('directories', path),
   };
   assert.match(renderDirectoryTree(project.tree, 'src', treeOptions), /aria-current="page"/);
   assert.deepEqual([...expanded], []);
@@ -256,7 +272,7 @@ test('shared controls escape saved citations and gate actions', () => {
 test('analysis prompt history expands the original and collapses the newest-first list', () => {
   const original = 'Trace **jobs**\n  <queue> & workers.';
   const escapedOriginal = 'Trace **jobs**\n  &lt;queue&gt; &amp; workers.';
-  const REQUEST_FIELDS = {
+  const REQUEST_FIELDS: Partial<Record<string, keyof AnalysisMetadata>> = {
     areas: 'requestedScope', nouns: 'requestedScope', presentations: 'requestedTopic',
     architecture: 'requestedQuestion', sequences: 'requestedQuestion', flows: 'requestedFeature',
     'disk-layout': 'requestedQuestion',
@@ -264,12 +280,16 @@ test('analysis prompt history expands the original and collapses the newest-firs
   for (const kind of Object.keys(ANALYSIS_TYPES)) {
     const menu = renderAnalysisMenu(kind, 'selected', { busy: true });
     assert.match(menu, /<summary[^>]*class="overflow-trigger"[^>]*aria-label="Analysis actions"/);
-    const button = menu.match(/<button\s+[^>]*data-analysis-action="prompts"[^>]*>/)[0];
+    const button = requireValue(
+      menu.match(/<button\s+[^>]*data-analysis-action="prompts"[^>]*>/),
+    )[0];
     assert.doesNotMatch(button, /disabled/);
     assert.match(button, /aria-controls="analysis-prompts-dialog"/);
     const field = REQUEST_FIELDS[kind];
-    const analysis = field ? { [field]: original } : { builtInPrompt: original };
-    analysis.modificationPrompts = ['Explain <scope>.', 'Use fewer words.'];
+    const analysis: AnalysisMetadata = {
+      ...(field ? { [field]: original } : { builtInPrompt: original }),
+      modificationPrompts: ['Explain <scope>.', 'Use fewer words.'],
+    };
     const history = renderAnalysisPrompts(kind, analysis);
     const originalLabel = field ? 'Original prompt' : 'Original prompt (built-in)';
     const sections = [...history.matchAll(/<details([^>]*)>([\s\S]*?)<\/details>/g)];
@@ -292,9 +312,10 @@ test('analysis prompt history expands the original and collapses the newest-firs
     );
     assert.deepEqual(analysis.modificationPrompts, ['Explain <scope>.', 'Use fewer words.']);
   }
-  const legacy = renderAnalysisPrompts('flows', {
+  const legacyAnalysis = {
     title: 'Generated title', modificationPrompts: ['Clarify the return value.'],
-  });
+  };
+  const legacy = renderAnalysisPrompts('flows', legacyAnalysis);
   assert.match(legacy, /original prompt is unavailable/);
   assert.doesNotMatch(legacy, /Generated title/);
   assert.match(legacy, /Clarify the return value/);
@@ -308,17 +329,19 @@ test('analysis prompt history expands the original and collapses the newest-firs
 // Preserve continuous step numbering and caller-owned expansion preferences.
 test('flow templates keep numbered phases, collapsed steps, and encoded related links', () => {
   const project = createViewProject();
-  const step = {
+  const step: Flow['phases'][number]['steps'][number] = {
     id: 'first',
     name: 'main()',
     title: 'Begin',
     description: 'Read **source**.',
     source: REFERENCE,
     calls: [],
-    tables: ['jobs'],
+    tables: ['jobs'], depth: 0, effect: null,
   };
-  const flow = {
+  const flow: Flow = {
     id: 'flow',
+    subtitle: '',
+    sourceComparison: { available: false, analyzedAt: null },
     title: 'Walkthrough',
     description: 'Description.',
     precondition: 'Start.',
@@ -326,8 +349,11 @@ test('flow templates keep numbered phases, collapsed steps, and encoded related 
     outcome: 'Done.',
     branches: [],
     phases: [
-      { title: 'First', route: 'start', steps: [step] },
-      { title: 'Second', route: 'finish', steps: [{ ...step, id: 'last', relatedFlow: 'a/b c' }] },
+      { title: 'First', route: 'start', transition: null, steps: [step] },
+      {
+        title: 'Second', route: 'finish', transition: null,
+        steps: [{ ...step, id: 'last', relatedFlow: 'a/b c' }],
+      },
     ],
   };
   project.flows = [flow];
@@ -341,7 +367,8 @@ test('flow templates keep numbered phases, collapsed steps, and encoded related 
 
   assert.match(html, /class="step-number">01<\/span>/);
   assert.match(html, /class="step-number">02<\/span>/);
-  assert.doesNotMatch(html.match(/<details[^>]*data-detail="flow:first"[^>]*>/)[0], /\bopen\b/);
+  const firstStep = requireValue(html.match(/<details[^>]*data-detail="flow:first"[^>]*>/))[0];
+  assert.doesNotMatch(firstStep, /\bopen\b/);
   assert.match(html, /href="\/projects\/demo\/flows\/a\/b%20c"/);
   assert.deepEqual([...options.detailState], [['flow:first', false]]);
 });
@@ -349,8 +376,9 @@ test('flow templates keep numbered phases, collapsed steps, and encoded related 
 // Keep sequence disclosures in reading order and match the opening and closing callouts.
 test('sequence sections share a disclosure, with only the diagram open by default', () => {
   const project = createViewProject();
-  const analysis = {
+  const analysis: Sequence = {
     id: 'sequence',
+    sourceComparison: { available: false, analyzedAt: null },
     title: 'Process job',
     description: 'Run queued work.',
     precondition: 'A job is queued.',
@@ -362,11 +390,11 @@ test('sequence sections share a disclosure, with only the diagram open by defaul
     messages: [
       {
         from: 'worker', to: 'worker', kind: 'call', label: 'Process',
-        description: 'Runs the job.', condition: null, sources: [REFERENCE],
+        description: 'Runs the job.', condition: null, inferred: false, sources: [REFERENCE],
       },
       {
         from: 'worker', to: 'worker', kind: 'call', label: 'Retry',
-        description: 'Retries the job.', condition: 'Attempts < 3 & work remains',
+        description: 'Retries the job.', condition: 'Attempts < 3 & work remains', inferred: false,
         sources: [REFERENCE],
       },
     ],
@@ -403,7 +431,7 @@ test('sequence sections share a disclosure, with only the diagram open by defaul
   assert.equal((html.match(/data-citation-id="cit_overall"/g) || []).length, 1);
   assert.match(html, /<div class="precondition">\s*<span>STARTS WITH<\/span>/);
   assert.match(
-    html.slice(sections.at(-1).index),
+    html.slice(requireValue(sections.at(-1)).index),
     /<div class="precondition">\s*<span>OUTCOME<\/span>\s*<p>The job <strong>finishes<\/strong>/,
   );
 
@@ -425,13 +453,17 @@ test('noun and sequence dialogs render escaped model text and source-linked deta
   const nounHtml = renderNounDetails(noun);
   assert.match(nounHtml, /<strong>work<\/strong> &lt;script&gt;/);
   assert.match(nounHtml, /Save <code class="inline-code">status<\/code> &amp; state\./);
-  const analysis = {
+  const analysis: Sequence = {
+    id: 'saved', title: 'Write state', description: '', precondition: '', outcome: '',
+    notes: [], sources: [], messages: [],
+    sourceComparison: { available: false, analyzedAt: null },
     participants: [
-      { id: 'a', name: 'Caller <&>' },
-      { id: 'b', name: 'Storage' },
+      { id: 'a', name: 'Caller <&>', description: '', sources: [] },
+      { id: 'b', name: 'Storage', description: '', sources: [] },
     ],
   };
-  const message = {
+  const message: Sequence['messages'][number] = {
+    kind: 'call', label: 'Write', inferred: false,
     from: 'a',
     to: 'b',
     condition: 'Has <work>',
@@ -441,23 +473,27 @@ test('noun and sequence dialogs render escaped model text and source-linked deta
   const html = renderSequenceDetails(analysis, message);
   assert.match(html, /Caller &lt;&amp;&gt; → Storage/);
   assert.match(html, /When: Has &lt;work&gt;/);
-  assert.match(renderSequenceDetails(analysis, null, noun), /Tracks <strong>work<\/strong>/);
+  assert.match(renderSequenceDetails(analysis, undefined, noun), /Tracks <strong>work<\/strong>/);
 });
 
 // Diagrams keep the identifiers and connection attributes used by app.js event handlers.
 test('architecture templates retain graph controls, related components, and empty states', () => {
   const project = createViewProject();
-  const graph = {
+  const graph: Architecture = {
     id: 'overview',
+    sourceComparison: { available: false, analyzedAt: null },
     title: 'System',
     description: 'Summary.',
     scope: 'All source.',
     notes: [],
     nodes: [
-      { id: 'a', title: 'Caller', kind: 'module', description: 'Starts.' },
-      { id: 'b', title: 'Store', kind: 'module', description: 'Saves.' },
+      { id: 'a', title: 'Caller', kind: 'module', description: 'Starts.', sources: [] },
+      { id: 'b', title: 'Store', kind: 'module', description: 'Saves.', sources: [] },
     ],
-    edges: [{ from: 'a', to: 'b', label: 'Save', description: 'Writes.', inferred: true }],
+    edges: [{
+      from: 'a', to: 'b', label: 'Save', description: 'Writes.',
+      inferred: true, kind: 'uses', sources: [],
+    }],
   };
   project.architectures = [graph];
   const html = renderArchitectureView(project, graph, createViewOptions());
@@ -503,12 +539,15 @@ test('class connection tabs render the selected direction, pin toggles, and disc
     ['owns', 'app', 'service', 'composition'],
     ['keeps', 'app', 'store', 'association'],
     ['uses', 'store', 'app', 'dependency'],
-  ].map(
+  ] as const;
+  const connections = relationships.map(
     // Include reciprocal relationships with distinct evidence controls.
     ([id, from, to, kind]) => ({ id, from, to, kind, description: id, sources: [REFERENCE] }),
   );
-  const analysis = {
-    classes, relationships,
+  const analysis: ClassAnalysis = {
+    id: 'classes', title: 'Classes', description: '', scope: '',
+    sourceComparison: { available: false, analyzedAt: null },
+    classes, relationships: connections,
     diagram: { expandedClassIds: ['app', 'store'], hiddenClassIds: [], hiddenRelationshipIds: [] },
   };
   const graph = getClassDiagram(analysis);
@@ -541,7 +580,7 @@ test('class connection tabs render the selected direction, pin toggles, and disc
   assert.match(defaultView, /<span>From \(1\)<\/span>/);
   assert.doesNotMatch(defaultView, /<h3>Connections<\/h3>/);
 
-  const incomingOnly = { ...analysis, relationships: relationships.slice(-1) };
+  const incomingOnly = { ...analysis, relationships: connections.slice(-1) };
   const incomingView = renderClassDetails(incomingOnly, classes[0], graph, false);
   assert.match(incomingView, /value="To"[^>]*checked/);
   assert.match(incomingView, /<span>To \(0\)<\/span>/);
@@ -556,15 +595,16 @@ test('class connection tabs render the selected direction, pin toggles, and disc
 // Keep the analysis and parser branches in order even when their destinations arrive reversed.
 test('architecture arranges adjacent rows to avoid crossing independent branches', () => {
   const project = createViewProject();
-  const graph = {
+  const graph: Architecture = {
     id: 'overview',
+    sourceComparison: { available: false, analyzedAt: null },
     title: 'Scan and analysis',
     description: 'Two independent branches.',
     scope: 'Backend.',
     notes: [],
     nodes: ['queue', 'scanner', 'executor', 'worker', 'cache', 'assistant'].map(
       // Create a card for each part of the scan and analysis branches.
-      (id) => ({ id, title: id, kind: 'module' }),
+      (id) => ({ id, title: id, kind: 'module', description: '', sources: [] }),
     ),
     edges: [
       ['queue', 'executor'],
@@ -573,7 +613,9 @@ test('architecture arranges adjacent rows to avoid crossing independent branches
       ['executor', 'assistant'],
     ].map(
       // Connect each branch to its own cards in the next row.
-      ([from, to]) => ({ from, to, label: 'Uses', description: 'Uses.' }),
+      ([from, to]) => ({
+        from, to, label: 'Uses', description: 'Uses.', kind: 'uses', inferred: false, sources: [],
+      }),
     ),
   };
   const html = renderArchitectureView(project, graph, createViewOptions());
@@ -634,7 +676,7 @@ test('progress cards retain retry, close, cancellation, and message presentation
     newMessage: true,
     jobTypeLabels: { flow: 'Code flow' },
   };
-  const failed = renderJobProgress({ kind: 'flow', status: 'failed' }, options);
+  const failed = renderJobProgress(createProgressJob({ kind: 'flow', status: 'failed' }), options);
   assert.match(failed, /Read &lt;source&gt;/);
   assert.match(failed, /datetime="2026-11-19T12:00:09Z"/);
   assert.match(failed, /datetime="2026-11-19T12:00:10Z"/);
@@ -642,14 +684,15 @@ test('progress cards retain retry, close, cancellation, and message presentation
   assert.match(failed, /data-action="retry"/);
   assert.match(failed, /data-action="dismiss-job"/);
   const running = renderJobProgress(
-    { kind: 'flow', status: 'running', assistant: 'Claude Code' },
+    createProgressJob({ kind: 'flow', status: 'running', assistant: 'Claude Code' }),
     {
       ...options,
       busy: true,
     },
   );
   assert.match(running, /Using Claude Code/);
-  const codex = renderJobProgress({ kind: 'flow', status: 'running', assistant: 'Codex' }, options);
+  const codexJob = createProgressJob({ kind: 'flow', status: 'running', assistant: 'Codex' });
+  const codex = renderJobProgress(codexJob, options);
   assert.match(codex, /Using Codex/);
   assert.match(running, /data-action="cancel"/);
   assert.doesNotMatch(running, /data-action="retry"|data-action="dismiss-job"/);
@@ -657,14 +700,15 @@ test('progress cards retain retry, close, cancellation, and message presentation
 
 // Explain failures using their recorded messages and optional process evidence.
 test('last analysis displays saved stage history and escapes optional CLI diagnostics', () => {
-  const job = {
+  const job = createProgressJob({
     kind: 'directories', assistant: 'Codex', status: 'failed', stage: 'directories',
-    message: 'Analysis timed out.', coverage: { included: 600, total: 699 },
+    message: 'Analysis timed out.',
+    coverage: { included: 600, total: 699, bytes: 0, limited: true },
     messages: [
       { message: 'Inspecting source…', timestamp: '2026-11-30T18:29:57Z' },
       { message: 'Analysis timed out.', timestamp: '2026-11-30T18:39:50Z' },
     ],
-  };
+  });
   const labels = { directories: 'Directories' };
   const legacy = renderLastAnalysis(job, labels);
   assert.match(legacy, /Analysis timed out\./);
@@ -672,17 +716,24 @@ test('last analysis displays saved stage history and escapes optional CLI diagno
   assert.match(legacy, /Inspecting source/);
   assert.doesNotMatch(legacy, /Last CLI event|Exit signal|CLI error output/);
   const html = renderLastAnalysis({ ...job, diagnostics: {
-    exitSignal: 'SIGTERM', stderr: 'upstream <error>', commandsStarted: 3, commandsCompleted: 2,
-    lastEvent: { type: 'item.started', itemType: 'command_execution' },
+    timeoutMs: 600000, exitCode: null, exitSignal: 'SIGTERM', assistantError: '',
+    stderr: 'upstream <error>', commandsStarted: 3, commandsCompleted: 2,
+    lastEvent: {
+      type: 'item.started', itemType: 'command_execution', timestamp: '2026-11-30T18:29:57Z',
+    },
   } }, labels);
   assert.match(html, /SIGTERM/);
   assert.match(html, /3 started, 2 completed/);
   assert.match(html, /upstream &lt;error&gt;/);
   assert.match(html, /item.started · command_execution/);
-  const card = renderJobProgress(job, { messages: job.messages, jobTypeLabels: labels });
+  const card = renderJobProgress(job, {
+    busy: false, completed: false, newMessage: false,
+    messages: requireValue(job.messages), jobTypeLabels: labels,
+  });
   assert.doesNotMatch(card, /last-analysis-fields|Failure details/);
+  // @ts-expect-error Legacy job records can contain the retired initial kind.
   const retired = renderJobProgress({ ...job, kind: 'initial' }, {
-    messages: job.messages, jobTypeLabels: labels,
+    messages: requireValue(job.messages), jobTypeLabels: labels,
   });
   assert.doesNotMatch(retired, /data-action="retry"/);
 });
@@ -690,14 +741,15 @@ test('last analysis displays saved stage history and escapes optional CLI diagno
 // Keep the project action meaningful before, during, and after an analysis.
 test('last analysis reports each job status and handles projects without an analysis', () => {
   const labels = { flow: 'Code flow' };
-  for (const status of ['queued', 'running', 'completed', 'cancelled', 'interrupted']) {
-    const html = renderLastAnalysis({ kind: 'flow', status, feature: 'Read <files>' }, labels);
+  for (const status of ['queued', 'running', 'completed', 'cancelled', 'interrupted'] as const) {
+    const job = createProgressJob({ kind: 'flow', status, feature: 'Read <files>' });
+    const html = renderLastAnalysis(job, labels);
     assert.ok(html.includes(`<dd>${status}</dd>`));
     assert.match(html, /Code flow/);
     assert.match(html, /Read &lt;files&gt;/);
     assert.doesNotMatch(html, /undefined|Invalid Date/);
   }
-  for (const job of [null, { kind: 'index' }])
+  for (const job of [null, createProgressJob({ kind: 'index' })])
     assert.match(renderLastAnalysis(job, labels), /No analysis run is recorded/);
 });
 
@@ -707,8 +759,8 @@ test('progress dropdowns expose escaped result links and state-appropriate contr
     messages: [], newMessage: false, jobTypeLabels: { sequence: 'Sequence diagram' },
     resultLinks: [{ href: '/projects/demo/sequences/result?x=1&y=2', label: 'Open <analysis>' }],
   };
-  for (const status of ['queued', 'running', 'completed']) {
-    const html = renderJobProgress({ kind: 'sequence', status }, {
+  for (const status of ['queued', 'running', 'completed'] as const) {
+    const html = renderJobProgress(createProgressJob({ kind: 'sequence', status }), {
       ...options, busy: status !== 'completed', completed: status === 'completed',
     });
     const dropdown = html.match(/<details class="job-actions actions-dropdown"[\s\S]*?<\/details>/);
@@ -733,15 +785,16 @@ test('progress dropdowns expose escaped result links and state-appropriate contr
       assert.doesNotMatch(card, /href=|data-action=/);
     }
   }
-  for (const status of ['failed', 'cancelled', 'interrupted']) {
-    const html = renderJobProgress({ kind: 'sequence', status }, {
+  for (const status of ['failed', 'cancelled', 'interrupted'] as const) {
+    const html = renderJobProgress(createProgressJob({ kind: 'sequence', status }), {
       ...options, resultLinks: [], busy: false, completed: false,
     });
     assert.doesNotMatch(html, /href=/);
     assert.match(html, /data-action="retry"/);
     assert.match(html, /<\/details>\s*<button[^>]+data-action="dismiss-job"/);
   }
-  const refreshed = renderJobProgress({ kind: 'sequence', status: 'running' }, {
+  const running = createProgressJob({ kind: 'sequence', status: 'running' });
+  const refreshed = renderJobProgress(running, {
     ...options, busy: true, completed: false, actionsOpen: true,
   });
   assert.match(refreshed, /<details class="job-actions actions-dropdown" open>/);

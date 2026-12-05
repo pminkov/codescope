@@ -3,6 +3,14 @@ import assert from 'node:assert/strict';
 import { extractCitations, normalizeAnalysis } from '../src/citations.mjs';
 import { ProjectCitationStore } from '../src/citation-store.mjs';
 import { formatText } from '../public/content.js';
+import type { SourceLocation, WithEvidence } from '../shared/analysis.js';
+import { requireValue } from './test-assertions.mjs';
+
+// Read the identifier written in place by citation capture.
+function capturedCitationId(reference: object): string {
+  assert.ok('citationId' in reference && typeof reference.citationId === 'string');
+  return reference.citationId;
+}
 
 const OPTIONS = {
   knownPaths: new Set(['src/main.ts', 'README']),
@@ -22,25 +30,27 @@ test('saved excerpts preserve lines and share identical context across citations
   const citations = new ProjectCitationStore();
   const snapshot = { sources: { [path]: lines.join('\r\n') + '\r\n' } };
   assert.equal(citations.capture(result, snapshot), true);
-  const { citationId } = step.source;
-  const excerpt = citations.get(citationId);
+  const citationId = capturedCitationId(step.source);
+  const excerpt = requireValue(citations.get(citationId));
   assert.equal(Object.keys(citations.toJSON()).length, 3);
   assert.deepEqual(step.source, { citationId });
   assert.deepEqual(step.calls[0], { citationId, symbol: '' });
   assert.equal(excerpt.excerptStartLine, 10);
   assert.equal(excerpt.hasMoreAfter, true);
   assert.deepEqual(excerpt.lines, lines.slice(9, 43));
-  assert.deepEqual(citations.get(result.sources[0].citationId).lines, lines.slice(0, 21));
-  const lastLineExcerpt = citations.get(result.sources[1].citationId);
+  const firstLineExcerpt = requireValue(citations.get(capturedCitationId(result.sources[0])));
+  assert.deepEqual(firstLineExcerpt.lines, lines.slice(0, 21));
+  const lastLineExcerpt = requireValue(citations.get(capturedCitationId(result.sources[1])));
   assert.deepEqual(lastLineExcerpt.lines, lines.slice(69));
   assert.equal(lastLineExcerpt.hasMoreAfter, false);
 
   const endsAtExcerpt = { sources: [{ ...ranged }] };
   citations.capture(endsAtExcerpt, { sources: { [path]: lines.slice(0, 43).join('\n') } });
-  const endId = endsAtExcerpt.sources[0].citationId;
+  const endId = capturedCitationId(endsAtExcerpt.sources[0]);
+  const endExcerpt = requireValue(citations.get(endId));
   assert.notEqual(endId, citationId);
-  assert.deepEqual(citations.get(endId).lines, excerpt.lines);
-  assert.equal(citations.get(endId).hasMoreAfter, false);
+  assert.deepEqual(endExcerpt.lines, excerpt.lines);
+  assert.equal(endExcerpt.hasMoreAfter, false);
 
   lines[79] = 'changed outside the excerpt';
   snapshot.sources[path] = lines.join('\n');
@@ -56,8 +66,8 @@ test('saved excerpts preserve lines and share identical context across citations
   snapshot.sources[path] = lines.join('\n');
   const changed = { sources: [{ ...ranged }] };
   assert.equal(citations.capture(changed, snapshot), true);
-  assert.notEqual(changed.sources[0].citationId, citationId);
-  assert.equal(citations.get(citationId).lines[10], '  line 20');
+  assert.notEqual(capturedCitationId(changed.sources[0]), citationId);
+  assert.equal(requireValue(citations.get(citationId)).lines[10], '  line 20');
 });
 
 // Verify generated inline markers become structured evidence without changing identifiers.
@@ -71,7 +81,8 @@ test('inline citation markers become deduplicated evidence without changing sour
     sources: [{ path: 'src/main.ts', line: 1, symbol: 'main', hash: 'reviewed-hash' }],
     source: { path: 'src/main.ts', line: 1, symbol: 'main' },
   };
-  const result = normalizeAnalysis(original, OPTIONS);
+  const result = normalizeAnalysis(original, OPTIONS) as
+    WithEvidence<typeof original, SourceLocation>;
   assert.equal(result.title, 'Source');
   assert.equal(result.description, 'Runs `main()`.');
   assert.equal(result.detail, 'See the guide.');
@@ -94,21 +105,20 @@ test('inline citation markers become deduplicated evidence without changing sour
 
 // Verify evidence remains attached to its diagram or flow record.
 test('normalization keeps evidence at the relevant record across diagrams and flows', () => {
-  const value = normalizeAnalysis(
-    {
-      description: 'Overview. [src/main.ts:1]',
-      nodes: [{ id: 'entry', description: 'Entrypoint. [src/main.ts:2]' }],
-      phases: [
-        { title: 'Run', steps: [{ id: 'run', description: 'Calls main. [src/main.ts:3]' }] },
-      ],
-      requestedFeature: 'Explain [src/main.ts:1]',
-    },
-    OPTIONS,
-  );
-  assert.equal(value.sources[0].line, 1);
-  assert.equal(value.nodes[0].sources[0].line, 2);
-  assert.equal(value.phases[0].steps[0].sources[0].line, 3);
-  assert.equal(value.nodes[0].sources[0].hash, 'reviewed-hash');
+  const original = {
+    description: 'Overview. [src/main.ts:1]',
+    nodes: [{ id: 'entry', description: 'Entrypoint. [src/main.ts:2]' }],
+    phases: [
+      { title: 'Run', steps: [{ id: 'run', description: 'Calls main. [src/main.ts:3]' }] },
+    ],
+    requestedFeature: 'Explain [src/main.ts:1]',
+  };
+  const value = normalizeAnalysis(original, OPTIONS) as
+    WithEvidence<typeof original, SourceLocation>;
+  assert.equal(value.sources?.[0].line, 1);
+  assert.equal(value.nodes[0].sources?.[0].line, 2);
+  assert.equal(value.phases[0].steps[0].sources?.[0].line, 3);
+  assert.equal(value.nodes[0].sources?.[0].hash, 'reviewed-hash');
   assert.equal(value.requestedFeature, 'Explain [src/main.ts:1]');
 });
 

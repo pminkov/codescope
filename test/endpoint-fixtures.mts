@@ -1,8 +1,10 @@
+import type { GeneratedAnalysis } from '../shared/analysis.js';
+
 // Provide a deterministic multi-server REST inventory for lifecycle and rendering tests.
-export function createEndpointsResult() {
+export function createEndpointsResult(): GeneratedAnalysis<'endpoints'> {
   const source = { path: 'src/main.ts', line: 1, symbol: 'main' };
   const endpoint = {
-    id: 'get-projects', method: 'GET', path: '/api/projects',
+    id: 'get-projects', method: 'GET' as const, path: '/api/projects',
     description: 'List registered projects.', handler: 'main',
     request: 'No request body. No authentication is enforced by this fixture.',
     response: '200 JSON containing the registered projects.', sources: [source],

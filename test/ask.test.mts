@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,9 +9,20 @@ import { createApp } from '../src/server.mjs';
 import { ProjectStore } from '../src/storage.mjs';
 import { selectedAskContext, validateQuestion, validateAnswer } from '../src/ask.mjs';
 import { conversationHistory, readAnswerStream, renderAskAnswer } from '../public/ask.js';
+import type { AskEvent } from '../shared/ask.js';
+import type { ProjectView } from '../shared/project.js';
+import type { AssistantRunner, AssistantRunOptions } from '../src/runner.mjs';
+import { requireValue } from './test-assertions.mjs';
+
+type AskTurn = Parameters<typeof conversationHistory>[0][number];
+
+// Supply the chat state that does not participate in prompt history.
+function createAskTurn(turn: Pick<AskTurn, 'question'> & Partial<AskTurn>): AskTurn {
+  return { context: '', startedAt: 0, progress: [], ...turn };
+}
 
 // Start an isolated HTTP app with source and an injectable Codex runner.
-async function createAskFixture(context, run) {
+async function createAskFixture(context: TestContext, run: AssistantRunner) {
   const directory = await mkdtemp(join(tmpdir(), 'codescope-ask-test-'));
   const root = join(directory, 'demo');
   await mkdir(root);
@@ -34,7 +45,10 @@ async function createAskFixture(context, run) {
     await rm(directory, { recursive: true, force: true });
   });
 
-  return { app, store, project, url: `http://127.0.0.1:${app.address().port}/api/projects/${project.id}/ask` };
+  const address = app.address();
+  assert.ok(address && typeof address === 'object');
+  const url = `http://127.0.0.1:${address.port}/api/projects/${project.id}/ask`;
+  return { app, store, project, url };
 }
 
 // Supply a representative current screen and a follow-up question.
@@ -47,13 +61,13 @@ function createQuestion() {
 }
 
 // Submit a JSON question while allowing stream cancellation and invalid headers.
-function postQuestion(url, body = createQuestion(), options = {}) {
+function postQuestion(url: string, body: unknown = createQuestion(), options: RequestInit = {}) {
   return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body), ...options });
 }
 
 // Bound asynchronous cancellation checks without leaving the suite hanging.
-async function waitUntil(check) {
+async function waitUntil(check: () => boolean) {
   for (let attempt = 0; attempt < 150; attempt++) {
     if (check()) return;
     await delay(20);
@@ -63,33 +77,36 @@ async function waitUntil(check) {
 
 // Verify actual progress arrives before completion and context uses a filtered snapshot.
 test('Ask streams source activity before its answer and removes the temporary snapshot', async (context) => {
-  let release;
-  let options;
+  const { promise: invocation, resolve: recordOptions } =
+    Promise.withResolvers<AssistantRunOptions>();
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
   // Hold the final answer while the client observes a progress event.
   const fixture = await createAskFixture(context, async (input) => {
-    options = input;
-    input.onProgress('Inspecting relevant source files…');
-    await new Promise(
-      // Expose completion to the test after progress has reached the browser.
-      (resolve) => { release = resolve; input.signal.addEventListener('abort', resolve, { once: true }); },
-    );
+    recordOptions(input);
+    requireValue(input.onProgress)('Inspecting relevant source files…');
+    requireValue(input.signal).addEventListener('abort',
+      // Unblock the test runner if the client disconnects early.
+      () => release(), { once: true });
+    await released;
 
     return { answer: 'The constant [greeting](source:greeting) is set to hello.',
       references: [{ id: 'greeting', path: 'main.js', line: 1, endLine: null, symbol: 'greeting' }] };
   });
   const response = await postQuestion(fixture.url);
   assert.equal(response.headers.get('content-type'), 'application/x-ndjson; charset=utf-8');
-  const events = [];
+  const events: AskEvent[] = [];
   // Collect the stream concurrently with the still-blocked runner.
   const reading = readAnswerStream(response, (event) => events.push(event));
   await waitUntil(
     // Require a runner event rather than just the server's initial preparation message.
-    () => events.some((event) => event.message === 'Inspecting relevant source files…'),
+    () => events.some((event) => event.type === 'progress' &&
+      event.message === 'Inspecting relevant source files…'),
   );
   assert.equal(events.some(
     // No answer may arrive before the runner is explicitly released.
     (event) => event.type === 'answer',
   ), false);
+  const options = await invocation;
   assert.ok(options.prompt.includes('Why is this returning hello?'));
   assert.ok(options.prompt.includes('Source preview main.js'));
   assert.ok(options.prompt.includes('It is a string constant.'));
@@ -98,10 +115,12 @@ test('Ask streams source activity before its answer and removes the temporary sn
   await assert.rejects(access(join(options.root, 'AGENTS.md')));
   release();
   await reading;
-  assert.equal(events.at(-1).answer, 'The constant [greeting](source:greeting) is set to hello.');
-  assert.deepEqual(events.at(-1).references,
+  const answer = events.at(-1);
+  assert.ok(answer?.type === 'answer');
+  assert.equal(answer.answer, 'The constant [greeting](source:greeting) is set to hello.');
+  assert.deepEqual(answer.references,
     [{ id: 'greeting', path: 'main.js', line: 1, endLine: null, symbol: 'greeting' }]);
-  const html = renderAskAnswer(events.at(-1).answer, events.at(-1).references);
+  const html = renderAskAnswer(answer.answer, answer.references);
   assert.match(html, /data-source="main.js" data-line="1"/);
   // Source navigation must read edits made after the answer, never the temporary snapshot.
   await writeFile(join(fixture.project.root, 'main.js'), 'export const greeting = "updated";\n');
@@ -118,9 +137,11 @@ test('Ask cancels on disconnect, bounds concurrency, and reports runner failure'
   // Hold this invocation until its client disconnects.
   const fixture = await createAskFixture(context, async ({ signal }) => {
     started = true;
-    await new Promise(
-      // Record the process cancellation requested by the response close event.
-      (resolve) => signal.addEventListener('abort', () => { cancelled = true; resolve(); }, { once: true }),
+    await new Promise<void>(
+      // Wait for the process cancellation requested by the response close event.
+      (resolve) => requireValue(signal).addEventListener('abort',
+        // Record cancellation before resuming the simulated runner.
+        () => { cancelled = true; resolve(); }, { once: true }),
     );
     throw new Error('Cancelled worker.');
   });
@@ -129,24 +150,25 @@ test('Ask cancels on disconnect, bounds concurrency, and reports runner failure'
   await waitUntil(() => started);
   assert.equal((await postQuestion(fixture.url)).status, 409);
   controller.abort();
-  await response.body.cancel().catch(
+  await requireValue(response.body).cancel().catch(
     // An aborted fetch may already have cancelled its body.
     () => {},
   );
   await waitUntil(() => cancelled && fixture.app.questions.active.size === 0);
   // Simulate an installed CLI which fails before returning a valid answer.
   fixture.store.run = async () => { throw new Error('Provider unavailable.'); };
-  const events = [];
+  const events: AskEvent[] = [];
   // Capture the readable error from the otherwise successful streaming response.
   await readAnswerStream(await postQuestion(fixture.url), (event) => events.push(event));
   assert.deepEqual(events.at(-1), { type: 'error', message: 'Provider unavailable.' });
   // Reject schema violations instead of rendering unexpected model payloads.
   fixture.store.run = async () => ({ answer: '<script>bad</script>', references: [], extra: 'invalid' });
-  const invalid = [];
+  const invalid: AskEvent[] = [];
   // Collect the invalid result's terminal error event.
   await readAnswerStream(await postQuestion(fixture.url), (event) => invalid.push(event));
-  assert.equal(invalid.at(-1).type, 'error');
-  assert.match(invalid.at(-1).message, /unexpected field/);
+  const error = invalid.at(-1);
+  assert.ok(error?.type === 'error');
+  assert.match(error.message, /unexpected field/);
 });
 
 // Reject malformed and cross-origin questions before invoking the CLI.
@@ -175,28 +197,39 @@ test('Ask resolves the selected saved analysis and bounds conversation history',
       { id: 'first', title: 'Overview', sourceComparison: { changedFiles: [] } },
       { id: 'second', title: 'Storage' },
     ],
-  };
-  assert.deepEqual(selectedAskContext(view, { view: 'architecture', selection: 'second' }),
+  } as ProjectView;
+  // Only the saved-result fields are needed to resolve these legacy diagram records.
+  const context = { view: 'architecture', selection: 'second', label: '', excerpt: '' };
+  assert.deepEqual(selectedAskContext(view, context),
     { id: 'second', title: 'Storage' });
-  assert.deepEqual(selectedAskContext(view, { view: 'architecture', selection: '' }),
+  assert.deepEqual(selectedAskContext(view, { ...context, selection: '' }),
     { id: 'first', title: 'Overview' });
   // Missing explicit selections must never silently answer about a different diagram.
-  assert.throws(() => selectedAskContext(view, { view: 'architecture', selection: '../../other' }), /no longer exists/);
+  assert.throws(
+    // Keep path-like input as a selection so the resolver must reject it.
+    () => selectedAskContext(view, { ...context, selection: '../../other' }),
+    /no longer exists/,
+  );
   assert.equal(validateQuestion(createQuestion()).question, createQuestion().question);
-  const messages = [];
-  for (let i = 0; i < 20; i++) messages.push({ context: `View ${i}`, question: `Question ${i}`, answer: `Answer ${i}` });
-  messages.push({ question: 'Failed question', error: 'Offline' });
+  const messages: AskTurn[] = [];
+  for (let i = 0; i < 20; i++) {
+    messages.push(createAskTurn({
+      context: `View ${i}`, question: `Question ${i}`, answer: `Answer ${i}`,
+    }));
+  }
+  messages.push(createAskTurn({ question: 'Failed question', error: 'Offline' }));
   const history = conversationHistory(messages);
   assert.equal(history.length, 12);
   assert.match(history[0].content, /View 14/);
-  assert.equal(history.at(-1).content, 'Answer 19');
-  assert.ok(JSON.stringify(conversationHistory([{ question: 'x', answer: 'y'.repeat(24000) }])).length < 16000);
+  assert.equal(history.at(-1)?.content, 'Answer 19');
+  const longTurn = createAskTurn({ question: 'x', answer: 'y'.repeat(24000) });
+  assert.ok(JSON.stringify(conversationHistory([longTurn])).length < 16000);
 });
 
 // Split events inside a Unicode codepoint and without a final newline.
 test('Ask stream decoding preserves split UTF-8 events', async () => {
   const bytes = new TextEncoder().encode('{"type":"progress","message":"Reading…"}\n{"type":"answer","answer":"hello"}');
-  const events = [];
+  const events: AskEvent[] = [];
   const response = new Response(new ReadableStream({
     // Fragment the response more aggressively than a normal network stream.
     start(controller) {
@@ -253,9 +286,9 @@ test('Ask renders function and line references without enabling HTML or arbitrar
 
 // Follow-ups receive the original file locations and readable labels instead of stale IDs.
 test('Ask retains source locations in follow-up conversation context', () => {
-  const messages = [{ context: 'Demo', question: 'What does main do?',
+  const messages = [createAskTurn({ context: 'Demo', question: 'What does main do?',
     answer: '[main()](source:main) returns a greeting.',
-    references: [{ id: 'main', path: 'src/main.js', line: 2, endLine: 4, symbol: 'main' }] }];
+    references: [{ id: 'main', path: 'src/main.js', line: 2, endLine: 4, symbol: 'main' }] })];
   const history = conversationHistory(messages);
   assert.match(history[1].content, /main\(\) returns a greeting/);
   assert.match(history[1].content, /main: src\/main.js:2-4/);

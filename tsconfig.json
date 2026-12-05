@@ -11,5 +11,5 @@
     "rootDir": ".",
     "outDir": "dist"
   },
-  "include": ["src/**/*", "public/**/*", "shared/**/*", "scripts/*.mts", "test/*.mjs"]
+  "include": ["src/**/*", "public/**/*", "shared/**/*", "scripts/*.mts", "test/*.mts"]
 }

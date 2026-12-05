@@ -11,14 +11,30 @@ import { CodeScanCache } from '../src/code-scan-cache.mjs';
 import { buildScanDirectoryView } from '../public/code-scan.js';
 import { renderCodeScan } from '../public/views/code-scan.js';
 import { renderScanLanguageRows, summarizeScanLanguages } from '../public/views/scan-languages.js';
+import type {
+  CodeScanInventory, CodeScanProject, DirectoryNode, FileNode, ScanProgress,
+} from '../shared/code-scan.js';
+import { requireValue } from './test-assertions.mjs';
 
 // Build directory fixtures with the same project-relative paths as the index.
-function folder(path, children) {
-  return { path, name: path.split('/').at(-1) || 'Demo', type: 'directory', children };
+function folder(path: string, children: DirectoryNode['children']): DirectoryNode {
+  const fileCount = children.reduce(
+    // Match the live tree's count of all files below the directory.
+    (count, entry) => count + (entry.type === 'directory' ? entry.fileCount : 1),
+    0,
+  );
+  return { path, name: path.split('/').at(-1) || 'Demo', type: 'directory', children, fileCount };
+}
+
+// Read the scan attached to the first file of a single-file fixture.
+function firstFileScan(tree: DirectoryNode) {
+  const file = tree.children[0];
+  assert.ok(file?.type === 'file');
+  return requireValue(file.codeScan);
 }
 
 // Render a selected directory through the same inventory join used by the browser.
-function renderFolder(project, path, expanded = new Set([''])) {
+function renderFolder(project: CodeScanProject, path: string, expanded = new Set([''])) {
   return renderCodeScan(buildScanDirectoryView(project, path), {
     expanded, query: '', projectName: 'Demo', directoryUrl: encodeURI,
   });
@@ -142,9 +158,9 @@ test('scan progress covers the entire filtered inventory', async (context) => {
   const root = await mkdtemp(join(tmpdir(), 'codescope-count-'));
   // Remove all source fixtures once the scanner has finished.
   context.after(() => rm(root, { recursive: true, force: true }));
-  const updates = [];
+  const updates: ScanProgress[] = [];
   // Record counts in order as the live indexer finishes each file.
-  const onProgress = (counts) => updates.push(counts);
+  const onProgress = (counts: ScanProgress) => updates.push(counts);
   await indexProject(root, 'Empty', undefined, { onProgress });
   assert.deepEqual(updates, [{ processed: 0, total: 0 }]);
 
@@ -181,10 +197,10 @@ test('background project scans share work, recover, and pick up edits', async (c
   const pending = scanner.scan(project);
   assert.equal(scanner.scan(project), pending);
   const first = await pending;
-  assert.equal(first.tree.children[0].codeScan.symbols[0].name, 'first');
+  assert.equal(firstFileScan(first.tree).symbols[0].name, 'first');
   await writeFile(source, 'function second() {}');
   const second = await scanner.scan(project);
-  assert.equal(second.tree.children[0].codeScan.symbols[0].name, 'second');
+  assert.equal(firstFileScan(second.tree).symbols[0].name, 'second');
 });
 
 // Reopen a registered project with a new worker and recheck source bytes on every visit.
@@ -217,7 +233,7 @@ test('parser results survive restart and follow edits, extensions, and deletion'
   assert.deepEqual(reopened.codeScan, first.codeScan);
   assert.equal((await stat(cachePath)).ino, firstCache.ino, 'an unchanged scan skips the write');
   const restored = await CodeScanCache.open(cachePath);
-  const saved = restored.get(firstKey);
+  const saved = requireValue(restored).get(firstKey);
   assert.ok(saved);
   const codeScanner = new CodeScanner();
   assert.equal(codeScanner.scanFile('main.js', content, restored), saved);
@@ -229,10 +245,10 @@ test('parser results survive restart and follow edits, extensions, and deletion'
   await writeFile(sourcePath, content.replace('cachedOutline', 'editedOutline'));
   await utimes(sourcePath, times.atime, times.mtime);
   const edited = await store.view(project.id);
-  assert.equal(edited.tree.children[0].codeScan.symbols[0].name, 'editedOutline');
+  assert.equal(firstFileScan(edited.tree).symbols[0].name, 'editedOutline');
   await rename(sourcePath, join(root, 'main.ts'));
   const renamed = await store.view(project.id);
-  assert.equal(renamed.tree.children[0].codeScan.language, 'TypeScript');
+  assert.equal(firstFileScan(renamed.tree).language, 'TypeScript');
   const savedKeys = Object.keys(JSON.parse(await readFile(cachePath, 'utf8')).entries);
   assert.equal(savedKeys.length, 1);
   assert.match(savedKeys[0], /^\.ts:/);
@@ -259,17 +275,17 @@ test('a damaged or unavailable disk cache leaves source scanning usable', async 
   const [key] = Object.keys(saved.entries);
   for (const damaged of ['{', JSON.stringify({ ...saved, signature: 'obsolete' })]) {
     await writeFile(cachePath, damaged);
-    assert.equal((await CodeScanCache.open(cachePath)).get(key), undefined);
+    assert.equal(requireValue(await CodeScanCache.open(cachePath)).get(key), undefined);
     const result = await scanner.scan(project);
-    assert.equal(result.tree.children[0].codeScan.symbols[0].name, 'Fresh');
+    assert.equal(firstFileScan(result.tree).symbols[0].name, 'Fresh');
     const rebuilt = await CodeScanCache.open(cachePath);
-    assert.deepEqual(rebuilt.get(key), result.tree.children[0].codeScan);
+    assert.deepEqual(requireValue(rebuilt).get(key), firstFileScan(result.tree));
   }
 
   await rm(cachePath);
   await mkdir(cachePath);
   const result = await scanner.scan(project);
-  assert.equal(result.tree.children[0].codeScan.symbols[0].name, 'Fresh');
+  assert.equal(firstFileScan(result.tree).symbols[0].name, 'Fresh');
 });
 
 // Keep parent folders navigable and count all descendants without mixing their file lists.
@@ -277,8 +293,8 @@ test('Code Scan shows subtree counts, child folders, and direct files with their
   const codeScanner = new CodeScanner();
 
   // Give each file a unique function so the test can identify which folder owns it.
-  const source = (path, name) => ({
-    path, name: path.split('/').at(-1), type: 'file', readable: true,
+  const source = (path: string, name: string): FileNode => ({
+    path, name: path.split('/').at(-1) ?? path, type: 'file', readable: true,
     codeScan: codeScanner.scanFile(path, 'function ' + name + '() {\n}'),
   });
 
@@ -297,11 +313,13 @@ test('Code Scan shows subtree counts, child folders, and direct files with their
     folder('src-new', [source('src-new/next.js', 'next')]),
   ]);
   const project = { tree, codeScan: buildCodeScan(tree) };
-  for (const [path, count] of [['', 5], ['docs', 0], ['empty', 0], ['src', 3], ['src/lib', 3]]) {
+  const counts = [['', 5], ['docs', 0], ['empty', 0], ['src', 3], ['src/lib', 3]] as const;
+  for (const [path, count] of counts) {
     assert.equal(buildScanDirectoryView(project, path).selected.fileCount, count);
   }
   // Inspect the content pane separately from the tree, where ancestor links also appear.
-  const content = (path) => renderFolder(project, path).split('<article class="scan-content">')[1];
+  const content = (path: string) =>
+    renderFolder(project, path).split('<article class="scan-content">')[1];
 
   assert.match(content(''), /<p class="lead">5 source files · 10 lines<\/p>/);
   assert.match(content('src'), /class="file-count">\s*3 source files · 6 lines/);
@@ -323,7 +341,9 @@ test('Code Scan shows subtree counts, child folders, and direct files with their
   assert.match(content('src'), /class="folder-card" href="src\/lib"/);
   assert.doesNotMatch(content('src'), /data-symbol=/);
   const lib = content('src/lib');
-  const breadcrumb = lib.match(/<nav class="directory-breadcrumb"[^>]*>([\s\S]*?)<\/nav>/)[1];
+  const breadcrumb = requireValue(
+    lib.match(/<nav class="directory-breadcrumb"[^>]*>([\s\S]*?)<\/nav>/),
+  )[1];
   assert.match(breadcrumb, /href="">Demo<\/a>/);
   assert.match(breadcrumb, /href="src">src<\/a>/);
   assert.match(breadcrumb, /href="src\/lib" aria-current="page">lib<\/a>/);
@@ -339,20 +359,20 @@ test('Code Scan counts files and physical lines per language across directories'
   const codeScanner = new CodeScanner();
 
   // Build indexed files using the same language detection as a live scan.
-  const sourceFile = (path, content = '') => ({
-    type: 'file', name: path.split('/').at(-1), path,
+  const sourceFile = (path: string, content = ''): FileNode => ({
+    type: 'file', name: path.split('/').at(-1) ?? path, path,
     readable: true, codeScan: codeScanner.scanFile(path, content),
   });
 
-  const tree = { path: '', children: [
+  const tree = folder('', [
     sourceFile('main.ts', '// Comment\n\nconst n = 1;\n'),
-    { type: 'directory', path: 'src', children: [
+    folder('src', [
       sourceFile('src/view.tsx', 'const n = 2;\n'),
       { type: 'file', name: 'large.ts', path: 'src/large.ts', readable: false },
       sourceFile('src/run.exs'),
       { type: 'file', name: 'large.c', path: 'src/large.c', readable: false },
-    ] },
-  ] };
+    ]),
+  ]);
   const scan = buildCodeScan(tree);
   for (const path of ['', 'src']) {
     const html = renderFolder({ tree, codeScan: scan }, path);
@@ -436,12 +456,24 @@ test('Code Scan can restore hidden languages after clearing every selection', ()
 // Ensure source-linked outlines escape filenames and symbols and disclose partial counts.
 test('Code Scan renderer escapes content and exposes accessible directory and source controls', () => {
   const codeScanner = new CodeScanner();
-  const scan = { directories: [{ path: 'src/<unsafe>', files: [{
-    path: 'src/<unsafe>/app.js', name: '<app>.js', readable: true,
-    ...codeScanner.scanFile('app.js', 'class Store { save() {} }'),
-  }, { path: 'src/<unsafe>/huge.js', name: 'huge.js', readable: false,
-    lines: null, nonBlankLines: null, symbols: [], status: 'unavailable' }] }] };
-  const tree = folder('', [folder('src', [folder('src/<unsafe>', scan.directories[0].files)])]);
+  const scan: CodeScanInventory = {
+    directories: [{
+      path: 'src/<unsafe>',
+      name: '<unsafe>',
+      files: [{
+        path: 'src/<unsafe>/app.js', name: '<app>.js', readable: true,
+        ...codeScanner.scanFile('app.js', 'class Store { save() {} }'),
+      }, {
+        path: 'src/<unsafe>/huge.js', name: 'huge.js', readable: false,
+        language: '', lines: null, nonBlankLines: null, symbols: [], status: 'unavailable',
+      }],
+    }],
+  };
+  const files = scan.directories[0].files.map(
+    // Join scan results to the corresponding file entries in the directory tree.
+    (file): FileNode => ({ ...file, type: 'file' }),
+  );
+  const tree = folder('', [folder('src', [folder('src/<unsafe>', files)])]);
   const html = renderFolder({ tree, codeScan: scan }, 'src/<unsafe>', new Set(['', 'src']));
   assert.match(html, /aria-current="page"/);
   assert.match(html, /&lt;app&gt;\.js/);
@@ -452,14 +484,16 @@ test('Code Scan renderer escapes content and exposes accessible directory and so
   assert.match(html, /id="scan-language-names">JavaScript, Unknown</);
   assert.match(html, /Line count unavailable/);
   assert.match(html, /data-scan-refresh/);
-  const docsOnly = folder('', [{ path: 'readme.md', name: 'readme.md', readable: true }]);
+  const docsOnly = folder('', [
+    { type: 'file', path: 'readme.md', name: 'readme.md', readable: true },
+  ]);
   const empty = renderFolder({ tree: docsOnly, codeScan: { directories: [] } }, '');
   assert.match(empty, /data-source="readme.md"/);
   assert.match(empty, /No source code found/);
   assert.doesNotMatch(empty, /aria-controls="scan-languages-dialog"/);
   assert.match(html.trimStart(), /^<div class="workspace scan-workspace">/);
   for (const view of [html, empty]) {
-    const article = view.match(/<article\b[^>]*>([\s\S]*?)<\/article>/)[1];
+    const article = requireValue(view.match(/<article\b[^>]*>([\s\S]*?)<\/article>/))[1];
     assert.match(article, /CODE SCAN<\/span>\s*<span[^>]+role="note">Runs locally without AI/);
   }
 });

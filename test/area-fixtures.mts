@@ -1,5 +1,7 @@
+import type { GeneratedAnalysis } from '../shared/analysis.js';
+
 // Provide a three-level responsibility map for lifecycle and navigation checks.
-export function createAreasResult() {
+export function createAreasResult(): GeneratedAnalysis<'areas'> {
   const source = { path: 'src/main.ts', line: 1, symbol: 'main' };
   const boxes = [
     ['interface', null, 'User interface', 'Lets people explore the application.'],
@@ -10,7 +12,7 @@ export function createAreasResult() {
     ['storage', 'backend', 'Persistence', 'Saves projects and their analyses.'],
     ['queue', 'jobs', 'Job queue', 'Schedules analysis requests.'],
     ['worker', 'jobs', 'Analysis worker', 'Executes the queued request.'],
-  ];
+  ] as const;
 
   return {
     title: 'Application areas', description: 'The interface works with a local backend.',
