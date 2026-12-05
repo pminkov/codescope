@@ -95,6 +95,8 @@ test('Database discovery saves and displays field types, explanations, and citat
       assert.equal(await readFile(join(snapshot, SQL_PATH), 'utf8'), SQL);
       assert.equal(await readFile(join(snapshot, PRISMA_PATH), 'utf8'), PRISMA);
       assert.match(prompt, /Inventory every database, table, and persisted collection/);
+      assert.match(prompt, /Exclude service integrations accessed only through application APIs/);
+      assert.match(prompt, /database-specific operations over HTTP remain in scope/);
       const result = createDatabaseResult();
       if (duplicateField) {
         const fields = result.databases[0].tables[0].fields;

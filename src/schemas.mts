@@ -127,7 +127,10 @@ export const SCHEMAS = {
       name: { ...TEXT, maxLength: 200, pattern: '\\S' },
       type: nullableSchema({ ...TEXT, maxLength: 120, pattern: '\\S' }),
       description: { ...TEXT, maxLength: 800 },
-      sources: { ...arraySchema(SOURCE, 8), minItems: 1 },
+      sources: {
+        ...arraySchema(SOURCE, 8), minItems: 1,
+        description: 'Evidence of a database schema, connection, binding, or direct operation.',
+      },
       tables: arraySchema(objectSchema({
         name: { ...TEXT, maxLength: 300, pattern: '\\S' },
         kind: { type: 'string', enum: ['table', 'collection'] },
