@@ -185,9 +185,14 @@ function renderStorageGroup(
   return /* HTML */ `
     <details class="disk-layout-group" ${open ? 'open' : ''}>
       <summary>
+        <span class="disk-layout-group-title">${escape(name)}</span>
+        <span class="disk-layout-backends">
+          ${Array.from(backends,
+            // Render each backend as its own tag.
+            (backend) => `<span class="disk-layout-backend-tag">${escape(backend)}</span>`,
+          ).join('\n')}
+        </span>
         ${renderIcon('chevron')}
-        <strong>${escape(name)}</strong>
-        <span>${escape([...backends].join(' · '))}</span>
       </summary>
       <div class="disk-layout-group-body">
         <p>${formatText(description)}</p>

@@ -20,6 +20,8 @@
   --brand-echo: #52677f;
   --selected-tab-bg: #303a46;
   --selected-tab-border: #687789;
+  --disk-layout-band-active: #10151d;
+  --disk-layout-backend-tag: #1d252e;
   --action-fill: #273545;
   --action-hover: #324358;
   --action-line: #42566b;
@@ -56,6 +58,8 @@
   --brand-echo: #afc0d3;
   --selected-tab-bg: #d3dbe3;
   --selected-tab-border: #8491a1;
+  --disk-layout-band-active: #d9dee2;
+  --disk-layout-backend-tag: #d6dfe8;
   --action-fill: #dde7f1;
   --action-hover: #d0deec;
   --action-line: #a9bbce;

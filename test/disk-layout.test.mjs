@@ -176,9 +176,14 @@ test('Disk Layout saves scoped and whole-project layouts with source evidence', 
     actionsBusy: false,
   };
   const markup = renderDiskLayoutView(view.diskLayoutAnalyses, scoped, options);
-  assert.match(markup, /class="disk-layout-group" open>/);
-  assert.match(markup, /Local filesystem/);
-  assert.match(markup, /Amazon S3/);
+  const [, summary] = markup.match(
+    /<details class="disk-layout-group" open>\s*<summary>([\s\S]*?)<\/summary>/,
+  );
+  assert.match(summary, /class="disk-layout-group-title">Publish reports<\/span>/);
+  const backendTags = Array.from(summary.matchAll(/class="disk-layout-backend-tag">([^<]+)/g),
+    // Verify the backend tags appear in the same order as their destinations.
+    ([, label]) => label);
+  assert.deepEqual(backendTags, ['Local filesystem', 'Amazon S3']);
   assert.ok(markup.includes(`<code>${S3_ROOT}</code>`));
   assert.match(markup, /<code>latest<\/code>/);
   assert.match(markup, /<code>latest\/<\/code>[\s\S]+<code>{date}\/<\/code>/);
