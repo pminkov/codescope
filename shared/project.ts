@@ -6,8 +6,8 @@ import type { CodeScanInventory, DirectoryNode } from './code-scan.js';
 
 export type JobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 export type JobStage = AnalysisStage | 'queued' | 'indexing' | 'ready';
-export type AssistantId = 'codex' | 'claude';
-export type AssistantName = 'Codex' | 'Claude Code';
+export type AssistantId = 'codex' | 'claude' | 'antigravity';
+export type AssistantName = 'Codex' | 'Claude Code' | 'Antigravity';
 
 export interface AssistantCheck {
   id: AssistantId;

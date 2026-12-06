@@ -2,7 +2,9 @@ import type {
   AnalysisMetadata, CitationExcerpt, ClassDiagramAction, ClassDiagramState,
 } from '../shared/analysis.js';
 import type { DirectoryNode, FileNode, ScanProgress } from '../shared/code-scan.js';
-import type { AssistantStatus, JobPromptFile, JobPrompts, StorageSettings } from '../shared/project.js';
+import type {
+  AssistantId, AssistantName, AssistantStatus, JobPromptFile, JobPrompts, StorageSettings,
+} from '../shared/project.js';
 import type {
   Architecture, AreaAnalysis, BrowserComparison, BrowserJob, BrowserProject, ClassAnalysis,
   JsonSchemaAnalysis, NounAnalysis, Presentation, ProjectSummary, Sequence,
@@ -2839,10 +2841,21 @@ async function loadAssistantPicker(dialog: HTMLDialogElement) {
   options.inert = true;
   status.textContent = 'Checking assistants…';
 
+  const ASSISTANT_LABELS: Record<AssistantId, AssistantName> = {
+    codex: 'Codex',
+    claude: 'Claude Code',
+    antigravity: 'Antigravity',
+  };
+
   // Reflect only choices that can start a local CLI session.
   function displayAssistants(state: AssistantStatus) {
     savedSelection = state.selected;
-    for (const radio of radios) radio.checked = radio.value === savedSelection;
+    for (const radio of radios) {
+      const isReady = state.ready.includes(radio.value as AssistantId);
+      radio.checked = radio.value === savedSelection;
+      radio.disabled = !isReady;
+      if (radio.parentElement) radio.parentElement.hidden = !isReady;
+    }
     options.hidden = state.ready.length < 2;
     options.inert = false;
     for (const check of state.checks) {
@@ -2855,7 +2868,7 @@ async function loadAssistantPicker(dialog: HTMLDialogElement) {
     }
     info.disabled = false;
     if (state.ready.length === 1) {
-      status.textContent = state.selected === 'codex' ? 'Codex' : 'Claude Code';
+      status.textContent = state.selected ? ASSISTANT_LABELS[state.selected] : state.message;
     } else {
       status.textContent = savedSelection ? '' : state.message;
     }

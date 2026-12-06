@@ -28,6 +28,7 @@ export type AssistantRunner = (options: AssistantRunOptions) => Promise<unknown>
 
 interface AssistantProcessOptions extends AssistantRunOptions {
   args?: string[];
+  input?: string;
   name?: AssistantName;
   command?: string;
 }
@@ -63,14 +64,46 @@ export const DEFAULT_CODEX = process.env.CODESCOPE_CODEX_BIN || 'codex';
 
 export const DEFAULT_CLAUDE = process.env.CODESCOPE_CLAUDE_BIN || 'claude';
 
+export const DEFAULT_ANTIGRAVITY = process.env.CODESCOPE_ANTIGRAVITY_BIN || 'agy';
+
+const ANTIGRAVITY_READ_ONLY_SETTINGS = JSON.stringify({
+  agentMode: '',
+  toolPermission: 'request-review',
+  artifactReviewPolicy: 'always-proceed',
+  allowNonWorkspaceAccess: false,
+  enableTerminalSandbox: true,
+  disableSlashCommands: true,
+  permissions: {
+    deny: [
+      'write_file(*)',
+      'command(*)',
+      'read_url(*)',
+      'execute_url(*)',
+      'download_url(*)',
+      'mcp(*)',
+    ],
+  },
+});
+
 // Check the configured executable and retain its invocation for Settings.
 async function checkAssistant(id: AssistantId, executable: string, args: string[]) {
   const command = [executable, ...args];
   try {
-    const { stdout } = await exec(executable, args, { timeout: 10000, maxBuffer: 16384 });
+    const { stdout } = await exec(executable, args, { timeout: 15000, maxBuffer: 65536 });
     if (id === 'codex') return { id, command, ready: true, result: 'Signed in (exit code 0).' };
 
     const response: unknown = JSON.parse(stdout);
+    if (id === 'antigravity') {
+      const status = isRecord(response) ? response.status : undefined;
+      if (typeof status !== 'string') throw new Error('Unexpected authentication response.');
+      const ready = status === 'SUCCESS';
+      const detail = isRecord(response) && typeof response.error === 'string' &&
+          response.error.trim()
+        ? response.error.trim()
+        : `Returned status: ${status}.`;
+      return { id, command, ready, result: ready ? 'Returned status: SUCCESS.' : detail };
+    }
+
     const loggedIn = isRecord(response) ? response.loggedIn : undefined;
     if (typeof loggedIn !== 'boolean') throw new Error('Unexpected authentication response.');
     return { id, command, ready: loggedIn, result: `Returned loggedIn: ${loggedIn}.` };
@@ -85,17 +118,21 @@ async function checkAssistant(id: AssistantId, executable: string, args: string[
   }
 }
 
-// Run both sign-in checks concurrently and share their results with the picker.
+// Run all sign-in checks concurrently and share their results with the picker.
 export function checkAssistants() {
   return Promise.all([
     checkAssistant('codex', DEFAULT_CODEX, ['login', 'status']),
     checkAssistant('claude', DEFAULT_CLAUDE, ['auth', 'status', '--json']),
+    checkAssistant('antigravity', DEFAULT_ANTIGRAVITY, ['usage', '--json']),
   ]);
 }
 
 // Identify the CLI handling an analysis or Ask request.
 export function assistantName(run: AssistantRunner): AssistantName | null {
-  return run === runClaude ? 'Claude Code' : run === runCodex ? 'Codex' : null;
+  if (run === runClaude) return 'Claude Code';
+  if (run === runCodex) return 'Codex';
+  if (run === runAntigravity) return 'Antigravity';
+  return null;
 }
 
 // Start Claude with read-only tools confined to the staged source snapshot.
@@ -108,6 +145,27 @@ export async function runClaude(options: AssistantRunOptions) {
   ];
   return new AssistantProcess({ ...options, command: DEFAULT_CLAUDE, args, name: 'Claude Code' })
     .run();
+}
+
+// Start Antigravity with read-only permissions confined to the staged source snapshot.
+export function runAntigravity(options: AssistantRunOptions) {
+  const args = [
+    '--input-format', 'stream-json',
+    '--output-format', 'stream-json',
+    '--json-schema', options.schemaPath,
+    '--add-dir', resolve(options.root),
+    '--disable-slash-commands',
+    '--sandbox',
+    '--settings', ANTIGRAVITY_READ_ONLY_SETTINGS,
+  ];
+  const input = `${JSON.stringify({ event: 'user', message: { content: options.prompt } })}\n`;
+  return new AssistantProcess({
+    ...options,
+    command: DEFAULT_ANTIGRAVITY,
+    args,
+    input,
+    name: 'Antigravity',
+  }).run();
 }
 
 // Copy bounded indexed text into a read-only snapshot, prioritizing a requested scope.
@@ -760,16 +818,19 @@ class AssistantProcess {
     // Allow callers to omit progress reporting.
     onProgress = () => {},
     args,
+    input,
     name = 'Codex',
     command = DEFAULT_CODEX,
     timeoutMs = DEFAULT_STAGE_TIMEOUT_MS,
   }: AssistantProcessOptions) {
-    this.#options = { root, schemaPath, prompt, signal, onProgress, args, name, command, timeoutMs };
+    this.#options = {
+      root, schemaPath, prompt, signal, onProgress, args, input, name, command, timeoutMs,
+    };
   }
 
   // Launch the CLI and send the prompt after wiring its result handlers.
   run() {
-    const { root, schemaPath, prompt, signal, args, command } = this.#options;
+    const { root, schemaPath, prompt, signal, args, input, command } = this.#options;
 
     return new Promise<unknown>(
       // Reject an aborted or failed launch through the same result promise.
@@ -797,7 +858,7 @@ class AssistantProcess {
         );
         this.#result = { resolve: resolveResult, reject };
         this.#watchProcess(this.#child);
-        this.#child.stdin.end(prompt);
+        this.#child.stdin.end(input ?? prompt);
       },
     );
   }
@@ -885,7 +946,12 @@ class AssistantProcess {
       return;
     }
 
-    if (!isRecord(event) || typeof event.type !== 'string') return;
+    if (!isRecord(event)) return;
+    if (typeof event.event === 'string') {
+      this.#consumeAntigravityEvent(event);
+      return;
+    }
+    if (typeof event.type !== 'string') return;
     const { onProgress } = this.#options;
     const item = isRecord(event.item) ? event.item : {};
     const error = isRecord(event.error) ? event.error : {};
@@ -917,6 +983,46 @@ class AssistantProcess {
     if (event.type === 'turn.started') onProgress('Codex is inspecting the source snapshot…');
   }
 
+  // Read one Antigravity stream-json event and record progress, errors, or final output.
+  #consumeAntigravityEvent(event: Record<string, unknown>) {
+    const eventName = String(event.event);
+    const { onProgress } = this.#options;
+    const step = isRecord(event.step_update) ? event.step_update : null;
+    const result = isRecord(event.result) ? event.result : null;
+    const itemType = step && typeof step.tool_name === 'string'
+      ? step.tool_name
+      : step && typeof step.step_type === 'string'
+        ? step.step_type
+        : undefined;
+
+    this.#lastEvent = {
+      type: eventName.slice(0, 80),
+      itemType: itemType?.slice(0, 80),
+      timestamp: new Date().toISOString(),
+    };
+    if (eventName === 'init') onProgress('Antigravity is inspecting the source snapshot…');
+    if (eventName === 'step_update' && step && step.step_type === 'tool') {
+      if (step.state === 'ACTIVE') {
+        this.#commandsStarted++;
+        onProgress('Inspecting relevant source files…');
+      }
+      if (step.state === 'DONE') {
+        this.#commandsCompleted++;
+        onProgress('Reading and tracing source files…');
+      }
+    }
+    if (eventName === 'result' && result) {
+      if (result.status !== 'SUCCESS') {
+        const status = typeof result.status === 'string' && result.status ? result.status : 'ERROR';
+        this.#eventFailure = result.error || `Antigravity ended with status ${status}.`;
+      } else if (result.structured_output !== undefined) {
+        this.#finalMessage = JSON.stringify(result.structured_output);
+      } else if (typeof result.response === 'string') {
+        this.#finalMessage = result.response;
+      }
+    }
+  }
+
   // Parse the final result or attach diagnostics to the failure after process exit.
   #handleClose(code: number | null, exitSignal: NodeJS.Signals | null) {
     this.#consumeEvent(this.#pending);
@@ -938,7 +1044,7 @@ class AssistantProcess {
       exitCode: code,
       exitSignal,
       lastEvent: this.#lastEvent,
-      ...(name === 'Codex' && {
+      ...((name === 'Codex' || name === 'Antigravity') && {
         commandsStarted: this.#commandsStarted,
         commandsCompleted: this.#commandsCompleted,
       }),

@@ -285,6 +285,10 @@
                 <input type="radio" name="settings-assistant" value="claude">
                 <span>Claude Code</span>
               </label>
+              <label>
+                <input type="radio" name="settings-assistant" value="antigravity">
+                <span>Antigravity</span>
+              </label>
             </div>
             <p data-assistant-status role="status"></p>
             <button
@@ -438,6 +442,19 @@
               >Copy</button>
             </dd>
             <dd id="claude-check-result"></dd>
+          </div>
+          <div>
+            <dt>Antigravity</dt>
+            <dd class="settings-location">
+              <code id="antigravity-check-command"></code>
+              <button
+                type="button"
+                class="button"
+                data-copy-command="antigravity-check-command"
+                aria-label="Copy Antigravity command"
+              >Copy</button>
+            </dd>
+            <dd id="antigravity-check-result"></dd>
           </div>
         </dl>
         <p id="command-copy-status" class="settings-status" role="status"></p>

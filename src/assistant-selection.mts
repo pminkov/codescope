@@ -1,8 +1,16 @@
 import { resolve } from 'node:path';
 import type { AssistantId, AssistantStatus } from '../shared/project.js';
 import { fail } from './project-index.mjs';
-import { checkAssistants, runClaude, runCodex, type AssistantRunner } from './runner.mjs';
+import {
+  checkAssistants, runAntigravity, runClaude, runCodex, type AssistantRunner,
+} from './runner.mjs';
 import { readJson, writeJson } from './storage-format.mjs';
+
+const ASSISTANT_RUNNERS: Record<AssistantId, AssistantRunner> = {
+  codex: runCodex,
+  claude: runClaude,
+  antigravity: runAntigravity,
+};
 
 // Resolve and persist the assistant choice shared by analysis jobs and Ask.
 export class AssistantSelection {
@@ -30,7 +38,7 @@ export class AssistantSelection {
     ) ?? null;
     const message = selected ? 'Assistant ready.' : ready.length
       ? 'Choose an AI assistant for analyses and Ask.'
-      : 'Install and sign in to Codex or Claude Code.';
+      : 'Install and sign in to Codex, Claude Code, or Antigravity.';
 
     return { ready, selected, message, checks };
   }
@@ -54,6 +62,6 @@ export class AssistantSelection {
 
     const { selected, message } = await getStatus();
     if (!selected) throw fail(message + ' Open Settings to choose an assistant.');
-    return selected === 'claude' ? runClaude : runCodex;
+    return ASSISTANT_RUNNERS[selected];
   }
 }

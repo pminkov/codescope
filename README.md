@@ -6,9 +6,9 @@
 </h1>
 
 <p align="center">
-  CodeScope uses Codex or Claude Code to turn a local repository into diagrams and walkthroughs.
+  CodeScope uses Codex, Claude Code, or Antigravity to turn a local repository into diagrams and walkthroughs.
   CodeScope keeps your data private, storing it only locally.
-  When you run an analysis or use Ask, your AI service (OpenAI or Anthropic) receives prompts
+  When you run an analysis or use Ask, your AI service (OpenAI, Anthropic, or Google) receives prompts
   and some of your code.
 </p>
 
@@ -76,10 +76,11 @@ npm start
 
 Open [127.0.0.1:4310](http://127.0.0.1:4310) and add a project using its absolute path.
 
-For AI analyses and **Ask**, install the [Codex CLI](https://developers.openai.com/codex/cli/) or
-[Claude Code](https://code.claude.com/docs/en/overview) with support for `--restricted`.
-Put the CLI on your `PATH` and sign in with `codex login` or `claude auth login`.
-If both CLIs are signed in, choose an **AI assistant** in **Settings**.
+For AI analyses and **Ask**, install the [Codex CLI](https://developers.openai.com/codex/cli/),
+[Claude Code](https://code.claude.com/docs/en/overview) with support for `--restricted`, or the
+[Antigravity CLI](https://antigravity.google/docs/cli/reference) (`agy`).
+Put the CLI on your `PATH` and sign in (`codex login`, `claude auth login`, or run `agy`).
+If more than one CLI is signed in, choose an **AI assistant** in **Settings**.
 
 To get a desktop alert while working elsewhere, open **Settings → Desktop notifications**
 and check **Notify me when an analysis finishes**. Allow notifications in your browser
@@ -98,6 +99,7 @@ CODESCOPE_DATA_DIR="/path/to/data" PORT=4311 npm start
 - `CODESCOPE_DATA_DIR` sets the folder for saved projects and analyses (default `.codescope/`).
 - `CODESCOPE_CLAUDE_BIN` selects the Claude Code executable (default `claude`).
 - `CODESCOPE_CODEX_BIN` selects the Codex executable (default `codex`).
+- `CODESCOPE_ANTIGRAVITY_BIN` selects the Antigravity CLI executable (default `agy`).
 - `PORT` sets the local port (default `4310`).
 
 Open **Settings** in the toolbar to see and copy the active data folder.
