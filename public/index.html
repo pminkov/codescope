@@ -451,6 +451,22 @@
         </dl>
       </div>
     </dialog>
+    <dialog
+      id="scan-help-dialog"
+      aria-labelledby="scan-help-title"
+      aria-describedby="scan-help-description"
+      closedby="any"
+    >
+      <form method="dialog" class="source-heading">
+        <h2 id="scan-help-title">How Code Scan works</h2>
+        <button class="icon-button" aria-label="Close Code Scan help" autofocus>×</button>
+      </form>
+      <div class="node-dialog-body" id="scan-help-description">
+        CodeScope reads your project files to count source files and lines. It uses local
+        parsers to find functions, classes, and methods in supported languages. The scan
+        runs on your machine without sending source code to an AI service.
+      </div>
+    </dialog>
     <dialog id="scan-languages-dialog" aria-labelledby="scan-languages-title" closedby="any">
       <form method="dialog" class="source-heading">
         <h2 id="scan-languages-title">Files and lines by language</h2>

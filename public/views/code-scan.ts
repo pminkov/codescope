@@ -10,7 +10,12 @@ import {
 const CODE_SCAN_LABEL = /* HTML */ `
   <div class="scan-heading-label">
     <span class="eyebrow">CODE SCAN</span>
-    <span class="scan-note" role="note">Runs locally without AI</span>
+    <button
+      type="button"
+      class="scan-note"
+      aria-haspopup="dialog"
+      aria-controls="scan-help-dialog"
+    >Runs locally without AI</button>
   </div>
 `;
 
@@ -163,7 +168,7 @@ export function renderCodeScan(
     <div class="workspace scan-workspace">
       <aside class="sidebar" aria-label="Code Scan directories">
         <div class="sidebar-heading">
-          <h2>Directories</h2>
+          <h2>Code Scan</h2>
         </div>
         <div class="scan-summary" aria-label="Project source totals">
           <span class="eyebrow">PROJECT TOTALS</span>

@@ -48,7 +48,18 @@ body { margin: 0; background: var(--bg); color: var(--text); font-size: 1rem; li
   animation: breathe 1.5s ease-in-out infinite alternate;
 }
 #ask-launcher-activity.is-ready { background: var(--success); }
-#ask-panel { display: flex; flex-direction: column; width: min(460px, calc(100vw - 36px)); height: min(690px, calc(100dvh - 110px)); margin-bottom: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: 0 12px 48px var(--shadow); overflow: hidden; }
+#ask-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, calc(100vw - 36px));
+  height: min(690px, calc(100dvh - 110px));
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 12px 48px var(--shadow);
+  overflow: hidden;
+}
 #ask-panel[hidden], #ask-widget [hidden] { display: none; }
 .ask-heading { display: flex; align-items: center; gap: 10px; padding: 17px 18px 12px; flex-shrink: 0; }
 .ask-heading > div { flex: 1; }
@@ -346,6 +357,11 @@ kbd { color: var(--faint); border: 1px solid var(--border); border-radius: 3px; 
   color: var(--text);
   font-size: .8125rem;
   line-height: 1.35;
+}
+button.scan-note:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  text-decoration: underline;
 }
 .scan-content { padding: var(--analysis-content-padding); min-width: 0; }
 .scan-summary { margin: 18px 4px 4px; padding: 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; }
@@ -1958,7 +1974,7 @@ button.class-detail-connection-name:hover, .class-detail-connection-toggle:hover
 
 /* Keep metadata readable in compact dialogs with scrollable bodies. */
 #project-info-dialog, #last-analysis-dialog, #settings-dialog, #assistant-checks-dialog,
-#scan-languages-dialog, #notification-help-dialog {
+#scan-languages-dialog, #notification-help-dialog, #scan-help-dialog {
   width: min(620px, calc(100vw - 32px));
   height: fit-content;
   max-height: calc(100dvh - 48px);
@@ -1966,13 +1982,13 @@ button.class-detail-connection-name:hover, .class-detail-connection-toggle:hover
 }
 #project-info-dialog .source-heading, #settings-dialog .source-heading,
 #last-analysis-dialog .source-heading, #scan-languages-dialog .source-heading,
-#notification-help-dialog .source-heading {
+#notification-help-dialog .source-heading, #scan-help-dialog .source-heading {
   flex-shrink: 0;
 }
 #project-info-dialog .source-heading { align-items: flex-start; }
 #project-info-dialog .source-heading > div { min-width: 0; }
 #project-info-title, #last-analysis-title, #settings-title, #new-analysis-title, #demo-notice-title,
-#scan-languages-title, #notification-help-title {
+#scan-languages-title, #notification-help-title, #scan-help-title {
   font: 550 1.4rem/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 

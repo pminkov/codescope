@@ -3210,6 +3210,11 @@ document.addEventListener('click', (event) => {
     return;
   }
 
+  if (target.closest('[aria-controls="scan-help-dialog"]')) {
+    requireElement<HTMLDialogElement>('#scan-help-dialog').showModal();
+    return;
+  }
+
   if (target.closest('[aria-controls="scan-languages-dialog"]')) {
     if (data?.id !== currentRoute().id || currentRoute().tab !== 'code-scan') return;
     scanLanguagesDialog.dataset.route = currentRouteLocation();

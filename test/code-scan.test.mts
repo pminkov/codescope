@@ -493,7 +493,11 @@ test('Code Scan renderer escapes content and exposes accessible directory and so
   assert.doesNotMatch(empty, /aria-controls="scan-languages-dialog"/);
   assert.match(html.trimStart(), /^<div class="workspace scan-workspace">/);
   for (const view of [html, empty]) {
+    assert.match(view, /<h2>Code Scan<\/h2>/);
     const article = requireValue(view.match(/<article\b[^>]*>([\s\S]*?)<\/article>/))[1];
-    assert.match(article, /CODE SCAN<\/span>\s*<span[^>]+role="note">Runs locally without AI/);
+    assert.match(
+      article,
+      /<button[^>]+aria-controls="scan-help-dialog"\s*>Runs locally without AI<\/button>/,
+    );
   }
 });
