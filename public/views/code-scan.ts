@@ -20,7 +20,8 @@ const CODE_SCAN_LABEL = /* HTML */ `
 `;
 
 // Link a symbol to its current source line using the shared source preview dialog.
-function renderSymbolLink(file: ScannedFile, symbol: SourceSymbol) {
+function renderSymbolLink(file: ScannedFile, symbol: SourceSymbol, includeLine = true) {
+  const line = includeLine ? `<span class="scan-line">L${symbol.line}</span>` : '';
   return /* HTML */ `
     <button
       type="button"
@@ -28,36 +29,87 @@ function renderSymbolLink(file: ScannedFile, symbol: SourceSymbol) {
       data-source="${escape(file.path)}"
       data-line="${symbol.line}"
       data-symbol="${escape(symbol.name)}"
-    ><code>${escape(symbol.name)}</code><span class="scan-line">L${symbol.line}</span></button>
+    ><code>${escape(symbol.name)}</code>${line}</button>
+  `;
+}
+
+// Describe the count of direct members shown beneath a collapsible type declaration.
+function formatMemberCount(children: SourceSymbol[]) {
+  const allFunctions = children.every(
+    // Prefer "methods" when every direct child is a function declaration.
+    (child) => child.kind === 'function',
+  );
+  const noun = allFunctions ? 'method' : 'member';
+  return `${children.length.toLocaleString()} ${children.length === 1 ? noun : noun + 's'}`;
+}
+
+// Render a type's aligned source link, member disclosure control, and line number.
+function renderCollapsibleSymbolHeader(
+  file: ScannedFile, symbol: SourceSymbol, membersId: string,
+) {
+  const memberCount = formatMemberCount(symbol.children);
+  const toggleLabel = `${symbol.name}, ${memberCount}`;
+
+  return /* HTML */ `
+    <div class="scan-symbol-row">
+      ${renderSymbolLink(file, symbol, false)}
+      <button
+        type="button"
+        class="scan-symbol-toggle"
+        data-scan-toggle="${escape(toggleLabel)}"
+        aria-expanded="true"
+        aria-controls="${membersId}"
+        aria-label="Collapse ${escape(toggleLabel)}"
+      >
+        <span>${memberCount}</span>
+        ${renderIcon('chevron')}
+      </button>
+      <span class="scan-line">L${symbol.line}</span>
+    </div>
   `;
 }
 
 // Place a type's members or a function's nested declarations beneath its source link.
-function renderSymbol(file: ScannedFile, symbol: SourceSymbol): string {
-  const link = renderSymbolLink(file, symbol);
-  const children = symbol.children.length ? renderSymbols(file, symbol.children) : '';
+function renderSymbol(
+  file: ScannedFile, symbol: SourceSymbol, nextId: { value: number },
+): string {
   const isClass = symbol.kind === 'class';
+  const hasChildren = symbol.children.length > 0;
+
+  if (isClass && hasChildren) {
+    const membersId = `scan-members-${++nextId.value}`;
+    const children = renderSymbols(file, symbol.children, nextId, membersId);
+
+    return /* HTML */ `
+      <li class="scan-symbol scan-class">
+        <span class="scan-symbol-kind">type</span>
+        <div>
+          ${renderCollapsibleSymbolHeader(file, symbol, membersId)}
+          ${children}
+        </div>
+      </li>
+    `;
+  }
+
+  const link = renderSymbolLink(file, symbol);
+  const children = hasChildren ? renderSymbols(file, symbol.children, nextId) : '';
 
   return /* HTML */ `
     <li class="scan-symbol scan-${symbol.kind}">
       <span class="scan-symbol-kind">${isClass ? 'type' : 'fn'}</span>
-      <div>
-        ${isClass ? /* HTML */ `
-          <details open>
-            <summary>${link}</summary>
-            ${children || '<p class="scan-empty">No declared methods.</p>'}
-          </details>
-        ` : link + children}
-      </div>
+      <div>${link}${children}</div>
     </li>
   `;
 }
 
 // Render nested classes and named functions without flattening their ownership.
-function renderSymbols(file: ScannedFile, symbols: SourceSymbol[]) {
-  return `<ul class="scan-symbols">${symbols.map(
+function renderSymbols(
+  file: ScannedFile, symbols: SourceSymbol[], nextId: { value: number }, id = '',
+) {
+  const idAttr = id ? ` id="${id}"` : '';
+  return `<ul${idAttr} class="scan-symbols">${symbols.map(
     // Class methods and nested named functions stay beneath their containing symbol.
-    (symbol) => renderSymbol(file, symbol),
+    (symbol) => renderSymbol(file, symbol, nextId),
   ).join('')}</ul>`;
 }
 
@@ -87,7 +139,7 @@ function renderFileName(file: Pick<FileNode, 'path' | 'name' | 'readable'>) {
 }
 
 // Show a source file's counts, declarations, and scan status.
-function renderScanFile(file: ScannedFile) {
+function renderScanFile(file: ScannedFile, nextId: { value: number }) {
   const status = scanStatus(file);
   return /* HTML */ `
     <section class="scan-file">
@@ -104,7 +156,7 @@ function renderScanFile(file: ScannedFile) {
         </div>
       </header>
       ${status ? `<p class="scan-status">${escape(status)}</p>` : ''}
-      ${file.symbols.length ? renderSymbols(file, file.symbols) : file.status === 'complete'
+      ${file.symbols.length ? renderSymbols(file, file.symbols, nextId) : file.status === 'complete'
         ? '<p class="scan-empty">No named functions or classes declared in this file.</p>' : ''}
     </section>
   `;
@@ -118,13 +170,17 @@ function renderDirectoryFiles({ files, hasHiddenFiles }: ScanDirectoryView) {
     if ('symbols' in file) sourceFiles.push(file);
     else otherFiles.push(file);
   }
+  const nextId = { value: 0 };
 
   return /* HTML */ `
     ${sourceFiles.length ? /* HTML */ `
       <p class="scan-count-note">
         Line counts include comments and blank lines. Select a linked name to open its source.
       </p>
-      <div class="scan-files">${sourceFiles.map(renderScanFile).join('')}</div>
+      <div class="scan-files">${sourceFiles.map(
+        // Share one ID counter across files so member disclosure controls stay unique.
+        (file) => renderScanFile(file, nextId),
+      ).join('')}</div>
     ` : hasHiddenFiles ? /* HTML */ `
       <span class="scan-note" role="note">No source files match the selected languages.</span>
     ` : /* HTML */ `

@@ -501,3 +501,40 @@ test('Code Scan renderer escapes content and exposes accessible directory and so
     );
   }
 });
+
+// Keep class member disclosure controls inline, accessible, and absent for empty types.
+test('Code Scan renders inline member toggles only for types with members', () => {
+  const codeScanner = new CodeScanner();
+
+  // Build scanned file entries with mixed empty types, method classes, and nested types.
+  const sourceFile = (path: string, content: string): FileNode => ({
+    type: 'file', name: path.split('/').at(-1) ?? path, path, readable: true,
+    codeScan: codeScanner.scanFile(path, content),
+  });
+
+  const tree = folder('', [
+    sourceFile(
+      'queue.ts',
+      'interface EmptyJob {}\nclass Queue { enqueue() {} dequeue() {} }\n',
+    ),
+    sourceFile(
+      'outer.java',
+      'class Outer { class Inner { void run() {} } void start() {} }\n',
+    ),
+  ]);
+  const html = renderFolder({ tree, codeScan: buildCodeScan(tree) }, '');
+  assert.doesNotMatch(html, /<details\b|No declared methods\./);
+
+  const toggles = [...html.matchAll(/data-scan-toggle="([^"]+)"[\s\S]*?aria-controls="([^"]+)"/g)];
+  assert.deepEqual(toggles.map(
+    // Pair each disclosure label with its target member list ID.
+    (match) => [match[1], match[2]],
+  ), [
+    ['Queue, 2 methods', 'scan-members-1'],
+    ['Outer, 2 members', 'scan-members-2'],
+    ['Inner, 1 method', 'scan-members-3'],
+  ]);
+  for (const [, , id] of toggles) {
+    assert.match(html, new RegExp(`<ul id="${id}" class="scan-symbols">`));
+  }
+});

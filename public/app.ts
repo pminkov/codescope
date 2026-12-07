@@ -3240,6 +3240,19 @@ document.addEventListener('click', (event) => {
     });
   }
 
+  const scanToggle = target.closest<HTMLButtonElement>('button[data-scan-toggle]');
+  if (scanToggle) {
+    const members = document.getElementById(scanToggle.getAttribute('aria-controls') ?? '');
+    if (members) {
+      members.hidden = !members.hidden;
+      const expanded = !members.hidden;
+      scanToggle.setAttribute('aria-expanded', String(expanded));
+      const label = scanToggle.dataset.scanToggle || 'members';
+      scanToggle.setAttribute('aria-label', `${expanded ? 'Collapse' : 'Expand'} ${label}`);
+    }
+    return;
+  }
+
   const source = target.closest<HTMLButtonElement>('[data-source], [data-citation-id]');
   if (source && !source.disabled) {
     const { path, source: file, line, symbol, endLine, citationId } = source.dataset;
