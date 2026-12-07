@@ -10,8 +10,17 @@ import { renderSourceDisclosure, renderSourceList } from '../ui/source-links.js'
 type CatalogClass = ClassAnalysis['classes'][number];
 type ClassRelationship = ClassAnalysis['relationships'][number];
 type ClassRelationshipKind = ClassRelationship['kind'];
-type ClassMarkerScope = 'class' | 'class-help' | 'class-detail';
+type ClassMarkerScope = 'class' | 'class-help' | 'class-detail' | 'class-trail';
 type ClassGraph = ReturnType<typeof getClassDiagram>;
+
+export interface ClassDetailsTrailStep {
+  id: string;
+  name: string;
+  connection?: {
+    kind: ClassRelationshipKind;
+    reversed: boolean;
+  };
+}
 
 const CLASS_CONNECTION_DIRECTIONS = ['From', 'To'] as const;
 type ClassConnectionDirection = (typeof CLASS_CONNECTION_DIRECTIONS)[number];
@@ -473,7 +482,7 @@ function renderClassConnectionArrow(kind: ClassRelationshipKind) {
   `;
 }
 
-// Render the compact controls, class link, UML arrow, and disclosure for one connection.
+// Render the pin control, class link, UML arrow, and row disclosure for one connection.
 function renderClassConnectionRow(
   { entry, relationship }: RelatedClassConnection, direction: ClassConnectionDirection,
   { currentId, pinned, expanded, busy }: ClassConnectionOptions,
@@ -482,33 +491,13 @@ function renderClassConnectionRow(
   const detailsId = `class-connection-details-${escape(id)}`;
   const isExpanded = expanded.has(id);
   const evidence = renderSourceList(sources);
-  const label = CLASS_RELATIONSHIPS[kind].label;
   const classLabel = `${direction} ${entry.name}`;
-  const detailsLabel = `Details for ${label.toLowerCase()} ${direction.toLowerCase()} ` +
-    entry.name;
   const className = `<strong>${escape(entry.name)}</strong>`;
   const isFrom = direction === 'From';
   const pin = entry.id === currentId
     ? ''
     : renderClassConnectionPin(entry, id, pinned.has(entry.id), busy);
-  const toggle = /* HTML */ `
-    <button
-      type="button"
-      class="class-detail-connection-toggle"
-      data-class-connection-details="${escape(id)}"
-      aria-label="${escape(detailsLabel)}"
-      aria-expanded="${isExpanded}"
-      aria-controls="${detailsId}"
-      title="Connection details"
-    >
-      ${renderIcon('down')}
-    </button>
-  `;
-  const controls = /* HTML */ `
-    <div class="class-detail-connection-controls">
-      ${isFrom ? `${toggle}${pin}` : `${pin}${toggle}`}
-    </div>
-  `;
+  const controls = `<div class="class-detail-connection-controls">${pin}</div>`;
   const classControl = /* HTML */ `
     <div class="class-detail-connection-class">
       ${entry.id === currentId ? /* HTML */ `
@@ -518,6 +507,7 @@ function renderClassConnectionRow(
           type="button"
           class="class-detail-connection-name"
           data-class-id="${escape(entry.id)}"
+          data-class-connection-id="${escape(id)}"
           aria-label="${escape(classLabel)}"
         >
           ${className}
@@ -529,7 +519,12 @@ function renderClassConnectionRow(
 
   return /* HTML */ `
     <li>
-      <div class="class-detail-connection-row">
+      <div
+        class="class-detail-connection-row"
+        data-class-connection-details="${escape(id)}"
+        aria-expanded="${isExpanded}"
+        aria-controls="${detailsId}"
+      >
         ${isFrom ? `${controls}${classControl}${arrow}` : `${arrow}${classControl}${controls}`}
       </div>
       <div
@@ -537,7 +532,6 @@ function renderClassConnectionRow(
         class="class-detail-connection-body"
         ${isExpanded ? '' : 'hidden'}
       >
-        <p class="class-detail-connection-kind">${label}</p>
         <p class="node-description">${formatText(description)}</p>
         ${evidence}
       </div>
@@ -557,10 +551,7 @@ function renderClassConnectionDirection(
       id="class-connections-${side}"
       class="class-detail-connection-column class-detail-connection-column-${side}"
     >
-      <div class="class-detail-column-heading">
-        <h3>${direction}</h3>
-        <span>${connections.length}</span>
-      </div>
+      <h3 class="class-detail-column-heading">${direction}</h3>
       ${connections.length ? /* HTML */ `
         <ul class="class-detail-connection-list">
           ${connections.map(
@@ -600,6 +591,58 @@ export function renderClassDetails(
         <p class="node-description">No relationships were identified for this class.</p>
       `}
     </section>
+  `;
+}
+
+// Render one compact UML connector in the trail, matching the relationship's actual direction.
+function renderClassTrailConnector(
+  { kind, reversed }: NonNullable<ClassDetailsTrailStep['connection']>,
+) {
+  const { label } = CLASS_RELATIONSHIPS[kind];
+  const path = reversed ? 'M36 8H2' : 'M2 8H36';
+  return /* HTML */ `
+    <button
+      type="button"
+      class="class-details-trail-connector"
+      data-class-relationship="${kind}"
+      aria-haspopup="dialog"
+      aria-controls="class-relationship-dialog"
+      aria-label="Explain ${label.toLowerCase()}"
+      title="${label}"
+    >
+      <svg class="class-lines" width="38" height="16" viewBox="0 0 38 16" aria-hidden="true">
+        ${renderClassConnector(kind, { path, scope: 'class-trail' })}
+      </svg>
+    </button>
+  `;
+}
+
+// Render a clickable breadcrumb trail of visited classes with UML connectors between them.
+export function renderClassDetailsTrail(trail: readonly ClassDetailsTrailStep[]) {
+  if (!trail.length) return '';
+
+  return /* HTML */ `
+    <svg class="class-detail-marker-defs" aria-hidden="true">
+      ${renderClassMarkers('class-trail')}
+    </svg>
+    <ol class="class-details-trail-list">
+      ${trail.map(
+        // Show each visited class followed by the connector taken to reach the next class.
+        (step, index) => /* HTML */ `
+          <li class="class-details-trail-item">
+            <button
+              type="button"
+              class="class-details-trail-class"
+              data-class-trail-index="${index}"
+              aria-label="Return to ${escape(step.name)}"
+            >${escape(step.name)}</button>
+            ${step.connection ? renderClassTrailConnector(step.connection) : /* HTML */ `
+              <span class="class-details-trail-fallback" aria-hidden="true">→</span>
+            `}
+          </li>
+        `,
+      ).join('')}
+    </ol>
   `;
 }
 

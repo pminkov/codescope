@@ -32,7 +32,8 @@ import { renderNounsView, renderNounDetails } from '../public/views/nouns.js';
 import { renderSequencesView, renderSequenceDetails } from '../public/views/sequences.js';
 import { renderArchitectureView, renderNodeDetails } from '../public/views/architecture.js';
 import {
-  getClassDiagram, renderClassDetails, renderClassDetailsActions, renderClassRelationshipHelp,
+  getClassDiagram, renderClassDetails, renderClassDetailsActions, renderClassDetailsTrail,
+  renderClassRelationshipHelp,
 } from '../public/views/classes.js';
 import { renderAllAnalysesView } from '../public/views/all-analyses.js';
 import { renderJobProgress, renderLastAnalysis } from '../public/views/job-progress.js';
@@ -601,8 +602,10 @@ test('class connection columns render From on the left, To on the right, and UML
   assert.match(html, /id="class-connections-from"[\s\S]*id="class-connections-to"/);
   const [, incoming, outgoing] = html.split(/id="class-connections-(?:from|to)"/);
 
-  // From rows place controls and class name on the left with the UML arrow on the right.
-  assert.match(incoming, /<h3>From<\/h3>\s*<span>1<\/span>/);
+  // From rows place pin and class name on the left with the UML arrow on the right.
+  assert.match(incoming, /<h3 class="class-detail-column-heading">From<\/h3>/);
+  assert.doesNotMatch(incoming, /<span>1<\/span>/);
+  assert.doesNotMatch(html, /class-detail-connection-toggle|class-detail-connection-kind/);
   assert.match(
     incoming,
     new RegExp(
@@ -614,21 +617,21 @@ test('class connection columns render From on the left, To on the right, and UML
     ),
   );
   assert.doesNotMatch(incoming, /id="class-connection-details-uses"[^>]*\shidden/);
-  assert.match(incoming, /<p class="class-detail-connection-kind">Dependency<\/p>/);
   assert.match(incoming, /<ul class="source-list">/);
   assert.match(incoming, /data-class-action="remove-class"[^>]*data-class-target="store"/);
 
-  // To rows place the UML arrow on the left followed by the class name and controls.
-  assert.match(outgoing, /<h3>To<\/h3>\s*<span>2<\/span>/);
+  // To rows place the UML arrow on the left followed by the class name and pin.
+  assert.match(outgoing, /<h3 class="class-detail-column-heading">To<\/h3>/);
+  assert.doesNotMatch(outgoing, /<span>2<\/span>/);
   assert.match(
     outgoing,
     new RegExp(
+      'data-class-connection-details="owns"[^>]*aria-expanded="false"[\\s\\S]*' +
       'data-class-relationship="composition"[\\s\\S]*' +
       'marker-start="url\\(#class-detail-diamond\\)"[\\s\\S]*' +
       'data-class-id="service"[^>]*aria-label="To Service"[\\s\\S]*' +
       'data-class-action="pin"[^>]*data-class-target="service"[\\s\\S]*' +
-      'aria-pressed="false"[^>]*>Pin<\\/button>[\\s\\S]*' +
-      'data-class-connection-details="owns"',
+      'aria-pressed="false"[^>]*>Pin<\\/button>',
     ),
   );
   assert.match(outgoing, /data-class-relationship="association"[\s\S]*url\(#class-detail-arrow\)/);
@@ -638,8 +641,8 @@ test('class connection columns render From on the left, To on the right, and UML
 
   const incomingOnly = { ...analysis, relationships: connections.slice(-1) };
   const incomingView = renderClassDetails(incomingOnly, classes[0], graph, false);
-  assert.match(incomingView, /<h3>From<\/h3>\s*<span>1<\/span>/);
-  assert.match(incomingView, /<h3>To<\/h3>\s*<span>0<\/span>/);
+  assert.match(incomingView, /<h3 class="class-detail-column-heading">From<\/h3>/);
+  assert.match(incomingView, /<h3 class="class-detail-column-heading">To<\/h3>/);
   assert.match(incomingView, /No outgoing connections\./);
 
   const firstActions = renderClassDetailsActions(classes[0], graph, false, false);
@@ -649,6 +652,24 @@ test('class connection columns render From on the left, To on the right, and UML
   );
   const visitedActions = renderClassDetailsActions(classes[2], graph, false, true);
   assert.match(visitedActions, /data-class-details-back[\s\S]*Back[\s\S]*data-class-action="pin"/);
+
+  assert.equal(renderClassDetailsTrail([]), '');
+  const trail = renderClassDetailsTrail([
+    { id: 'app', name: 'App', connection: { kind: 'composition', reversed: false } },
+    { id: 'store', name: 'Store', connection: { kind: 'dependency', reversed: true } },
+  ]);
+  assert.match(trail, /id="class-trail-diamond"/);
+  assert.match(
+    trail,
+    new RegExp(
+      'data-class-trail-index="0"[^>]*>App<\\/button>[\\s\\S]*' +
+      'data-class-relationship="composition"[\\s\\S]*d="M2 8H36"[\\s\\S]*' +
+      'marker-start="url\\(#class-trail-diamond\\)"[\\s\\S]*' +
+      'data-class-trail-index="1"[^>]*>Store<\\/button>[\\s\\S]*' +
+      'data-class-relationship="dependency"[\\s\\S]*d="M36 8H2"[\\s\\S]*' +
+      'class="class-dependency-edge"[\\s\\S]*marker-end="url\\(#class-trail-arrow\\)"',
+    ),
+  );
 });
 
 // Keep the analysis and parser branches in order even when their destinations arrive reversed.

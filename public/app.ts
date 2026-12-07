@@ -44,8 +44,8 @@ import {
 } from './views/presentations.js';
 import { renderArchitectureView, renderNodeDetails } from './views/architecture.js';
 import {
-  getClassDiagram, renderClassDetails, renderClassDetailsActions, renderClassesView,
-  renderClassRelationshipHelp,
+  getClassDiagram, renderClassDetails, renderClassDetailsActions, renderClassDetailsTrail,
+  renderClassesView, renderClassRelationshipHelp, type ClassDetailsTrailStep,
 } from './views/classes.js';
 import { renderAllAnalysesView } from './views/all-analyses.js';
 import { renderNewAnalysisView } from './views/new-analysis.js';
@@ -81,6 +81,7 @@ interface ClassDetailsVisit {
   id: string;
   expanded: ReadonlySet<string>;
   scrollTop: number;
+  connection?: ClassDetailsTrailStep['connection'];
 }
 
 interface DemoSnapshot {
@@ -1069,7 +1070,7 @@ function renderClasses(project: BrowserProject) {
 // Capture the open disclosures and scroll position for a class visit.
 function captureClassDetailsVisit(id: string, body: HTMLElement): ClassDetailsVisit {
   const expanded = new Set<string>();
-  const disclosures = body.querySelectorAll<HTMLButtonElement>(
+  const disclosures = body.querySelectorAll<HTMLElement>(
     '[data-class-connection-details][aria-expanded="true"]',
   );
   for (const disclosure of disclosures) {
@@ -1080,12 +1081,29 @@ function captureClassDetailsVisit(id: string, body: HTMLElement): ClassDetailsVi
   return { id, expanded, scrollTop: body.scrollTop };
 }
 
+// Resolve the relationship and direction used when navigating between two classes.
+function resolveClassConnection(
+  analysis: ClassAnalysis, currentId: string, nextId: string, connectionId?: string,
+): ClassDetailsTrailStep['connection'] {
+  const relationship = analysis.relationships.find(
+    // Match the clicked relationship ID first, or fall back to any link between the pair.
+    (item) => connectionId
+      ? item.id === connectionId
+      : (item.from === currentId && item.to === nextId) ||
+        (item.from === nextId && item.to === currentId),
+  );
+  if (!relationship) return undefined;
+
+  return { kind: relationship.kind, reversed: relationship.from !== currentId };
+}
+
 // Open a class's relationships and remember visits made within this dialog.
 function openClassDetails(
   id?: string,
-  { focusConnectionPin, backVisit }: {
+  { focusConnectionPin, backVisit, connectionId }: {
     focusConnectionPin?: string;
     backVisit?: ClassDetailsVisit;
+    connectionId?: string;
   } = {},
 ) {
   if (currentRoute().tab !== 'classes') return;
@@ -1107,14 +1125,32 @@ function openClassDetails(
     // Refreshes preserve the current view without becoming a separate visit.
     const current = captureClassDetailsVisit(currentId, body);
     if (currentId === entry.id) visit = current;
-    else classDetailsHistory.push(current);
+    else {
+      current.connection = resolveClassConnection(analysis, currentId, entry.id, connectionId);
+      classDetailsHistory.push(current);
+    }
   }
 
   const graph = getClassDiagram(analysis);
   const busy = isAnalysisBusy();
+  const classesById = new Map(analysis.classes.map(
+    // Resolve visited class IDs to their display names in the trail.
+    (item) => [item.id, item.name],
+  ));
+  const trail = classDetailsHistory.map(
+    // Preserve the connection taken out of each previously visited class.
+    (item) => ({
+      id: item.id,
+      name: classesById.get(item.id) ?? item.id,
+      connection: item.connection,
+    }),
+  );
   dialog.dataset.route = route;
   dialog.dataset.analysisId = analysis.id;
   dialog.dataset.classId = entry.id;
+  const trailElement = requireElement('#class-details-trail');
+  trailElement.innerHTML = renderClassDetailsTrail(trail);
+  trailElement.hidden = trail.length === 0;
   requireElement('#class-details-title').textContent = entry.name;
   requireElement('#class-diagram-error').textContent = '';
   const actions = requireElement('#class-details-actions');
@@ -1137,14 +1173,16 @@ function openClassDetails(
   } else dialog.showModal();
 }
 
-// Pop the previous class from this dialog's visit history.
-function goBackInClassDetails() {
+// Jump back to a previously visited class in this dialog's history trail.
+function jumpToClassDetailsVisit(index: number) {
   const dialog = requireElement<HTMLDialogElement>('#class-details-dialog');
   if (!dialog.open || dialog.dataset.route !== currentRouteLocation() ||
     dialog.dataset.analysisId !== getSelectedClassesAnalysis()?.id) return;
+  if (!Number.isInteger(index) || index < 0 || index >= classDetailsHistory.length) return;
 
-  const backVisit = classDetailsHistory.pop();
-  if (backVisit) openClassDetails(backVisit.id, { backVisit });
+  const backVisit = classDetailsHistory[index];
+  classDetailsHistory.length = index;
+  openClassDetails(backVisit.id, { backVisit });
 }
 
 // Show the notation guide above the diagram or the already open class details dialog.
@@ -3271,28 +3309,33 @@ document.addEventListener('click', (event) => {
   if (target.closest('[data-analysis-changes]')) openAnalysisChanges();
   const node = target.closest<HTMLButtonElement>('button[data-node]');
   if (node) openNodeDetails(node.dataset.node);
-  const connectionRow = target.closest('.class-detail-connection-row');
-  const rowButton = connectionRow && target.closest('button');
-  // Clicks on the row background use the same disclosure as the Details button.
-  if (connectionRow && (!rowButton || rowButton.hasAttribute('data-class-connection-details'))) {
-    const disclosure = requireElement<HTMLButtonElement>(
-      '[data-class-connection-details]', connectionRow,
-    );
-    const details = document.getElementById(disclosure.getAttribute('aria-controls') ?? '');
+  const connectionRow = target.closest<HTMLElement>('.class-detail-connection-row');
+  // Clicks on the row background toggle the connection's description and sources.
+  if (connectionRow && !target.closest('button')) {
+    const details = document.getElementById(connectionRow.getAttribute('aria-controls') ?? '');
     if (details) {
       details.hidden = !details.hidden;
-      disclosure.setAttribute('aria-expanded', String(!details.hidden));
+      connectionRow.setAttribute('aria-expanded', String(!details.hidden));
     }
     return;
   }
   const relationship = target.closest<HTMLButtonElement>('button[data-class-relationship]');
   if (relationship) openClassRelationshipHelp(relationship.dataset.classRelationship);
+  const trailStep = target.closest<HTMLButtonElement>('button[data-class-trail-index]');
+  if (trailStep) {
+    jumpToClassDetailsVisit(Number(trailStep.dataset.classTrailIndex));
+    return;
+  }
   if (target.closest(CLASS_DETAILS_BACK)) {
-    goBackInClassDetails();
+    jumpToClassDetailsVisit(classDetailsHistory.length - 1);
     return;
   }
   const classCard = target.closest<HTMLButtonElement>('button[data-class-id]');
-  if (classCard) openClassDetails(classCard.dataset.classId);
+  if (classCard) {
+    openClassDetails(classCard.dataset.classId, {
+      connectionId: classCard.dataset.classConnectionId,
+    });
+  }
   if (target.closest('[data-toggle-class-catalog]')) toggleClassCatalog();
   const classEdit = target.closest<HTMLButtonElement>('button[data-class-action]:enabled');
   if (!classEdit) return;
