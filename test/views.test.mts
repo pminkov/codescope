@@ -648,7 +648,7 @@ test('class connection columns render From on the left, To on the right, and UML
     firstActions, /data-class-action="remove-class"[^>]*aria-label="Unpin App"[^>]*>Unpin<\/button>/,
   );
   const visitedActions = renderClassDetailsActions(classes[2], graph, false, true);
-  assert.match(visitedActions, /data-class-details-back>Back<\/button>[\s\S]*data-class-action="pin"/);
+  assert.match(visitedActions, /data-class-details-back[\s\S]*Back[\s\S]*data-class-action="pin"/);
 });
 
 // Keep the analysis and parser branches in order even when their destinations arrive reversed.

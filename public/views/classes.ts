@@ -603,16 +603,25 @@ export function renderClassDetails(
   `;
 }
 
-// Show the previous-class control beside the pin or unpin action.
+// Render the Back and Pin or Unpin controls in the compact bar below the title.
 export function renderClassDetailsActions(
   entry: CatalogClass, graph: ClassGraph, busy: boolean, canGoBack: boolean,
 ) {
   const pin = graph.pinned.has(entry.id)
     ? renderClassEdit('remove-class', 'Unpin', busy, entry.id, `Unpin ${entry.name}`)
     : renderClassEdit('pin', 'Pin', busy, entry.id, `Pin ${entry.name}`);
+
   return /* HTML */ `
     ${canGoBack ? /* HTML */ `
-      <button type="button" class="button" data-class-details-back>Back</button>
+      <button
+        type="button"
+        class="button class-details-back"
+        data-class-details-back
+        aria-label="Back to previous class"
+      >
+        ${renderIcon('arrow')}
+        Back
+      </button>
     ` : ''}
     ${pin}
   `;
