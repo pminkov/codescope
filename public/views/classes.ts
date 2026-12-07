@@ -94,7 +94,7 @@ function renderClassNavigation(
 ) {
   return /* HTML */ `
     <aside class="sidebar" aria-label="Saved Classes analyses">
-      ${renderAnalysisSidebarHeading('classes', 'Saved analyses', { busy: actionsBusy })}
+      ${renderAnalysisSidebarHeading('classes', 'Classes', { busy: actionsBusy })}
       ${analyses.length ? /* HTML */ `
         <nav class="flow-options">
           ${analyses.map(

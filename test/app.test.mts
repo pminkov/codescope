@@ -1732,7 +1732,7 @@ test('Classes draws only pinned classes and saves edits separately', async (cont
     actionsBusy: false,
   };
   const catalog = renderClassesView(view, initial, getClassDiagram(initial), false, options);
-  assert.match(catalog, /<h2>Saved analyses<\/h2>\s*<button[^>]*data-new-analysis="classes"/);
+  assert.match(catalog, /<h2>Classes<\/h2>\s*<button[^>]*data-new-analysis="classes"/);
   assert.match(catalog, /Class catalog/);
   assert.match(catalog, /Isolated/);
   assert.doesNotMatch(catalog, /graph-canvas|data-analysis-action="rerun"/);
