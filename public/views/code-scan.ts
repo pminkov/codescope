@@ -1,4 +1,4 @@
-import type { FileNode, ScannedFile, SourceSymbol } from '../../shared/code-scan.js';
+import type { FileNode, FileScan, ScannedFile, SourceSymbol } from '../../shared/code-scan.js';
 import type { CodeScanView, ScanDirectoryView } from '../code-scan.js';
 import { escapeHtml as escape } from '../content.js';
 import { renderIcon } from '../ui/icons.js';
@@ -20,7 +20,9 @@ const CODE_SCAN_LABEL = /* HTML */ `
 `;
 
 // Link a symbol to its current source line using the shared source preview dialog.
-function renderSymbolLink(file: ScannedFile, symbol: SourceSymbol, includeLine = true) {
+export function renderSymbolLink(
+  file: Pick<ScannedFile, 'path'>, symbol: SourceSymbol, includeLine = true,
+) {
   const line = includeLine ? `<span class="scan-line">L${symbol.line}</span>` : '';
   return /* HTML */ `
     <button
@@ -34,7 +36,7 @@ function renderSymbolLink(file: ScannedFile, symbol: SourceSymbol, includeLine =
 }
 
 // Describe the count of direct members shown beneath a collapsible type declaration.
-function formatMemberCount(children: SourceSymbol[]) {
+export function formatMemberCount(children: SourceSymbol[]) {
   const allFunctions = children.every(
     // Prefer "methods" when every direct child is a function declaration.
     (child) => child.kind === 'function',
@@ -114,7 +116,7 @@ function renderSymbols(
 }
 
 // Explain incomplete inventories rather than presenting them as empty source files.
-function scanStatus(file: ScannedFile) {
+export function scanStatus(file: Pick<FileScan, 'status'>) {
   if (file.status === 'unsupported')
     return 'Symbol extraction is not yet supported for this language. ' +
       'Open the file to inspect its source.';

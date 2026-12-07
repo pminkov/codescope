@@ -688,7 +688,6 @@
             aria-label="Visited classes"
             hidden
           ></nav>
-          <span class="eyebrow">CLASS</span>
           <h2 id="class-details-title"></h2>
         </div>
         <button
@@ -702,6 +701,25 @@
       <div id="class-details-actions"></div>
       <p id="class-diagram-error" role="alert"></p>
       <div id="class-details-body" class="node-dialog-body"></div>
+    </dialog>
+    <dialog
+      id="class-code-scan-dialog"
+      aria-labelledby="class-code-scan-title"
+    >
+      <div class="source-heading">
+        <div class="class-details-heading">
+          <span class="eyebrow">CODE SCAN</span>
+          <h2 id="class-code-scan-title"></h2>
+        </div>
+        <button
+          type="button"
+          id="close-class-code-scan"
+          class="icon-button"
+          aria-label="Close class Code Scan"
+          autofocus
+        >×</button>
+      </div>
+      <div id="class-code-scan-body" class="node-dialog-body"></div>
     </dialog>
     <dialog
       id="class-relationship-dialog"

@@ -32,8 +32,8 @@ import { renderNounsView, renderNounDetails } from '../public/views/nouns.js';
 import { renderSequencesView, renderSequenceDetails } from '../public/views/sequences.js';
 import { renderArchitectureView, renderNodeDetails } from '../public/views/architecture.js';
 import {
-  getClassDiagram, renderClassDetails, renderClassDetailsActions, renderClassDetailsTrail,
-  renderClassRelationshipHelp,
+  findClassSymbols, getClassDiagram, renderClassCodeScan, renderClassDetails,
+  renderClassDetailsActions, renderClassDetailsTrail, renderClassRelationshipHelp,
 } from '../public/views/classes.js';
 import { renderAllAnalysesView } from '../public/views/all-analyses.js';
 import { renderJobProgress, renderLastAnalysis } from '../public/views/job-progress.js';
@@ -652,6 +652,13 @@ test('class connection columns render From on the left, To on the right, and UML
   );
   const visitedActions = renderClassDetailsActions(classes[2], graph, false, true);
   assert.match(visitedActions, /data-class-details-back[\s\S]*Back[\s\S]*data-class-action="pin"/);
+  const sourcedActions = renderClassDetailsActions(
+    { ...classes[0], sources: [REFERENCE] }, graph, false, false,
+  );
+  assert.match(
+    sourcedActions,
+    /data-class-code-scan="app"[^>]*aria-controls="class-code-scan-dialog"[\s\S]*Code Scan/,
+  );
 
   assert.equal(renderClassDetailsTrail([]), '');
   const trail = renderClassDetailsTrail([
@@ -670,6 +677,70 @@ test('class connection columns render From on the left, To on the right, and UML
       'class="class-dependency-edge"[\\s\\S]*marker-end="url\\(#class-trail-arrow\\)"',
     ),
   );
+});
+
+// Reuse scanned file symbols to focus the class Code Scan modal on the class and its methods.
+test('class Code Scan locates the matching declaration and renders its starting line and methods', () => {
+  const entry: ClassAnalysis['classes'][number] = {
+    id: 'store',
+    name: 'ProjectStore',
+    description: 'Persists projects.',
+    sources: [
+      { citationId: 'c1', path: 'src/storage.mts', line: 20, symbol: 'ProjectStore' },
+      { citationId: 'c2', path: 'src/server.mts', line: 5, symbol: 'ProjectStore' },
+    ],
+  };
+  const symbols = [
+    {
+      name: 'Helper', kind: 'class' as const, line: 2, endLine: 10, children: [],
+    },
+    {
+      name: 'ProjectStore',
+      kind: 'class' as const,
+      line: 20,
+      endLine: 45,
+      children: [
+        { name: 'constructor', kind: 'function' as const, line: 22, endLine: 26, children: [] },
+        { name: 'view', kind: 'function' as const, line: 28, endLine: 44, children: [] },
+      ],
+    },
+  ];
+
+  assert.deepEqual(
+    findClassSymbols(entry, 'src/storage.mts', symbols).map(
+      // Check that only the matching class declaration is selected.
+      (symbol) => symbol.name,
+    ),
+    ['ProjectStore'],
+  );
+
+  const html = renderClassCodeScan(entry, [
+    {
+      path: 'src/storage.mts',
+      scan: { language: 'TypeScript', lines: 50, nonBlankLines: 42, symbols, status: 'complete' },
+    },
+    {
+      path: 'src/server.mts',
+      scan: { language: 'TypeScript', lines: 20, nonBlankLines: 18, symbols: [], status: 'complete' },
+    },
+  ]);
+
+  assert.match(html, /data-source="src\/storage\.mts"[^>]*data-line="20"/);
+  assert.match(html, /TypeScript · L20–L45 · 26 lines/);
+  assert.match(html, /<strong>2 methods<\/strong>/);
+  assert.match(html, /<code>ProjectStore<\/code><span class="scan-line">L20<\/span>/);
+  assert.match(html, /<code>constructor<\/code><span class="scan-line">L22<\/span>/);
+  assert.match(html, /<code>view<\/code><span class="scan-line">L28<\/span>/);
+  assert.doesNotMatch(html, /src\/server\.mts|Helper/);
+
+  const unmatched = renderClassCodeScan(entry, [
+    {
+      path: 'src/storage.mts',
+      scan: { language: 'TypeScript', lines: 50, nonBlankLines: 42, symbols: [], status: 'complete' },
+    },
+  ]);
+  assert.match(unmatched, /No matching class declaration found for ProjectStore/);
+  assert.match(unmatched, /data-source="src\/storage\.mts"[^>]*data-line="20"/);
 });
 
 // Keep the analysis and parser branches in order even when their destinations arrive reversed.

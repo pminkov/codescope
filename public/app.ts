@@ -1,7 +1,7 @@
 import type {
   AnalysisMetadata, CitationExcerpt, ClassDiagramAction, ClassDiagramState,
 } from '../shared/analysis.js';
-import type { DirectoryNode, FileNode, ScanProgress } from '../shared/code-scan.js';
+import type { DirectoryNode, FileNode, FileScan, ScanProgress } from '../shared/code-scan.js';
 import type {
   AssistantId, AssistantName, AssistantStatus, JobPromptFile, JobPrompts, StorageSettings,
 } from '../shared/project.js';
@@ -44,8 +44,9 @@ import {
 } from './views/presentations.js';
 import { renderArchitectureView, renderNodeDetails } from './views/architecture.js';
 import {
-  getClassDiagram, renderClassDetails, renderClassDetailsActions, renderClassDetailsTrail,
-  renderClassesView, renderClassRelationshipHelp, type ClassDetailsTrailStep,
+  getClassDiagram, renderClassCodeScan, renderClassDetails, renderClassDetailsActions,
+  renderClassDetailsTrail, renderClassesView, renderClassRelationshipHelp,
+  type ClassCodeScanFile, type ClassDetailsTrailStep,
 } from './views/classes.js';
 import { renderAllAnalysesView } from './views/all-analyses.js';
 import { renderNewAnalysisView } from './views/new-analysis.js';
@@ -118,6 +119,7 @@ let directoryNavigation: DirectoryState = { expanded: new Set(['']), query: '' }
 let scanNavigation: DirectoryState = { expanded: new Set(['']), query: '' };
 const hiddenScanLanguages = new Set<string>();
 let sourceRequest = 0;
+let classCodeScanRequest = 0;
 const detailState = new Map<string, boolean>();
 let diagramObserver: ResizeObserver | undefined;
 let openClassCatalogId: string | undefined;
@@ -1185,6 +1187,68 @@ function jumpToClassDetailsVisit(index: number) {
   openClassDetails(backVisit.id, { backVisit });
 }
 
+// Scan one source file via the server API, or reuse the bundled snapshot in demo mode.
+async function fetchClassFileCodeScan(projectId: string, path: string): Promise<ClassCodeScanFile> {
+  if (IS_DEMO) {
+    const file = data?.codeScan?.directories.flatMap(
+      // Collect scanned files from the static snapshot.
+      (directory) => directory.files,
+    ).find(
+      // Locate the class's source file in the snapshot inventory.
+      (candidate) => candidate.path === path,
+    );
+    return file
+      ? { path, scan: file }
+      : { path, error: 'Code Scan is not available for this file in demo mode.' };
+  }
+
+  try {
+    const scan = await fetchJson<FileScan & { path: string }>(
+      projectApiUrl(`code-scan?path=${encodeURIComponent(path)}`, projectId),
+    );
+    return { path, scan };
+  } catch (error) {
+    return { path, error: errorMessage(error) };
+  }
+}
+
+// Open the Code Scan modal above class details to inspect the class definition and methods.
+async function openClassCodeScan(id?: string) {
+  const { id: projectId, tab } = currentRoute();
+  const analysis = getSelectedClassesAnalysis();
+  const entry = analysis?.classes.find(
+    // Resolve the selected class against the active catalog.
+    (item) => item.id === id,
+  );
+  if (!projectId || tab !== 'classes' || !analysis || !entry) return;
+
+  const dialog = requireElement<HTMLDialogElement>('#class-code-scan-dialog');
+  const body = requireElement('#class-code-scan-body');
+  const route = currentRouteLocation();
+  const requestId = ++classCodeScanRequest;
+  dialog.dataset.route = route;
+  dialog.dataset.analysisId = analysis.id;
+  dialog.dataset.classId = entry.id;
+  requireElement('#class-code-scan-title').textContent = entry.name;
+  body.innerHTML = '<div class="loading"><span class="loading-dot"></span>Scanning class…</div>';
+  body.scrollTop = 0;
+  if (!dialog.open) dialog.showModal();
+
+  const paths = [...new Set(entry.sources.map(
+    // Deduplicate source file paths when a class has multiple citations in one file.
+    (source) => source.path,
+  ))];
+  const files = await Promise.all(paths.map(
+    // Scan each cited file in parallel using the server's CodeScanner.
+    (path) => fetchClassFileCodeScan(projectId, path),
+  ));
+  if (requestId !== classCodeScanRequest || !dialog.open ||
+    dialog.dataset.route !== currentRouteLocation()) return;
+
+  body.innerHTML = renderClassCodeScan(entry, files);
+  if (IS_DEMO) updateDemoSourceControls(dialog);
+}
+
 // Show the notation guide above the diagram or the already open class details dialog.
 function openClassRelationshipHelp(kind?: string) {
   if (currentRoute().tab !== 'classes') return;
@@ -1469,6 +1533,11 @@ function render() {
   const relationshipDialog = requireElement<HTMLDialogElement>('#class-relationship-dialog');
   if (relationshipDialog.open && (tab !== 'classes' ||
     relationshipDialog.dataset.route !== currentRouteLocation())) relationshipDialog.close();
+  const classCodeScanDialog = requireElement<HTMLDialogElement>('#class-code-scan-dialog');
+  if (classCodeScanDialog.open && (tab !== 'classes' ||
+    classCodeScanDialog.dataset.route !== currentRouteLocation() ||
+    classCodeScanDialog.dataset.analysisId !== getSelectedClassesAnalysis()?.id))
+    classCodeScanDialog.close();
   const classDialog = requireElement<HTMLDialogElement>('#class-details-dialog');
   if (classDialog.open && (tab !== 'classes' ||
     classDialog.dataset.route !== currentRouteLocation() ||
@@ -3319,6 +3388,11 @@ document.addEventListener('click', (event) => {
     }
     return;
   }
+  const classCodeScan = target.closest<HTMLButtonElement>('button[data-class-code-scan]');
+  if (classCodeScan) {
+    openClassCodeScan(classCodeScan.dataset.classCodeScan);
+    return;
+  }
   const relationship = target.closest<HTMLButtonElement>('button[data-class-relationship]');
   if (relationship) openClassRelationshipHelp(relationship.dataset.classRelationship);
   const trailStep = target.closest<HTMLButtonElement>('button[data-class-trail-index]');
@@ -3507,6 +3581,15 @@ requireElement('#close-class-details').addEventListener('click', () =>
 
 // Dismiss class details only when a backdrop click falls outside the dialog.
 requireElement<HTMLDialogElement>('#class-details-dialog')
+  .addEventListener('click', closeOnBackdrop);
+
+// Close class Code Scan from the close button.
+requireElement('#close-class-code-scan').addEventListener('click', () =>
+  requireElement<HTMLDialogElement>('#class-code-scan-dialog').close(),
+);
+
+// Dismiss class Code Scan from its backdrop without closing class details underneath.
+requireElement<HTMLDialogElement>('#class-code-scan-dialog')
   .addEventListener('click', closeOnBackdrop);
 
 // Dismiss relationship help from its backdrop without closing any underlying dialog.

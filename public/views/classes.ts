@@ -1,4 +1,5 @@
 import type { ClassDiagramAction } from '../../shared/analysis.js';
+import type { FileScan, SourceSymbol } from '../../shared/code-scan.js';
 import type { BrowserProject, ClassAnalysis, ViewActions } from '../browser-types.js';
 import { escapeHtml as escape, formatText } from '../content.js';
 import { groupGraphLevels } from '../graph-routing.js';
@@ -6,6 +7,7 @@ import { renderAnalysisControls, renderAnalysisFreshness } from '../ui/analysis-
 import { renderIcon } from '../ui/icons.js';
 import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
 import { renderSourceDisclosure, renderSourceList } from '../ui/source-links.js';
+import { formatMemberCount, renderSymbolLink, scanStatus } from './code-scan.js';
 
 type CatalogClass = ClassAnalysis['classes'][number];
 type ClassRelationship = ClassAnalysis['relationships'][number];
@@ -20,6 +22,12 @@ export interface ClassDetailsTrailStep {
     kind: ClassRelationshipKind;
     reversed: boolean;
   };
+}
+
+export interface ClassCodeScanFile {
+  path: string;
+  scan?: FileScan;
+  error?: string;
 }
 
 const CLASS_CONNECTION_DIRECTIONS = ['From', 'To'] as const;
@@ -646,7 +654,7 @@ export function renderClassDetailsTrail(trail: readonly ClassDetailsTrailStep[])
   `;
 }
 
-// Render the Back and Pin or Unpin controls in the compact bar below the title.
+// Render the Back, Pin or Unpin, and Code Scan controls in the compact bar below the title.
 export function renderClassDetailsActions(
   entry: CatalogClass, graph: ClassGraph, busy: boolean, canGoBack: boolean,
 ) {
@@ -667,5 +675,252 @@ export function renderClassDetailsActions(
       </button>
     ` : ''}
     ${pin}
+    ${entry.sources.length ? /* HTML */ `
+      <button
+        type="button"
+        class="button class-details-code-scan"
+        data-class-code-scan="${escape(entry.id)}"
+        aria-haspopup="dialog"
+        aria-controls="class-code-scan-dialog"
+      >
+        ${renderIcon('scan')}
+        Code Scan
+      </button>
+    ` : ''}
+  `;
+}
+
+// Flatten nested declarations so inner classes and types remain searchable.
+function flattenSymbols(symbols: SourceSymbol[]): SourceSymbol[] {
+  const result: SourceSymbol[] = [];
+  const stack = [...symbols].reverse();
+  for (let symbol = stack.pop(); symbol; symbol = stack.pop()) {
+    result.push(symbol);
+    for (let i = symbol.children.length - 1; i >= 0; i -= 1) stack.push(symbol.children[i]);
+  }
+
+  return result;
+}
+
+// Measure distance from a symbol declaration to the closest cited source line.
+function symbolDistance(symbol: SourceSymbol, lines: number[]) {
+  if (!lines.length) return 0;
+  let best = Number.POSITIVE_INFINITY;
+  for (const line of lines) {
+    if (line >= symbol.line && line <= symbol.endLine) return 0;
+    const distance = Math.min(Math.abs(symbol.line - line), Math.abs(symbol.endLine - line));
+    if (distance < best) best = distance;
+  }
+
+  return best;
+}
+
+// Extract the trailing identifier from a namespace- or module-qualified symbol name.
+function shortSymbolName(name: string) {
+  return name.split(/\.|::/).at(-1) || name;
+}
+
+// Locate the scanned declaration matching a cataloged class inside one source file.
+export function findClassSymbols(
+  entry: CatalogClass, path: string, symbols: SourceSymbol[],
+): SourceSymbol[] {
+  const all = flattenSymbols(symbols);
+  if (!all.length) return [];
+
+  const fileSources = entry.sources.filter(
+    // Restrict line and symbol hints to citations in this file.
+    (source) => source.path === path,
+  );
+  const citedLines = fileSources.map(
+    // Collect cited line numbers to disambiguate repeated declaration names.
+    (source) => source.line,
+  );
+  const names = new Set<string>([entry.name, shortSymbolName(entry.name)]);
+  for (const source of fileSources) {
+    if (!source.symbol) continue;
+    names.add(source.symbol);
+    names.add(shortSymbolName(source.symbol));
+  }
+
+  const pickMatches = (matches: SourceSymbol[]) => {
+    if (matches.length <= 1 || !citedLines.length) return matches;
+    const sorted = matches.toSorted(
+      // Prefer the declaration whose range contains or lies closest to a cited line.
+      (left, right) => symbolDistance(left, citedLines) - symbolDistance(right, citedLines),
+    );
+    return [sorted[0]];
+  };
+
+  const classByName = all.filter(
+    // Match class-like declarations by exact or trailing name first.
+    (symbol) => symbol.kind === 'class' && names.has(symbol.name),
+  );
+  if (classByName.length) return pickMatches(classByName);
+
+  const classByLine = all.filter(
+    // Fall back to a class declaration enclosing or starting near a cited line.
+    (symbol) => symbol.kind === 'class' && symbolDistance(symbol, citedLines) <= 3,
+  );
+  if (classByLine.length) return pickMatches(classByLine);
+
+  const functionByName = all.filter(
+    // Match factory or constructor functions when no class keyword was parsed.
+    (symbol) => symbol.kind === 'function' && names.has(symbol.name),
+  );
+  return pickMatches(functionByName);
+}
+
+// Render one symbol and its nested members inside the class Code Scan modal.
+function renderScannedMember(path: string, symbol: SourceSymbol): string {
+  const isClass = symbol.kind === 'class';
+  const children = symbol.children.length
+    ? /* HTML */ `
+        <ul class="scan-symbols">
+          ${symbol.children.map(
+            // Keep methods and nested declarations grouped beneath their parent.
+            (child) => renderScannedMember(path, child),
+          ).join('')}
+        </ul>
+      `
+    : '';
+
+  return /* HTML */ `
+    <li class="scan-symbol scan-${symbol.kind}">
+      <span class="scan-symbol-kind">${isClass ? 'type' : 'fn'}</span>
+      <div>${renderSymbolLink({ path }, symbol)}${children}</div>
+    </li>
+  `;
+}
+
+// Format a class declaration's line range and line count for the scan card header.
+function formatClassLineSummary(symbol: SourceSymbol) {
+  const range = symbol.endLine > symbol.line
+    ? `L${symbol.line}–L${symbol.endLine}` : `L${symbol.line}`;
+  const lineCount = Math.max(1, symbol.endLine - symbol.line + 1);
+  return `${range} · ${lineCount.toLocaleString()} ${lineCount === 1 ? 'line' : 'lines'}`;
+}
+
+// Render one matched class declaration with its source link, starting line, and methods.
+function renderMatchedClassSymbol(path: string, language: string, symbol: SourceSymbol) {
+  const members = symbol.children.length ? formatMemberCount(symbol.children) : '0 methods';
+  const kindBadge = symbol.kind === 'class' ? 'type' : 'fn';
+
+  return /* HTML */ `
+    <section class="scan-file class-code-scan-card">
+      <header class="scan-file-heading">
+        <div>
+          <h4>
+            <button
+              type="button"
+              class="file-button"
+              data-source="${escape(path)}"
+              data-line="${symbol.line}"
+              data-symbol="${escape(symbol.name)}"
+            >${escape(path)}</button>
+          </h4>
+          <span>${escape(language || 'Source')} · ${formatClassLineSummary(symbol)}</span>
+        </div>
+        <div class="scan-file-count">
+          <strong>${members}</strong>
+        </div>
+      </header>
+      <ul class="scan-symbols">
+        <li class="scan-symbol scan-${symbol.kind}">
+          <span class="scan-symbol-kind">${kindBadge}</span>
+          <div>
+            ${renderSymbolLink({ path }, symbol)}
+            ${symbol.children.length ? /* HTML */ `
+              <ul class="scan-symbols">
+                ${symbol.children.map(
+                  // Render each method or nested declaration beneath the class definition.
+                  (child) => renderScannedMember(path, child),
+                ).join('')}
+              </ul>
+            ` : /* HTML */ `
+              <p class="scan-empty class-code-scan-empty">No methods declared in this class.</p>
+            `}
+          </div>
+        </li>
+      </ul>
+    </section>
+  `;
+}
+
+// Render a fallback card when a file could not be parsed or no matching class was found.
+function renderUnmatchedClassScan(entry: CatalogClass, file: ClassCodeScanFile) {
+  const cited = entry.sources.find(
+    // Link directly to the saved citation line when no AST declaration matched.
+    (source) => source.path === file.path,
+  );
+  const status = file.error || (file.scan ? scanStatus(file.scan) : '') ||
+    `No matching class declaration found for ${entry.name} in this file.`;
+  const language = file.scan?.language || 'Source';
+
+  return /* HTML */ `
+    <section class="scan-file class-code-scan-card">
+      <header class="scan-file-heading">
+        <div>
+          <h4>
+            <button
+              type="button"
+              class="file-button"
+              data-source="${escape(file.path)}"
+              ${cited ? `data-line="${cited.line}"` : ''}
+              data-symbol="${escape(entry.name)}"
+            >${escape(file.path)}</button>
+          </h4>
+          <span>
+            ${escape(language)}${cited ? ` · Cited at L${cited.line}` : ''}
+          </span>
+        </div>
+      </header>
+      <p class="scan-status">${escape(status)}</p>
+    </section>
+  `;
+}
+
+// Render the Code Scan modal body for one class across its source files.
+export function renderClassCodeScan(entry: CatalogClass, files: readonly ClassCodeScanFile[]) {
+  if (!files.length) {
+    return '<p class="node-description">No source files are linked to this class.</p>';
+  }
+
+  const matched = files.flatMap(
+    // Keep files whose scanned AST contains a matching declaration for this class.
+    (file) => {
+      if (!file.scan) return [];
+      const symbols = findClassSymbols(entry, file.path, file.scan.symbols);
+      return symbols.length ? [{ file, scan: file.scan, symbols }] : [];
+    },
+  );
+
+  if (matched.length) {
+    return /* HTML */ `
+      <p class="scan-count-note class-code-scan-note">
+        Select the class or any method to open its definition in source.
+      </p>
+      <div class="scan-files">
+        ${matched.map(
+          // Show any partial-parse notice alongside each matched declaration card.
+          ({ file, scan, symbols }) => {
+            const status = scanStatus(scan);
+            return (status ? `<p class="scan-status">${escape(status)}</p>` : '') +
+              symbols.map(
+                // Render each matching declaration and its methods.
+                (symbol) => renderMatchedClassSymbol(file.path, scan.language, symbol),
+              ).join('');
+          },
+        ).join('')}
+      </div>
+    `;
+  }
+
+  return /* HTML */ `
+    <div class="scan-files">
+      ${files.map(
+        // Show parse errors or missing-symbol guidance with a direct file link.
+        (file) => renderUnmatchedClassScan(entry, file),
+      ).join('')}
+    </div>
   `;
 }

@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { ProjectStore } from './storage.mjs';
 import { readSource, scanDirectory, fail } from './analysis.mjs';
+import { CodeScanner } from './code-scan.mjs';
 import { AskService } from './ask.mjs';
 import { renderPresentationDocument } from '../public/views/presentations.js';
 import { ASSETS, browserAssetUrl } from './browser-assets.mjs';
@@ -56,7 +57,7 @@ interface RequestContext {
   json: (value: unknown, status?: number) => void;
 }
 
-type ProjectReadRoute = '' | 'saved' | 'file-check' | 'scan-progress' | 'source';
+type ProjectReadRoute = '' | 'saved' | 'file-check' | 'scan-progress' | 'source' | 'code-scan';
 
 interface AppOptions {
   store?: ProjectStore;
@@ -108,6 +109,7 @@ export class CodeScopeApp {
   readonly server;
   #store: ProjectStore;
   #questions: AskService;
+  #codeScanner = new CodeScanner();
   #runnerStatus: () => Promise<unknown>;
 
   // Create one listener with injectable project storage and assistant status.
@@ -198,6 +200,7 @@ export class CodeScopeApp {
       case 'file-check':
       case 'scan-progress':
       case 'source':
+      case 'code-scan':
         return this.#handleProjectRead(context, id, route);
       case 'rename':
       case 'delete':
@@ -253,6 +256,13 @@ export class CodeScopeApp {
         const { root } = await this.#store.get(id);
         const path = url.searchParams.get('path');
         return json(await readSource(root, path, await scanDirectory(root)));
+      }
+      case 'code-scan': {
+        const { root } = await this.#store.get(id);
+        const path = url.searchParams.get('path');
+        const source = await readSource(root, path, await scanDirectory(root));
+        const scan = this.#codeScanner.scanFile(source.path, source.content);
+        return json({ path: source.path, ...scan });
       }
       default:
         return json(await this.#store.view(id));

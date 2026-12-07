@@ -1249,7 +1249,7 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 .class-details-heading { min-width: 0; }
 .class-details-trail {
   position: relative;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 .class-details-trail[hidden] { display: none; }
 .class-details-trail-list {
@@ -1305,7 +1305,7 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 }
 #class-details-title {
   min-width: 0;
-  margin: 4px 0 0;
+  margin: 0;
   overflow-wrap: anywhere;
   font-size: 1.4rem;
 }
@@ -1330,6 +1330,32 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   height: 14px;
   transform: scaleX(-1);
 }
+.class-details-code-scan .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+#class-code-scan-dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  height: fit-content;
+  overflow: hidden;
+}
+#class-code-scan-dialog .source-heading {
+  align-items: flex-start;
+  flex-shrink: 0;
+  padding-bottom: 14px;
+}
+#class-code-scan-title {
+  min-width: 0;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  font-size: 1.4rem;
+}
+#close-class-code-scan { flex-shrink: 0; }
+.class-code-scan-note { margin: 0 0 12px; }
+.class-code-scan-card { background: var(--input); }
+.class-code-scan-empty { margin: 6px 0 0 4px; }
 .class-detail-connections { position: relative; }
 .class-detail-marker-defs {
   position: absolute;

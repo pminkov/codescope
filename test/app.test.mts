@@ -1800,6 +1800,28 @@ test('Classes draws only pinned classes and saves edits separately', async (cont
   ), false);
   const expanded = renderClassesView(view, saved, graph, false, options);
   assert.match(expanded, /class-dependency-edge/);
+
+  const scanResponse = await fetch(`${base}/code-scan?path=${encodeURIComponent(sourcePath)}`);
+  assert.equal(scanResponse.status, 200);
+  const scanned = await scanResponse.json() as {
+    path: string; language: string; status: string;
+    symbols: { name: string; kind: string; line: number; children: { name: string; line: number }[] }[];
+  };
+  assert.equal(scanned.path, sourcePath);
+  assert.equal(scanned.language, 'TypeScript');
+  assert.equal(scanned.status, 'complete');
+  const controllerSymbol = scanned.symbols.find(
+    // Verify the single-file code scan endpoint reuses CodeScanner to extract class methods.
+    (symbol) => symbol.name === 'Controller',
+  );
+  assert.equal(controllerSymbol?.kind, 'class');
+  assert.equal(controllerSymbol?.line, 5);
+  assert.deepEqual(controllerSymbol?.children.map(
+    // Verify the method declaration line inside Controller.
+    (child) => [child.name, child.line],
+  ), [['constructor', 7]]);
+  assert.equal((await fetch(`${base}/code-scan?path=../outside.ts`)).status, 404);
+
   assert.equal((await post(diagramPath, { action: 'pin', targetId: 'missing' })).status, 404);
   for (const action of ['rerun', 'modify'])
     assert.equal((await post(`analyses/classes/${initial.id}/${action}`)).status, 400);
