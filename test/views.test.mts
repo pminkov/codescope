@@ -644,6 +644,9 @@ test('class connection columns render From on the left, To on the right, and UML
 
   const firstActions = renderClassDetailsActions(classes[0], graph, false, false);
   assert.doesNotMatch(firstActions, /data-class-details-back/);
+  assert.match(
+    firstActions, /data-class-action="remove-class"[^>]*aria-label="Unpin App"[^>]*>Unpin<\/button>/,
+  );
   const visitedActions = renderClassDetailsActions(classes[2], graph, false, true);
   assert.match(visitedActions, /data-class-details-back>Back<\/button>[\s\S]*data-class-action="pin"/);
 });
