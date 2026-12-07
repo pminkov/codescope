@@ -79,7 +79,6 @@ interface DirectoryState {
 
 interface ClassDetailsVisit {
   id: string;
-  direction?: string;
   expanded: ReadonlySet<string>;
   scrollTop: number;
 }
@@ -188,7 +187,6 @@ const JOB_TYPE_LABELS: Partial<Record<BrowserJob['stage'], string>> = {
 const JOB_TABS: Partial<Record<BrowserJob['kind'], AnalysisKind>> = {
   flow: 'flows', sequence: 'sequences', presentation: 'presentations',
 };
-const CHECKED_CLASS_CONNECTION_DIRECTION = 'input[name="class-connection-direction"]:checked';
 const CLASS_DETAILS_BACK = '[data-class-details-back]';
 const dialogStack = setupDialogStack();
 
@@ -1068,9 +1066,8 @@ function renderClasses(project: BrowserProject) {
   if (graph?.nodes.length && !showCatalog) observeGraph(graph);
 }
 
-// Capture the current connection tab, disclosures, and scroll position for a class.
+// Capture the open disclosures and scroll position for a class visit.
 function captureClassDetailsVisit(id: string, body: HTMLElement): ClassDetailsVisit {
-  const direction = findElement<HTMLInputElement>(CHECKED_CLASS_CONNECTION_DIRECTION, body)?.value;
   const expanded = new Set<string>();
   const disclosures = body.querySelectorAll<HTMLButtonElement>(
     '[data-class-connection-details][aria-expanded="true"]',
@@ -1080,7 +1077,7 @@ function captureClassDetailsVisit(id: string, body: HTMLElement): ClassDetailsVi
     if (relationshipId) expanded.add(relationshipId);
   }
 
-  return { id, direction, expanded, scrollTop: body.scrollTop };
+  return { id, expanded, scrollTop: body.scrollTop };
 }
 
 // Open a class's relationships and remember visits made within this dialog.
@@ -1127,16 +1124,14 @@ function openClassDetails(
   if (IS_DEMO) updateDemoSourceControls(dialog);
 
   if (dialog.open) {
-    const activeDirection = findElement<HTMLInputElement>(CHECKED_CLASS_CONNECTION_DIRECTION, body);
-    const panel = document.getElementById(activeDirection?.getAttribute('aria-controls') ?? '');
-    const pin = focusConnectionPin && panel && findElement<HTMLElement>(
-      `[data-class-connection-pin="${CSS.escape(focusConnectionPin)}"]`, panel,
+    const pin = focusConnectionPin && findElement<HTMLElement>(
+      `[data-class-connection-pin="${CSS.escape(focusConnectionPin)}"]`, body,
     );
     const back = backVisit && findElement(CLASS_DETAILS_BACK, actions);
-    const returnLink = backVisit && currentId && panel && findElement(
-      `[data-class-id="${CSS.escape(currentId)}"]`, panel,
+    const returnLink = backVisit && currentId && findElement<HTMLElement>(
+      `[data-class-id="${CSS.escape(currentId)}"]`, body,
     );
-    const focusTarget = pin || (focusConnectionPin && activeDirection) || back || returnLink ||
+    const focusTarget = pin || back || returnLink ||
       requireElement<HTMLElement>('#close-class-details');
     focusTarget.focus({ preventScroll: true });
   } else dialog.showModal();

@@ -1211,11 +1211,12 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 .class-relationship-help p { margin: 0; line-height: 1.65; }
 
 #class-details-dialog {
-  width: min(800px, calc(100vw - 32px));
+  width: min(940px, calc(100vw - 32px));
   max-height: calc(100dvh - 48px);
   height: fit-content;
   overflow: hidden;
 }
+#class-details-dialog .class-triangle-marker path { fill: var(--panel); }
 #class-details-dialog .source-heading { flex-shrink: 0; }
 .class-details-heading {
   display: flex;
@@ -1240,32 +1241,71 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   align-items: center;
   gap: 8px;
 }
-.class-detail-connections > .segmented-options { margin-bottom: 8px; }
-.class-detail-connections:has(input[value='From']:checked) #class-connections-to,
-.class-detail-connections:has(input[value='To']:checked) #class-connections-from {
-  display: none;
+.class-detail-connections { position: relative; }
+.class-detail-marker-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.class-detail-connection-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.class-detail-connection-column { min-width: 0; }
+.class-detail-connection-column-from { padding-inline-end: 16px; }
+.class-detail-connection-column-to {
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid var(--border);
+}
+.class-detail-column-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.class-detail-column-heading h3 {
+  margin: 0;
+  font-size: .875rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.class-detail-column-heading span {
+  color: var(--faint);
+  font: .8125rem ui-monospace, SFMono-Regular, monospace;
+}
+.class-detail-empty {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: .9375rem;
 }
 .node-relationships .class-detail-connection-list { gap: 0; }
 .class-detail-connection-list > li { border-top: 1px solid var(--border); }
-.class-detail-connection-row,
-.class-detail-connection-class,
-.class-detail-connection-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px 8px;
-}
 .class-detail-connection-row {
-  flex-wrap: wrap;
-  padding: 6px 2px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px;
   cursor: pointer;
 }
 .class-detail-connection-row:hover { background: var(--hover); }
-.class-detail-connection-class { min-width: 0; max-width: 100%; }
-.class-detail-connection-actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  margin-inline-start: auto;
+.class-detail-connection-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
 }
+.class-detail-connection-class {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.class-detail-connection-column-from .class-detail-connection-class { justify-content: flex-end; }
+.class-detail-connection-column-to .class-detail-connection-class { justify-content: flex-start; }
 .class-detail-connection-pin {
   flex: none;
   justify-content: center;
@@ -1283,34 +1323,66 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   color: var(--accent);
 }
 .class-detail-connection-pin[aria-pressed='true']:hover:enabled { background: var(--action-hover); }
-.class-detail-connection-name, .class-detail-connection-toggle {
+.class-detail-connection-name,
+.class-detail-connection-toggle,
+.class-detail-connection-arrow {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   min-height: 28px;
-  padding: 3px 6px;
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
-  text-align: start;
 }
 .class-detail-connection-name {
   min-width: 0;
   max-width: 100%;
-  padding-inline-start: 0;
+  padding: 3px 6px;
+  color: var(--text);
+  text-align: start;
 }
-.class-detail-connection-name .icon { color: var(--accent); }
-.class-detail-connection-toggle { color: var(--muted); font-size: .8125rem; }
-button.class-detail-connection-name:hover, .class-detail-connection-toggle:hover {
-  background: var(--hover);
+.class-detail-connection-column-from .class-detail-connection-name { text-align: end; }
+button.class-detail-connection-name { cursor: pointer; }
+button.class-detail-connection-name:hover {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.class-detail-connection-toggle {
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+  color: var(--muted);
+  cursor: pointer;
+}
+.class-detail-connection-toggle:hover {
+  background: var(--accent-bg);
+  color: var(--text);
+}
+.class-detail-connection-arrow {
+  justify-content: center;
+  flex: none;
+  padding: 4px 5px;
+  cursor: pointer;
+}
+.class-detail-connection-arrow:hover {
+  background: var(--accent-bg);
+  border-color: var(--accent-line);
+}
+.class-detail-connection-arrow svg {
+  display: block;
+  overflow: visible;
 }
 .class-detail-connection-row .icon { width: 13px; height: 13px; }
-.class-detail-connection-row .class-relationship-button { padding: 4px 7px; }
 .class-detail-connection-toggle[aria-expanded='true'] .icon { transform: rotate(180deg); }
 .class-detail-connection-body {
-  margin: 5px 2px 5px 5px;
-  padding: 3px 0 3px 10px;
+  margin: 4px 4px 8px;
+  padding: 4px 0 4px 10px;
   border-inline-start: 2px solid var(--border);
+}
+.class-detail-connection-kind {
+  margin: 0 0 2px;
+  color: var(--accent);
+  font-size: .8125rem;
+  font-weight: 550;
 }
 .class-detail-connection-body .node-description {
   font-size: .9375rem;
@@ -1323,8 +1395,22 @@ button.class-detail-connection-name:hover, .class-detail-connection-toggle:hover
   padding: 4px 8px;
   border-inline-start: 2px solid var(--border);
 }
+@media (max-width: 720px) {
+  .class-detail-connection-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .class-detail-connection-column-from { padding-inline-end: 0; }
+  .class-detail-connection-column-to {
+    padding-inline-start: 0;
+    padding-top: 16px;
+    border-inline-start: 0;
+    border-top: 1px solid var(--border);
+  }
+}
 @media (pointer: coarse) {
   .class-detail-connection-row button { min-height: 44px; }
+  .class-detail-connection-toggle { width: 44px; }
 }
 .class-details-footer, #class-details-actions { flex-wrap: wrap; justify-content: flex-end; }
 #class-diagram-error { flex: 1; margin: 0; font-size: .875rem; }

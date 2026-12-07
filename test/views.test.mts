@@ -570,8 +570,8 @@ test('class relationship help renders A and B with each UML connector and explan
   assert.equal(renderClassRelationshipHelp('__proto__'), '');
 });
 
-// Render connected-class pin states alongside the chosen direction and disclosures.
-test('class connection tabs render the selected direction, pin toggles, and disclosures', () => {
+// Render From and To columns side by side with center-facing UML connectors, pins, and disclosures.
+test('class connection columns render From on the left, To on the right, and UML arrows', () => {
   const classes = ['App', 'Store', 'Service'].map(
     // Supply three related declarations for the connection rows.
     (name) => ({ id: name.toLowerCase(), name, description: name, sources: [] }),
@@ -593,38 +593,53 @@ test('class connection tabs render the selected direction, pin toggles, and disc
   };
   const graph = getClassDiagram(analysis);
   const html = renderClassDetails(analysis, classes[0], graph, false, {
-    expanded: new Set(['uses']), direction: 'From',
+    expanded: new Set(['uses']),
   });
 
-  assert.match(html, /value="From"[^>]*aria-controls="class-connections-from"[^>]*checked/);
-  assert.doesNotMatch(html, /value="To"[^>]*checked/);
-  const [, outgoing, incoming] = html.split(/id="class-connections-(?:to|from)"/);
-  const incomingActions = incoming.split('class="class-detail-connection-actions">')[1];
+  assert.doesNotMatch(html, /name="class-connection-direction"/);
+  assert.match(html, /id="class-detail-diamond"/);
+  assert.match(html, /id="class-connections-from"[\s\S]*id="class-connections-to"/);
+  const [, incoming, outgoing] = html.split(/id="class-connections-(?:from|to)"/);
+
+  // From rows place controls and class name on the left with the UML arrow on the right.
+  assert.match(incoming, /<h3>From<\/h3>\s*<span>1<\/span>/);
   assert.match(
-    incomingActions, /data-class-relationship="dependency"[\s\S]*data-class-connection-details/,
+    incoming,
+    new RegExp(
+      'data-class-connection-details="uses"[^>]*aria-expanded="true"[\\s\\S]*' +
+      'aria-pressed="true"[^>]*>Pinned<\\/button>[\\s\\S]*' +
+      'data-class-id="store"[^>]*aria-label="From Store"[\\s\\S]*' +
+      'data-class-relationship="dependency"[\\s\\S]*' +
+      'class-dependency-edge[\\s\\S]*url\\(#class-detail-arrow\\)',
+    ),
   );
-  assert.match(incomingActions, /data-class-connection-details="uses"[^>]*aria-expanded="true"/);
   assert.doesNotMatch(incoming, /id="class-connection-details-uses"[^>]*\shidden/);
+  assert.match(incoming, /<p class="class-detail-connection-kind">Dependency<\/p>/);
   assert.match(incoming, /<ul class="source-list">/);
-  assert.match(outgoing, /data-class-relationship="association"/);
-  assert.match(outgoing, /data-class-id="store"[^>]*aria-label="To Store"/);
+  assert.match(incoming, /data-class-action="remove-class"[^>]*data-class-target="store"/);
+
+  // To rows place the UML arrow on the left followed by the class name and controls.
+  assert.match(outgoing, /<h3>To<\/h3>\s*<span>2<\/span>/);
+  assert.match(
+    outgoing,
+    new RegExp(
+      'data-class-relationship="composition"[\\s\\S]*' +
+      'marker-start="url\\(#class-detail-diamond\\)"[\\s\\S]*' +
+      'data-class-id="service"[^>]*aria-label="To Service"[\\s\\S]*' +
+      'data-class-action="pin"[^>]*data-class-target="service"[\\s\\S]*' +
+      'aria-pressed="false"[^>]*>Pin<\\/button>[\\s\\S]*' +
+      'data-class-connection-details="owns"',
+    ),
+  );
+  assert.match(outgoing, /data-class-relationship="association"[\s\S]*url\(#class-detail-arrow\)/);
   assert.match(outgoing, /data-class-connection-details="keeps"[^>]*aria-expanded="false"/);
   assert.match(outgoing, /id="class-connection-details-keeps"[^>]*\shidden/);
-  assert.match(outgoing, /data-class-action="pin"[^>]*data-class-target="service"/);
-  assert.match(outgoing, /aria-pressed="false"[^>]*>Pin<\/button>[\s\S]*data-class-id="service"/);
-  assert.match(incoming, /data-class-action="remove-class"[^>]*data-class-target="store"/);
-  assert.match(incoming, /aria-pressed="true"[^>]*>Pinned<\/button>[\s\S]*data-class-id="store"/);
-
-  const defaultView = renderClassDetails(analysis, classes[0], graph, false);
-  assert.match(defaultView, /value="To"[^>]*checked[\s\S]*value="From"/);
-  assert.match(defaultView, /<span>To \(2\)<\/span>/);
-  assert.match(defaultView, /<span>From \(1\)<\/span>/);
-  assert.doesNotMatch(defaultView, /<h3>Connections<\/h3>/);
+  assert.doesNotMatch(html, /class="icon "[^>]*>\s*<path d="M5 12h14/);
 
   const incomingOnly = { ...analysis, relationships: connections.slice(-1) };
   const incomingView = renderClassDetails(incomingOnly, classes[0], graph, false);
-  assert.match(incomingView, /value="To"[^>]*checked/);
-  assert.match(incomingView, /<span>To \(0\)<\/span>/);
+  assert.match(incomingView, /<h3>From<\/h3>\s*<span>1<\/span>/);
+  assert.match(incomingView, /<h3>To<\/h3>\s*<span>0<\/span>/);
   assert.match(incomingView, /No outgoing connections\./);
 
   const firstActions = renderClassDetailsActions(classes[0], graph, false, false);

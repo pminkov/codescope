@@ -10,10 +10,10 @@ import { renderSourceDisclosure, renderSourceList } from '../ui/source-links.js'
 type CatalogClass = ClassAnalysis['classes'][number];
 type ClassRelationship = ClassAnalysis['relationships'][number];
 type ClassRelationshipKind = ClassRelationship['kind'];
-type ClassMarkerScope = 'class' | 'class-help';
+type ClassMarkerScope = 'class' | 'class-help' | 'class-detail';
 type ClassGraph = ReturnType<typeof getClassDiagram>;
 
-const CLASS_CONNECTION_DIRECTIONS = ['To', 'From'] as const;
+const CLASS_CONNECTION_DIRECTIONS = ['From', 'To'] as const;
 type ClassConnectionDirection = (typeof CLASS_CONNECTION_DIRECTIONS)[number];
 
 interface RelatedClassConnection {
@@ -453,7 +453,27 @@ function renderClassConnectionPin(
   `;
 }
 
-// Render the compact controls and the single disclosure for one connection.
+// Render an interactive UML connector arrow that opens the relationship notation guide.
+function renderClassConnectionArrow(kind: ClassRelationshipKind) {
+  const { label } = CLASS_RELATIONSHIPS[kind];
+  return /* HTML */ `
+    <button
+      type="button"
+      class="class-detail-connection-arrow"
+      data-class-relationship="${kind}"
+      aria-haspopup="dialog"
+      aria-controls="class-relationship-dialog"
+      aria-label="Explain ${label.toLowerCase()}"
+      title="${label}"
+    >
+      <svg class="class-lines" width="46" height="16" viewBox="0 0 46 16" aria-hidden="true">
+        ${renderClassConnector(kind, { path: 'M2 8H44', scope: 'class-detail' })}
+      </svg>
+    </button>
+  `;
+}
+
+// Render the compact controls, class link, UML arrow, and disclosure for one connection.
 function renderClassConnectionRow(
   { entry, relationship }: RelatedClassConnection, direction: ClassConnectionDirection,
   { currentId, pinned, expanded, busy }: ClassConnectionOptions,
@@ -462,49 +482,62 @@ function renderClassConnectionRow(
   const detailsId = `class-connection-details-${escape(id)}`;
   const isExpanded = expanded.has(id);
   const evidence = renderSourceList(sources);
+  const label = CLASS_RELATIONSHIPS[kind].label;
   const classLabel = `${direction} ${entry.name}`;
-  const detailsLabel = `Details for ${CLASS_RELATIONSHIPS[kind].label.toLowerCase()} ` +
-    `${direction.toLowerCase()} ${entry.name}`;
+  const detailsLabel = `Details for ${label.toLowerCase()} ${direction.toLowerCase()} ` +
+    entry.name;
   const className = `<strong>${escape(entry.name)}</strong>`;
+  const isFrom = direction === 'From';
+  const pin = entry.id === currentId
+    ? ''
+    : renderClassConnectionPin(entry, id, pinned.has(entry.id), busy);
+  const toggle = /* HTML */ `
+    <button
+      type="button"
+      class="class-detail-connection-toggle"
+      data-class-connection-details="${escape(id)}"
+      aria-label="${escape(detailsLabel)}"
+      aria-expanded="${isExpanded}"
+      aria-controls="${detailsId}"
+      title="Connection details"
+    >
+      ${renderIcon('down')}
+    </button>
+  `;
+  const controls = /* HTML */ `
+    <div class="class-detail-connection-controls">
+      ${isFrom ? `${toggle}${pin}` : `${pin}${toggle}`}
+    </div>
+  `;
+  const classControl = /* HTML */ `
+    <div class="class-detail-connection-class">
+      ${entry.id === currentId ? /* HTML */ `
+        <span class="class-detail-connection-name">${className}</span>
+      ` : /* HTML */ `
+        <button
+          type="button"
+          class="class-detail-connection-name"
+          data-class-id="${escape(entry.id)}"
+          aria-label="${escape(classLabel)}"
+        >
+          ${className}
+        </button>
+      `}
+    </div>
+  `;
+  const arrow = renderClassConnectionArrow(kind);
 
   return /* HTML */ `
     <li>
       <div class="class-detail-connection-row">
-        <div class="class-detail-connection-class">
-          ${entry.id === currentId ? /* HTML */ `
-            <span class="class-detail-connection-name">${className}</span>
-          ` : /* HTML */ `
-            ${renderClassConnectionPin(entry, id, pinned.has(entry.id), busy)}
-            <button
-              type="button"
-              class="class-detail-connection-name"
-              data-class-id="${escape(entry.id)}"
-              aria-label="${escape(classLabel)}"
-            >
-              ${className}
-              ${renderIcon('arrow')}
-            </button>
-          `}
-        </div>
-        <div class="class-detail-connection-actions">
-          ${renderClassRelationshipButton(kind)}
-          <button
-            type="button"
-            class="class-detail-connection-toggle"
-            data-class-connection-details="${escape(id)}"
-            aria-label="${escape(detailsLabel)}"
-            aria-expanded="${isExpanded}"
-            aria-controls="${detailsId}"
-          >
-            Details ${renderIcon('down')}
-          </button>
-        </div>
+        ${isFrom ? `${controls}${classControl}${arrow}` : `${arrow}${classControl}${controls}`}
       </div>
       <div
         id="${detailsId}"
         class="class-detail-connection-body"
         ${isExpanded ? '' : 'hidden'}
       >
+        <p class="class-detail-connection-kind">${label}</p>
         <p class="node-description">${formatText(description)}</p>
         ${evidence}
       </div>
@@ -512,14 +545,22 @@ function renderClassConnectionRow(
   `;
 }
 
-// Render the compact list or empty state for one direction of connections.
+// Render one side-by-side column of connections with its heading and empty state.
 function renderClassConnectionDirection(
   direction: ClassConnectionDirection, connections: RelatedClassConnection[],
   options: ClassConnectionOptions,
 ) {
+  const side = direction.toLowerCase();
   const kind = direction === 'From' ? 'incoming' : 'outgoing';
   return /* HTML */ `
-    <div id="class-connections-${direction.toLowerCase()}">
+    <div
+      id="class-connections-${side}"
+      class="class-detail-connection-column class-detail-connection-column-${side}"
+    >
+      <div class="class-detail-column-heading">
+        <h3>${direction}</h3>
+        <span>${connections.length}</span>
+      </div>
       ${connections.length ? /* HTML */ `
         <ul class="class-detail-connection-list">
           ${connections.map(
@@ -527,18 +568,17 @@ function renderClassConnectionDirection(
             (connection) => renderClassConnectionRow(connection, direction, options),
           ).join('')}
         </ul>
-      ` : `<p class="node-description">No ${kind} connections.</p>`}
+      ` : `<p class="node-description class-detail-empty">No ${kind} connections.</p>`}
     </div>
   `;
 }
 
-// Render the class summary and its compact connection list inside the dialog.
+// Render the class summary and its side-by-side From and To connections inside the dialog.
 export function renderClassDetails(
   analysis: ClassAnalysis, entry: CatalogClass, graph: ClassGraph, busy: boolean,
-  { expanded = new Set(), direction }: { expanded?: ReadonlySet<string>; direction?: string } = {},
+  { expanded = new Set() }: { expanded?: ReadonlySet<string> } = {},
 ) {
   const { incoming, outgoing } = groupRelatedClassConnections(analysis, entry.id);
-  const selected = direction === 'From' ? 'From' : 'To';
   const options = { currentId: entry.id, pinned: graph.pinned, expanded, busy };
   const evidence = renderSourceList(entry.sources);
 
@@ -549,25 +589,13 @@ export function renderClassDetails(
     ` : ''}
     <section class="node-relationships class-detail-connections">
       ${incoming.length || outgoing.length ? /* HTML */ `
-        <div class="segmented-options" role="radiogroup" aria-label="Connection direction">
-          ${CLASS_CONNECTION_DIRECTIONS.map(
-            // Native radios provide keyboard selection between the two lists.
-            (label) => /* HTML */ `
-              <label>
-                <input
-                  type="radio"
-                  name="class-connection-direction"
-                  value="${label}"
-                  aria-controls="class-connections-${label.toLowerCase()}"
-                  ${label === selected ? 'checked' : ''}
-                >
-                <span>${label} (${label === 'To' ? outgoing.length : incoming.length})</span>
-              </label>
-            `,
-          ).join('')}
+        <svg class="class-detail-marker-defs" aria-hidden="true">
+          ${renderClassMarkers('class-detail')}
+        </svg>
+        <div class="class-detail-connection-columns">
+          ${renderClassConnectionDirection('From', incoming, options)}
+          ${renderClassConnectionDirection('To', outgoing, options)}
         </div>
-        ${renderClassConnectionDirection('To', outgoing, options)}
-        ${renderClassConnectionDirection('From', incoming, options)}
       ` : /* HTML */ `
         <p class="node-description">No relationships were identified for this class.</p>
       `}
