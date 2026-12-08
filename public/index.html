@@ -170,7 +170,17 @@
             <span data-icon="down"></span>
           </summary>
           <div id="saved-analyses-menu">
-            <p id="saved-analyses-empty" hidden>No saved analyses yet</p>
+            <input
+              type="search"
+              id="saved-analyses-search"
+              aria-label="Search saved analysis types"
+              aria-controls="saved-analyses-results"
+              placeholder="Search types…"
+              autocomplete="off"
+            />
+            <div id="saved-analyses-results">
+              <p id="saved-analyses-empty" role="status" hidden>No saved analyses yet</p>
+            </div>
           </div>
         </details>
       </nav>

@@ -1,4 +1,5 @@
 import { ANALYSIS_TYPES } from '../analysis-types.js';
+import { escapeHtml } from '../content.js';
 import { renderIcon } from './icons.js';
 
 // Build the Saved menu links in display-label order.
@@ -18,9 +19,9 @@ export function renderSavedAnalysisLinks() {
   ).map(
     // Let the current project's state determine which links are available.
     ({ tab, label, icon, showCount }) => /* HTML */ `
-      <a href="/${tab}" id="tab-${tab}" hidden>
+      <a href="/${tab}" id="tab-${tab}" data-saved-label="${escapeHtml(label)}" hidden>
         ${renderIcon(icon)}
-        ${label}
+        ${escapeHtml(label)}
         ${showCount ? '<span class="count">0</span>' : ''}
       </a>
     `,

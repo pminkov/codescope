@@ -161,7 +161,10 @@ const newAnalysisForm = requireElement<HTMLFormElement>('#new-analysis-form');
 const projectTabBar = requireElement('.tabs');
 const savedAnalyses = requireElement<HTMLDetailsElement>('#saved-analyses');
 const savedAnalysesTrigger = requireElement('summary', savedAnalyses);
-requireElement('#saved-analyses-menu').insertAdjacentHTML('afterbegin', renderSavedAnalysisLinks());
+const savedAnalysesSearch = requireElement<HTMLInputElement>('#saved-analyses-search');
+const savedAnalysesResults = requireElement('#saved-analyses-results');
+const savedAnalysesEmpty = requireElement('#saved-analyses-empty');
+savedAnalysesResults.insertAdjacentHTML('afterbegin', renderSavedAnalysisLinks());
 const projectTabLinks = PROJECT_TABS.map(
   // Keep each destination's link in place when counts or routes change.
   (tab) => [tab, requireElement<HTMLAnchorElement>(`#tab-${tab}`)] as const,
@@ -1486,6 +1489,27 @@ function renderAllAnalyses(project: BrowserProject) {
   requireElement('#view').innerHTML = renderAllAnalysesView(project, projectUrl);
 }
 
+// Filter the available destinations by the label shown in the Saved menu.
+function filterSavedAnalyses(counts = data && getProjectTabCounts(data)) {
+  if (!counts) return;
+  const query = savedAnalysesSearch.value.trim().toLowerCase();
+  let hasMatch = false;
+  for (const [name, link] of projectTabLinks) {
+    if (name === 'new-analysis') continue;
+    const label = link.dataset.savedLabel ?? '';
+    const visible = Object.hasOwn(counts, name) && label.toLowerCase().includes(query);
+    if (!visible && link === document.activeElement)
+      savedAnalysesTrigger.focus({ preventScroll: true });
+    link.hidden = !visible;
+    hasMatch ||= visible;
+  }
+
+  const emptyMessage = query ? 'No matching types' : 'No saved analyses yet';
+  if (savedAnalysesEmpty.textContent !== emptyMessage)
+    savedAnalysesEmpty.textContent = emptyMessage;
+  savedAnalysesEmpty.hidden = query ? hasMatch : Boolean(counts.all);
+}
+
 // Keep project links, saved counts, and the active route in sync as results appear or disappear.
 function updateProjectTabs(counts: TabCounts) {
   let { tab } = currentRoute();
@@ -1496,10 +1520,6 @@ function updateProjectTabs(counts: TabCounts) {
   }
 
   for (const [name, link] of projectTabLinks) {
-    const available = Object.hasOwn(counts, name);
-    if (!available && link === document.activeElement)
-      savedAnalysesTrigger.focus({ preventScroll: true });
-    link.hidden = !available;
     link.href = projectUrl(name);
     link.classList.toggle('active', tab === name);
     if (tab === name) link.setAttribute('aria-current', 'page');
@@ -1507,10 +1527,10 @@ function updateProjectTabs(counts: TabCounts) {
     const counter = link.querySelector('.count');
     if (counter) counter.textContent = String(counts[name] ?? 0);
   }
+  filterSavedAnalyses(counts);
 
   const total = counts.all ?? 0;
   requireElement('#saved-analyses-count').textContent = String(total);
-  requireElement('#saved-analyses-empty').hidden = total > 0;
   const currentLabel = isAnalysisKind(tab) ? ANALYSIS_TYPES[tab].label : {
     'code-scan': 'Code Scan', 'new-analysis': '', all: 'All analyses',
   }[tab];
@@ -3911,9 +3931,35 @@ analysisPromptsDialog.addEventListener('close', () => {
 // Restore the current project view after browser history navigation.
 window.addEventListener('popstate', () => loadCurrentProject({ showCachedRoute: true }));
 
+// Start each opening with the full list and focus ready for typing.
+savedAnalyses.addEventListener('toggle', () => {
+  if (!savedAnalyses.open) return;
+  savedAnalysesSearch.value = '';
+  filterSavedAnalyses();
+  savedAnalysesResults.scrollTop = 0;
+  savedAnalysesSearch.focus({ preventScroll: true });
+});
+
+// Update the visible destinations as the query changes.
+savedAnalysesSearch.addEventListener('input', () => {
+  filterSavedAnalyses();
+  savedAnalysesResults.scrollTop = 0;
+});
+
+// Let Enter open the first result in display order through the normal link handler.
+savedAnalysesSearch.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.isComposing ||
+      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const firstMatch = findElement<HTMLAnchorElement>('a:not([hidden])', savedAnalysesResults);
+  if (!firstMatch) return;
+
+  event.preventDefault();
+  firstMatch.click();
+});
+
 // Close Saved when keyboard navigation leaves the dropdown.
 savedAnalyses.addEventListener('focusout', (event) => {
-  if (!(event.relatedTarget instanceof Node) || !savedAnalyses.contains(event.relatedTarget))
+  if (event.relatedTarget instanceof Node && !savedAnalyses.contains(event.relatedTarget))
     savedAnalyses.open = false;
 });
 
