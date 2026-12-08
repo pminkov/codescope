@@ -182,7 +182,7 @@ test('static export embeds Google Analytics only when requested with a valid ID'
 // Only opted-in files may expose saved excerpts, even when several versions cite the same line.
 test('static export keeps captured versions separate and honors source selection', async (t) => {
   const { root, saved, site, registryPath, runExport } = await createExportFixture(t);
-  const path = 'README.md';
+  const path = 'store.ts';
   await writeFile(join(root, path), 'current file\n');
   await writeFile(registryPath, JSON.stringify([{ id: 'example', root, name: 'Example' }]));
   const summary = { summary: 'Example', sources: [{ citationId: 'first' }] };
@@ -191,8 +191,9 @@ test('static export keeps captured versions separate and honors source selection
     schemaVersion: 2, directoryAnalysis: summary, architectures: [graph],
   }));
   const metadata = { path, line: 2, symbol: '', excerptStartLine: 1 };
+  const method = { className: 'Store', name: 'load' };
   await writeFile(join(saved, 'citations.json'), JSON.stringify({ citations: {
-    first: { ...metadata, lines: ['first context', 'first target'] },
+    first: { ...metadata, lines: ['first context', 'first target'], method },
     second: { ...metadata, lines: ['second context', 'second target'] },
   } }));
   // Read the same exported snapshot the static browser loads.
@@ -203,6 +204,7 @@ test('static export keeps captured versions separate and honors source selection
     await runExport(...args);
     const output = await snapshot();
     assert.deepEqual(output.citations.first.lines, ['first context', 'first target']);
+    assert.deepEqual(output.citations.first.method, method);
     assert.deepEqual(output.citations.second.lines, ['second context', 'second target']);
     assert.equal(output.project.descriptionSources[0].citationId, 'first');
     assert.equal(output.project.architectures[0].sources[0].citationId, 'second');

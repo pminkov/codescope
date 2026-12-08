@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto';
 import type {
   CapturedResult, CitationEntries, CitationReference, DisplayCitation, FileHashes, NormalizedResult,
-  ProjectUnderstanding, SourceLocation, SourceSnapshot, WithEvidence,
+  ProjectUnderstanding, SourceExcerpt, SourceLocation, SourceSnapshot, WithEvidence,
 } from '../shared/analysis.js';
+import type { SourceSymbol } from '../shared/code-scan.js';
+import { CodeScanner } from './code-scan.mjs';
 import { isRecord } from './json-record.mjs';
 
 const CONTEXT_BEFORE = 10;
 const CONTEXT_AFTER = 20;
+const codeScanner = new CodeScanner();
 
 // Split a source file into numbered lines, preserving indentation and interior blank lines.
 export function sourceLines(content: string) {
@@ -14,6 +17,40 @@ export function sourceLines(content: string) {
   if (lines.length > 1 && lines.at(-1) === '') lines.pop();
 
   return lines;
+}
+
+// Resolve the innermost declaration covering the citation when its owner is a class.
+function findExcerptMethod(
+  symbols: SourceSymbol[], { line, endLine = line, symbol: citedSymbol }: SourceLocation,
+): SourceExcerpt['method'] {
+  const citedName = citedSymbol?.replace(/\(\)$/, '');
+  const matches = new Map<SourceSymbol, SourceSymbol | undefined>();
+  const stack: {
+    symbols: SourceSymbol[]; owner?: SourceSymbol; enclosing?: SourceSymbol;
+  }[] = [{ symbols }];
+
+  for (let scope = stack.pop(); scope; scope = stack.pop()) {
+    for (const symbol of scope.symbols) {
+      let enclosing = scope.enclosing;
+      if (symbol.line <= line && endLine <= symbol.endLine) {
+        if (enclosing) matches.delete(enclosing);
+        matches.set(symbol, scope.owner);
+        enclosing = symbol;
+        // A class and its methods can start on the same line.
+        if (symbol.line === line && symbol.name === citedName) continue;
+      }
+      // Go and Rust methods can be outside the owning type's source range.
+      if (symbol.children.length)
+        stack.push({ symbols: symbol.children, owner: symbol, enclosing });
+    }
+  }
+
+  // Separate declarations on the same line can make the citation ambiguous.
+  if (matches.size !== 1) return undefined;
+  const [[symbol, owner]] = matches;
+  return symbol.kind === 'function' && owner?.kind === 'class'
+    ? { className: owner.name, name: symbol.name }
+    : undefined;
 }
 
 interface CitationSlot {
@@ -78,37 +115,46 @@ export class ProjectCitationStore {
 
   // Replace validated source locations with excerpt IDs and report whether any were added.
   capture(result: unknown, snapshot: Pick<SourceSnapshot, 'sources'>) {
-    const files = new Map<string, string[]>();
+    const files = new Map<string, { lines: string[]; symbols: SourceSymbol[] }>();
     const locations = new Map<string, string>();
     let added = false;
 
     for (const { value, replace } of citationSlots(result)) {
       // The worker validates source locations before capturing their excerpts.
-      const { path, line, endLine, symbol } = value as SourceLocation;
+      const source = value as SourceLocation;
+      const { path, line, endLine, symbol } = source;
       const excerptStartLine = Math.max(1, line - CONTEXT_BEFORE);
       const location = JSON.stringify([path, line, endLine ?? line, excerptStartLine]);
-      let citationId = locations.get(location);
+      const lookupKey = JSON.stringify([location, symbol]);
+      let citationId = locations.get(lookupKey);
       if (!citationId) {
-        let fileLines = files.get(path);
-        if (!fileLines) {
-          fileLines = sourceLines(snapshot.sources[path]);
-          files.set(path, fileLines);
+        let file = files.get(path);
+        if (!file) {
+          const content = snapshot.sources[path];
+          file = {
+            lines: sourceLines(content), symbols: codeScanner.scanFile(path, content).symbols,
+          };
+          files.set(path, file);
         }
         const excerptLimit = (endLine ?? line) + CONTEXT_AFTER;
-        const lines = fileLines.slice(excerptStartLine - 1, excerptLimit);
-        const hasMoreAfter = fileLines.length > excerptLimit;
-        const excerptHash = createHash('sha256').update(JSON.stringify([location, lines]));
+        const lines = file.lines.slice(excerptStartLine - 1, excerptLimit);
+        const hasMoreAfter = file.lines.length > excerptLimit;
+        const method = findExcerptMethod(file.symbols, source);
+        // A class name can change outside the captured lines.
+        const excerptHash = createHash('sha256').update(
+          JSON.stringify(method ? [location, lines, method] : [location, lines]),
+        );
         const previousId = `cit_${excerptHash.copy().digest('hex')}`;
 
         // Reuse verified older entries and distinguish excerpts with different trailing boundaries.
         citationId = this.get(previousId)?.hasMoreAfter === hasMoreAfter
           ? previousId
           : `cit_${excerptHash.update(String(hasMoreAfter)).digest('hex')}`;
-        locations.set(location, citationId);
+        locations.set(lookupKey, citationId);
         if (!this.has(citationId)) {
           this.#excerpts[citationId] = {
             path, line, ...(endLine !== undefined && endLine > line ? { endLine } : {}), symbol,
-            excerptStartLine, hasMoreAfter, lines,
+            excerptStartLine, hasMoreAfter, lines, ...(method ? { method } : {}),
           };
           added = true;
         }
@@ -138,7 +184,7 @@ export class ProjectCitationStore {
       const excerpt = this.get(citationId);
       if (!excerpt) throw new Error(`Missing saved citation ${citationId}`);
 
-      const { lines, excerptStartLine, hasMoreAfter, ...metadata } = excerpt;
+      const { lines, excerptStartLine, hasMoreAfter, method, ...metadata } = excerpt;
       const hash = hashes?.[metadata.path];
       const stale = currentHashes && hash !== currentHashes[metadata.path];
       if (stale) staleCitations?.add(citationId);

@@ -1,5 +1,5 @@
 import type {
-  AnalysisMetadata, CitationExcerpt, ClassDiagramAction, ClassDiagramState,
+  AnalysisMetadata, ClassDiagramAction, ClassDiagramState, SourceExcerpt,
 } from '../shared/analysis.js';
 import type { DirectoryNode, FileNode, FileScan, ScanProgress } from '../shared/code-scan.js';
 import type {
@@ -89,11 +89,10 @@ interface ClassDetailsVisit {
 
 interface DemoSnapshot {
   project: BrowserProject;
-  citations?: Record<string, Excerpt>;
+  citations?: Record<string, SourceExcerpt>;
   sourceFiles?: Record<string, string>;
 }
 
-type Excerpt = Pick<CitationExcerpt, 'excerptStartLine' | 'hasMoreAfter' | 'lines'>;
 type AnalysisAction = 'run' | 'rerun' | 'modify' | 'rename' | 'duplicate' | 'delete';
 type SelectedAnalysis = AnalysisMetadata & {
   id: string;
@@ -114,7 +113,7 @@ const DEMO_PROJECTS = JSON.parse(
   findElement('#demo-projects')?.textContent || '[]',
 ) as ProjectSummary[];
 const DEMO_SNAPSHOT_URL = getDemoSnapshotUrl();
-let demoCitations: Record<string, Excerpt> = {};
+let demoCitations: Record<string, SourceExcerpt> = {};
 let demoSourceFiles = new Map<string, string>();
 let data: BrowserProject | undefined;
 let directoryNavigation: DirectoryState = { expanded: new Set(['']), query: '' };
@@ -3221,22 +3220,22 @@ function updateDemoSourceControls(container: ParentNode) {
 }
 
 // Load saved evidence by ID or retrieve the requested full file.
-async function loadSourcePreview(path: string, citationId?: string, sourceHash?: string) {
+async function loadSourcePreview(
+  path: string, citationId?: string, sourceHash?: string,
+): Promise<SourceExcerpt> {
   if (citationId !== undefined) {
     const excerpt = IS_DEMO ? demoCitations[citationId]
-      : await fetchJson<Excerpt>(
+      : await fetchJson<SourceExcerpt>(
         `${projectApiUrl('source')}?citationId=${encodeURIComponent(citationId)}`,
       );
     if (!excerpt) throw new Error('Saved excerpt unavailable.');
-    return {
-      lines: excerpt.lines, startLine: excerpt.excerptStartLine, hasMoreAfter: excerpt.hasMoreAfter,
-    };
+    return excerpt;
   }
 
   const url = IS_DEMO ? `./sources/${sourceHash}.json`
     : `${projectApiUrl('source')}?path=${encodeURIComponent(path)}`;
   const result = await fetchJson<{ content: string }>(url);
-  return { lines: result.content.split('\n'), startLine: 1 };
+  return { lines: result.content.split('\n'), excerptStartLine: 1, hasMoreAfter: false };
 }
 
 // Open a read-only source preview and ignore obsolete fetch responses.
@@ -3256,8 +3255,9 @@ async function openSource(
   requireElement('#source-body').classList.toggle('saved-excerpt', savedExcerpt);
   const origin = savedExcerpt ? 'Saved analysis excerpt'
     : IS_DEMO ? 'Exported source file' : 'Current local source';
-  const context = symbol ? `${sourceLabel} · line ${targetLine} · ${origin}` : origin;
-  requireElement('#source-context').textContent = context;
+  const lineContext = `line ${targetLine} · ${origin}`;
+  const sourceContext = requireElement('#source-context');
+  sourceContext.textContent = symbol ? `${sourceLabel} · ${lineContext}` : origin;
   requireElement('#source-stale-status').hidden = !stale;
   requireElement('#source-body').innerHTML = /* HTML */ `
     <div class="loading">Loading source…</div>
@@ -3265,9 +3265,11 @@ async function openSource(
   if (!dialog.open) dialog.showModal();
 
   try {
-    const { lines, startLine, hasMoreAfter } =
+    const { lines, excerptStartLine: startLine, hasMoreAfter, method } =
       await loadSourcePreview(path, citationId, sourceHash);
     if (requestId !== sourceRequest || !dialog.open) return;
+    if (method)
+      sourceContext.textContent = `${method.className}.${method.name}() · ${lineContext}`;
     requireElement('#source-body').innerHTML =
       renderSourcePreview(lines, targetLine, finalLine, startLine, hasMoreAfter);
     const scrollLine = Math.min(targetLine, startLine + lines.length - 1);

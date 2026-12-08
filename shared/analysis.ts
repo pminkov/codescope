@@ -17,11 +17,14 @@ export interface CitationReference {
   symbol?: string;
 }
 
-export interface CitationExcerpt extends Omit<SourceLocation, 'hash'> {
+export interface SourceExcerpt {
   excerptStartLine: number;
   hasMoreAfter: boolean;
   lines: string[];
+  method?: { className: string; name: string };
 }
+
+export type CitationExcerpt = Omit<SourceLocation, 'hash'> & SourceExcerpt;
 
 export type CitationEntries = Record<string, CitationExcerpt>;
 

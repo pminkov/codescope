@@ -3,7 +3,7 @@ import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, r
 import { basename, dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
-import type { AnalysisCollections, AnalysisStage, CitationExcerpt } from '../shared/analysis.js';
+import type { AnalysisCollections, AnalysisStage, SourceExcerpt } from '../shared/analysis.js';
 import type { IndexedProjectView, ProjectRecord } from '../shared/project.js';
 import { fingerprint, flattenTree, indexProject, projectView } from '../src/analysis.mjs';
 import { ASSETS, browserAssetUrl } from '../src/browser-assets.mjs';
@@ -95,9 +95,7 @@ function serializeSnapshot(
   for (const file of flattenTree(view.tree)) {
     if (file.type === 'file' && file.readable) readablePaths.add(file.path);
   }
-  const publishedCitations: Record<string, Pick<
-    CitationExcerpt, 'excerptStartLine' | 'hasMoreAfter' | 'lines'
-  >> = {};
+  const publishedCitations: Record<string, SourceExcerpt> = {};
 
   // Strip redundant scan data and machine-specific paths while visiting displayed citations.
   const displayJson = JSON.stringify(project, function serializeDisplayField(
@@ -110,8 +108,8 @@ function serializeSnapshot(
         (requestedPaths.has(value.path) || Object.hasOwn(sourceFiles, value.path))) {
       const excerpt = citations.get(value.citationId);
       if (!excerpt) throw new Error(`Missing saved citation ${value.citationId}`);
-      const { excerptStartLine, hasMoreAfter, lines } = excerpt;
-      publishedCitations[value.citationId] = { excerptStartLine, hasMoreAfter, lines };
+      const { excerptStartLine, hasMoreAfter, lines, method } = excerpt;
+      publishedCitations[value.citationId] = { excerptStartLine, hasMoreAfter, lines, method };
       missingPaths.delete(value.path);
     }
     if (typeof value === 'string')

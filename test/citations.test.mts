@@ -70,6 +70,63 @@ test('saved excerpts preserve lines and share identical context across citations
   assert.equal(requireValue(citations.get(citationId)).lines[10], '  line 20');
 });
 
+// Preserve class ownership even when the declaration falls outside the captured lines.
+test('saved excerpts identify class methods in their original source snapshot', () => {
+  const path = 'src/storage.mts';
+  const source = [
+    'class ProjectStore {',
+    ...Array<string>(10).fill(''),
+    '  async view() {',
+    '    function buildView() { return 1; }',
+    '    return buildView();',
+    '  }',
+    '}',
+    'function view() {}',
+  ].join('\n');
+  const location = { path, line: 12, symbol: 'view' };
+  const citations = new ProjectCitationStore();
+  const result = { sources: [
+    { ...location },
+    { path, line: 14, endLine: 15, symbol: '' },
+    { path, line: 13, symbol: 'buildView' },
+    { path, line: 17, symbol: 'view' },
+  ] };
+
+  citations.capture(result, { sources: { [path]: source } });
+  const [method, body, nested, standalone] = result.sources.map(
+    // Read the saved excerpts for the declarations and the method body.
+    (reference) => requireValue(citations.get(capturedCitationId(reference))),
+  );
+  assert.deepEqual(method.method, { className: 'ProjectStore', name: 'view' });
+  assert.deepEqual(body.method, method.method);
+  assert.equal(nested.method, undefined);
+  assert.equal(standalone.method, undefined);
+
+  const renamed = { source: { ...location } };
+  const renamedSource = source.replace('ProjectStore', 'WorkspaceStore');
+  citations.capture(renamed, { sources: { [path]: renamedSource } });
+  const renamedMethod = requireValue(citations.get(capturedCitationId(renamed.source)));
+  assert.deepEqual(renamedMethod.lines, method.lines);
+  assert.deepEqual(renamedMethod.method, { className: 'WorkspaceStore', name: 'view' });
+  assert.deepEqual(method.method, { className: 'ProjectStore', name: 'view' });
+});
+
+// Respect a citation targeting the class when a method starts on the same line.
+test('class and method excerpts can cite the same line', () => {
+  const path = 'src/storage.mts';
+  const snapshot = { sources: { [path]: 'class ProjectStore { view() {} }' } };
+  const result = { sources: [
+    { path, line: 1, symbol: 'ProjectStore' },
+    { path, line: 1, symbol: 'view()' },
+  ] };
+  const citations = new ProjectCitationStore();
+
+  citations.capture(result, snapshot);
+  const [classId, methodId] = result.sources.map(capturedCitationId);
+  assert.equal(citations.get(classId)?.method, undefined);
+  assert.deepEqual(citations.get(methodId)?.method, { className: 'ProjectStore', name: 'view' });
+});
+
 // Verify generated inline markers become structured evidence without changing identifiers.
 test('inline citation markers become deduplicated evidence without changing source identifiers', () => {
   const original = {

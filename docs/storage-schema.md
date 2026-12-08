@@ -311,6 +311,7 @@ entry referenced by the directory summary above.
 | `path` | Source file path relative to the project root |
 | `line`, `endLine?` | One-based, inclusive line numbers in the analyzed snapshot. A single-line citation stores only `line`. |
 | `symbol` | Default display label, possibly an empty string |
+| `method?` | Class and method names for excerpts that identify a class method in the analyzed source |
 | `excerptStartLine` | One-based file line number corresponding to `lines[0]` |
 | `lines` | Array of source lines with indentation and interior blank lines preserved, without line terminators |
 | `hasMoreAfter` | Boolean indicating that the snapshot file continued beyond the last captured line |
