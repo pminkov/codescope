@@ -228,9 +228,7 @@ function renderClassConnector(
 }
 
 // Open relationship help from a type label, with a connector sample in the diagram legend.
-function renderClassRelationshipButton(
-  kind: ClassRelationshipKind, inLegend = false, scope: ClassMarkerScope = 'class',
-) {
+function renderClassRelationshipButton(kind: ClassRelationshipKind, inLegend = false) {
   const { label } = CLASS_RELATIONSHIPS[kind];
   return /* HTML */ `
     <button
@@ -243,8 +241,7 @@ function renderClassRelationshipButton(
     >
       ${inLegend ? /* HTML */ `
         <svg class="class-lines" width="34" height="16" aria-hidden="true">
-          ${scope === 'class' ? '' : renderClassMarkers(scope)}
-          ${renderClassConnector(kind, { path: 'M2 8H32', scope })}
+          ${renderClassConnector(kind, { path: 'M2 8H32' })}
         </svg>
       ` : renderIcon('info')}
       ${label}
@@ -305,14 +302,22 @@ function renderClassGraphEdge(
   `;
 }
 
-// Render a clicked graph arrow's relationship type, description, and source evidence.
+// Place the clickable UML symbol between the two class names in the connection heading.
+export function renderClassConnectionTitle(
+  fromName: string, toName: string, kind: ClassRelationshipKind,
+) {
+  return /* HTML */ `
+    <span>${escape(fromName)}</span>
+    ${renderClassConnectionArrow(kind, 'class-connection')}
+    <span>${escape(toName)}</span>
+  `;
+}
+
+// Render a clicked graph arrow's description and source evidence.
 export function renderClassConnectionDetails(relationship: ClassRelationship) {
   const evidence = renderSourceList(relationship.sources);
 
   return /* HTML */ `
-    <div class="class-connection-kind">
-      ${renderClassRelationshipButton(relationship.kind, true, 'class-connection')}
-    </div>
     <p id="class-connection-description" class="node-description">
       ${formatText(relationship.description)}
     </p>
@@ -534,7 +539,9 @@ function renderClassConnectionPin(
 }
 
 // Render an interactive UML connector arrow that opens the relationship notation guide.
-function renderClassConnectionArrow(kind: ClassRelationshipKind) {
+function renderClassConnectionArrow(
+  kind: ClassRelationshipKind, scope: 'class-detail' | 'class-connection' = 'class-detail',
+) {
   const { label } = CLASS_RELATIONSHIPS[kind];
   return /* HTML */ `
     <button
@@ -547,7 +554,8 @@ function renderClassConnectionArrow(kind: ClassRelationshipKind) {
       title="${label}"
     >
       <svg class="class-lines" width="46" height="16" viewBox="0 0 46 16" aria-hidden="true">
-        ${renderClassConnector(kind, { path: 'M2 8H44', scope: 'class-detail' })}
+        ${scope === 'class-connection' ? renderClassMarkers(scope) : ''}
+        ${renderClassConnector(kind, { path: 'M2 8H44', scope })}
       </svg>
     </button>
   `;

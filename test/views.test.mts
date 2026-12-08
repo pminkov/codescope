@@ -33,8 +33,9 @@ import { renderSequencesView, renderSequenceDetails } from '../public/views/sequ
 import { renderArchitectureView, renderNodeDetails } from '../public/views/architecture.js';
 import {
   findClassSymbols, getClassDiagram, renderClassCodeScan, renderClassConnectionActions,
-  renderClassConnectionDetails, renderClassDetails, renderClassDetailsActions,
-  renderClassDetailsTrail, renderClassesView, renderClassRelationshipHelp,
+  renderClassConnectionDetails, renderClassConnectionTitle, renderClassDetails,
+  renderClassDetailsActions, renderClassDetailsTrail, renderClassesView,
+  renderClassRelationshipHelp,
 } from '../public/views/classes.js';
 import { renderAllAnalysesView } from '../public/views/all-analyses.js';
 import { renderJobProgress, renderLastAnalysis } from '../public/views/job-progress.js';
@@ -626,10 +627,21 @@ test('class diagram arrows link to the connection modal with descriptions and re
     /id="graph-edge-1"[^>]*class="class-graph-edge-line"[^>]*marker-start="url\(#class-diamond\)"/,
   );
 
+  const title = renderClassConnectionTitle(
+    analysis.classes[0].name, analysis.classes[1].name, analysis.relationships[0].kind,
+  );
+  assert.match(
+    title, /<span>App &lt;Core&gt;<\/span>\s*<button[\s\S]*<\/button>\s*<span>Store<\/span>/,
+  );
+  assert.match(title, /data-class-relationship="dependency"/);
+  assert.match(title, /aria-label="Explain dependency"/);
+  assert.match(title, /id="class-connection-arrow"/);
+  assert.match(title, /marker-end="url\(#class-connection-arrow\)"/);
+  const composition = renderClassConnectionTitle('Store', 'App', 'composition');
+  assert.match(composition, /marker-start="url\(#class-connection-diamond\)"/);
+
   const details = renderClassConnectionDetails(analysis.relationships[0]);
-  assert.match(details, /data-class-relationship="dependency"/);
-  assert.match(details, /id="class-connection-arrow"/);
-  assert.match(details, /marker-end="url\(#class-connection-arrow\)"/);
+  assert.doesNotMatch(details, /data-class-relationship/);
   assert.match(
     details,
     /id="class-connection-description"[^>]*>\s*Calls <code class="inline-code">save\(\)<\/code> to persist changes\./,
