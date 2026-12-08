@@ -45,8 +45,9 @@ import {
 import { renderArchitectureView, renderNodeDetails } from './views/architecture.js';
 import {
   getClassDiagram, renderClassCodeScan, renderClassConnectionActions,
-  renderClassConnectionDetails, renderClassDetails, renderClassDetailsActions,
-  renderClassDetailsTrail, renderClassesView, renderClassRelationshipHelp,
+  renderClassConnectionDetails, renderClassConnectionTitle, renderClassDetails,
+  renderClassDetailsActions, renderClassDetailsTrail, renderClassesView,
+  renderClassRelationshipHelp,
   type ClassCodeScanFile, type ClassDetailsTrailStep,
 } from './views/classes.js';
 import { renderAllAnalysesView } from './views/all-analyses.js';
@@ -1276,7 +1277,9 @@ function openClassConnectionDetails(relationshipId?: string) {
   dialog.dataset.route = currentRouteLocation();
   dialog.dataset.analysisId = analysis.id;
   dialog.dataset.relationshipId = relationship.id;
-  requireElement('#class-connection-title').textContent = `${fromName} → ${toName}`;
+  requireElement('#class-connection-title').innerHTML = renderClassConnectionTitle(
+    fromName, toName, relationship.kind,
+  );
   requireElement('#class-connection-error').textContent = '';
   body.innerHTML = renderClassConnectionDetails(relationship);
   body.scrollTop = 0;

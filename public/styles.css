@@ -1247,13 +1247,18 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   flex-shrink: 0;
 }
 #class-connection-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
   margin: 4px 0 0;
   overflow-wrap: anywhere;
   font: 550 1.4rem/1.35 system-ui, sans-serif;
 }
+#class-connection-title .class-detail-connection-arrow:not(:hover) {
+  border-color: var(--border);
+}
 #close-class-connection { flex-shrink: 0; }
-.class-connection-kind { margin-bottom: 14px; }
 #class-connection-error {
   flex: 1;
   margin: 0;
