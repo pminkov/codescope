@@ -12,7 +12,8 @@ import { formatMemberCount, renderSymbolLink, scanStatus } from './code-scan.js'
 type CatalogClass = ClassAnalysis['classes'][number];
 type ClassRelationship = ClassAnalysis['relationships'][number];
 type ClassRelationshipKind = ClassRelationship['kind'];
-type ClassMarkerScope = 'class' | 'class-help' | 'class-detail' | 'class-trail';
+type ClassMarkerScope =
+  'class' | 'class-help' | 'class-detail' | 'class-trail' | 'class-connection';
 type ClassGraph = ReturnType<typeof getClassDiagram>;
 
 export interface ClassDetailsTrailStep {
@@ -208,23 +209,28 @@ function renderClassMarkers(scope: ClassMarkerScope = 'class') {
 
 // Use the same marker direction and line style in diagrams, legends, and help examples.
 function renderClassConnector(
-  kind: ClassRelationshipKind, { path, index, scope = 'class' }: {
-    path?: string; index?: number; scope?: ClassMarkerScope;
+  kind: ClassRelationshipKind, { path, index, scope = 'class', className }: {
+    path?: string; index?: number; scope?: ClassMarkerScope; className?: string;
   },
 ) {
   const { marker, end } = CLASS_RELATIONSHIPS[kind];
+  const classes = [className, kind === 'dependency' ? 'class-dependency-edge' : '']
+    .filter(Boolean)
+    .join(' ');
   return /* HTML */ `
     <path
       ${index === undefined ? '' : `id="graph-edge-${index}"`}
       ${path ? `d="${path}"` : ''}
-      ${kind === 'dependency' ? 'class="class-dependency-edge"' : ''}
+      ${classes ? `class="${classes}"` : ''}
       marker-${end}="url(#${scope}-${marker})"
     />
   `;
 }
 
 // Open relationship help from a type label, with a connector sample in the diagram legend.
-function renderClassRelationshipButton(kind: ClassRelationshipKind, inLegend = false) {
+function renderClassRelationshipButton(
+  kind: ClassRelationshipKind, inLegend = false, scope: ClassMarkerScope = 'class',
+) {
   const { label } = CLASS_RELATIONSHIPS[kind];
   return /* HTML */ `
     <button
@@ -237,7 +243,8 @@ function renderClassRelationshipButton(kind: ClassRelationshipKind, inLegend = f
     >
       ${inLegend ? /* HTML */ `
         <svg class="class-lines" width="34" height="16" aria-hidden="true">
-          ${renderClassConnector(kind, { path: 'M2 8H32' })}
+          ${scope === 'class' ? '' : renderClassMarkers(scope)}
+          ${renderClassConnector(kind, { path: 'M2 8H32', scope })}
         </svg>
       ` : renderIcon('info')}
       ${label}
@@ -272,11 +279,63 @@ export function renderClassRelationshipHelp(kind?: string) {
   `;
 }
 
+// Render one clickable UML edge with a wide transparent stroke for pointer hit testing.
+function renderClassGraphEdge(
+  edge: ClassRelationship, index: number, names: ReadonlyMap<string, string>,
+) {
+  const fromName = names.get(edge.from) ?? edge.from;
+  const toName = names.get(edge.to) ?? edge.to;
+  const { label } = CLASS_RELATIONSHIPS[edge.kind];
+  const summary = `${fromName} → ${toName} · ${label}`;
+
+  return /* HTML */ `
+    <a
+      class="class-graph-edge"
+      href="#class-connection-dialog"
+      data-class-edge="${escape(edge.id)}"
+      data-edge="${index}"
+      aria-haspopup="dialog"
+      aria-controls="class-connection-dialog"
+      aria-label="${escape(`${fromName} to ${toName}, ${label}. View connection details.`)}"
+    >
+      <title>${escape(summary)}</title>
+      <path id="graph-edge-hit-${index}" class="class-graph-edge-hit" />
+      ${renderClassConnector(edge.kind, { index, className: 'class-graph-edge-line' })}
+    </a>
+  `;
+}
+
+// Render a clicked graph arrow's relationship type, description, and source evidence.
+export function renderClassConnectionDetails(relationship: ClassRelationship) {
+  const evidence = renderSourceList(relationship.sources);
+
+  return /* HTML */ `
+    <div class="class-connection-kind">
+      ${renderClassRelationshipButton(relationship.kind, true, 'class-connection')}
+    </div>
+    <p id="class-connection-description" class="node-description">
+      ${formatText(relationship.description)}
+    </p>
+    ${evidence ? /* HTML */ `
+      <div class="class-detail-sources">${evidence}</div>
+    ` : ''}
+  `;
+}
+
+// Render the diagram edit action for removing the inspected graph connection.
+export function renderClassConnectionActions(relationship: ClassRelationship, busy: boolean) {
+  return renderClassEdit('remove-relationship', 'Remove connection', busy, relationship.id);
+}
+
 // Render paths to be positioned by the same router used for Architecture.
 function renderClassFigure(graph: ClassGraph) {
   const relationshipKinds = new Set(graph.edges.map(
     // Show legend entries for the relationship types on this diagram.
     (edge) => edge.kind,
+  ));
+  const names = new Map(graph.nodes.map(
+    // Resolve pinned class IDs for arrow tooltips and accessible labels.
+    (node) => [node.id, node.name],
   ));
 
   return /* HTML */ `
@@ -294,11 +353,15 @@ function renderClassFigure(graph: ClassGraph) {
         </span>
       </figcaption>
       <div class="graph-canvas">
-        <svg class="graph-edges class-lines" aria-hidden="true">
+        <svg
+          class="graph-edges class-lines"
+          role="group"
+          aria-label="Class diagram connections"
+        >
           ${renderClassMarkers()}
           ${graph.edges.map(
-            // Attach the UML endpoint at the side appropriate to its relationship type.
-            ({ kind }, index) => renderClassConnector(kind, { index }),
+            // Attach each UML edge inside a clickable link with a wider hit target.
+            (edge, index) => renderClassGraphEdge(edge, index, names),
           ).join('')}
         </svg>
         ${groupGraphLevels(graph).map(

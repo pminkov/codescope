@@ -1177,6 +1177,36 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   stroke-width: 1.5;
 }
 .class-lines > .class-dependency-edge { stroke-dasharray: 5 4; }
+.class-figure .graph-level { pointer-events: none; }
+.class-figure .graph-node { pointer-events: auto; }
+.class-graph-edge { cursor: pointer; }
+.class-graph-edge:focus { outline: none; }
+.class-graph-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: stroke;
+}
+.class-graph-edge:hover > .class-graph-edge-hit {
+  stroke: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.class-graph-edge:focus-visible > .class-graph-edge-hit {
+  stroke: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.class-graph-edge-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .75;
+  pointer-events: none;
+}
+.class-graph-edge-line.class-dependency-edge { stroke-dasharray: 5 4; }
+.graph-canvas.is-highlighting .class-graph-edge-line { opacity: .13; }
+.graph-canvas .class-graph-edge-line.highlight-edge { stroke-width: 2; opacity: 1; }
 .class-diamond-marker path { fill: var(--accent); }
 .class-arrow-marker path, .class-triangle-marker path {
   fill: none;
@@ -1204,6 +1234,34 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 }
 .class-relationship-button .icon { width: 14px; height: 14px; color: var(--accent); }
 .class-edge-details > .button { margin-top: 10px; }
+
+#class-connection-dialog {
+  width: min(560px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+}
+#class-connection-dialog .class-triangle-marker path { fill: var(--panel); }
+#class-connection-dialog .source-heading {
+  align-items: flex-start;
+  flex-shrink: 0;
+}
+#class-connection-title {
+  min-width: 0;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  font: 550 1.4rem/1.35 system-ui, sans-serif;
+}
+#close-class-connection { flex-shrink: 0; }
+.class-connection-kind { margin-bottom: 14px; }
+#class-connection-error {
+  flex: 1;
+  margin: 0;
+  color: var(--danger);
+  font-size: .875rem;
+  line-height: 1.6;
+}
+#class-connection-actions { flex-shrink: 0; }
 
 #class-relationship-dialog {
   width: min(520px, calc(100vw - 32px));

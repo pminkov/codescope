@@ -32,8 +32,9 @@ import { renderNounsView, renderNounDetails } from '../public/views/nouns.js';
 import { renderSequencesView, renderSequenceDetails } from '../public/views/sequences.js';
 import { renderArchitectureView, renderNodeDetails } from '../public/views/architecture.js';
 import {
-  findClassSymbols, getClassDiagram, renderClassCodeScan, renderClassDetails,
-  renderClassDetailsActions, renderClassDetailsTrail, renderClassRelationshipHelp,
+  findClassSymbols, getClassDiagram, renderClassCodeScan, renderClassConnectionActions,
+  renderClassConnectionDetails, renderClassDetails, renderClassDetailsActions,
+  renderClassDetailsTrail, renderClassesView, renderClassRelationshipHelp,
 } from '../public/views/classes.js';
 import { renderAllAnalysesView } from '../public/views/all-analyses.js';
 import { renderJobProgress, renderLastAnalysis } from '../public/views/job-progress.js';
@@ -569,6 +570,82 @@ test('class relationship help renders A and B with each UML connector and explan
     assert.equal(html.includes('class-dependency-edge'), kind === 'dependency');
   }
   assert.equal(renderClassRelationshipHelp('__proto__'), '');
+});
+
+// Keep graph arrows interactive with wide hit targets and a modal showing their description.
+test('class diagram arrows link to the connection modal with descriptions and remove actions', () => {
+  const project = createViewProject();
+  const analysis: ClassAnalysis = {
+    id: 'classes', title: 'Classes', description: '', scope: 'All source.',
+    sourceComparison: { available: false, analyzedAt: null },
+    classes: [
+      { id: 'app', name: 'App <Core>', description: 'Entrypoint.', sources: [REFERENCE] },
+      { id: 'store', name: 'Store', description: 'Persistence.', sources: [REFERENCE] },
+    ],
+    relationships: [
+      {
+        id: 'rel-1',
+        from: 'app',
+        to: 'store',
+        kind: 'dependency',
+        description: 'Calls `save()` to persist changes.',
+        sources: [REFERENCE],
+      },
+      {
+        id: 'rel-2',
+        from: 'store',
+        to: 'app',
+        kind: 'composition',
+        description: 'Owns callbacks.',
+        sources: [],
+      },
+    ],
+    diagram: { expandedClassIds: ['app', 'store'], hiddenClassIds: [], hiddenRelationshipIds: [] },
+  };
+  project.classAnalyses = [analysis];
+  const graph = getClassDiagram(analysis);
+  const viewHtml = renderClassesView(project, analysis, graph, false, createViewOptions());
+
+  assert.doesNotMatch(viewHtml, /<svg[^>]*class="graph-edges class-lines"[^>]*aria-hidden="true"/);
+  assert.match(
+    viewHtml,
+    new RegExp(
+      'class="class-graph-edge"[^>]*href="#class-connection-dialog"[^>]*' +
+      'data-class-edge="rel-1"[^>]*data-edge="0"[^>]*aria-controls="class-connection-dialog"' +
+      '[^>]*aria-label="App &lt;Core&gt; to Store, Dependency\\. View connection details\\."',
+    ),
+  );
+  assert.match(viewHtml, /<title>App &lt;Core&gt; → Store · Dependency<\/title>/);
+  assert.match(viewHtml, /<path id="graph-edge-hit-0" class="class-graph-edge-hit" \/>/);
+  assert.match(
+    viewHtml,
+    /id="graph-edge-0"[^>]*class="class-graph-edge-line class-dependency-edge"[^>]*marker-end="url\(#class-arrow\)"/,
+  );
+  assert.match(
+    viewHtml,
+    /id="graph-edge-1"[^>]*class="class-graph-edge-line"[^>]*marker-start="url\(#class-diamond\)"/,
+  );
+
+  const details = renderClassConnectionDetails(analysis.relationships[0]);
+  assert.match(details, /data-class-relationship="dependency"/);
+  assert.match(details, /id="class-connection-arrow"/);
+  assert.match(details, /marker-end="url\(#class-connection-arrow\)"/);
+  assert.match(
+    details,
+    /id="class-connection-description"[^>]*>\s*Calls <code class="inline-code">save\(\)<\/code> to persist changes\./,
+  );
+  assert.match(details, /<ul class="source-list">/);
+
+  const withoutSources = renderClassConnectionDetails(analysis.relationships[1]);
+  assert.doesNotMatch(withoutSources, /class-detail-sources/);
+  assert.match(withoutSources, /Owns callbacks\./);
+
+  const actions = renderClassConnectionActions(analysis.relationships[0], false);
+  assert.match(
+    actions,
+    /data-class-action="remove-relationship"[^>]*data-class-target="rel-1"[^>]*>Remove connection<\/button>/,
+  );
+  assert.match(renderClassConnectionActions(analysis.relationships[0], true), /\sdisabled\b/);
 });
 
 // Render From and To columns side by side with center-facing UML connectors, pins, and disclosures.

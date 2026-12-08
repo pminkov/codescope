@@ -44,7 +44,8 @@ import {
 } from './views/presentations.js';
 import { renderArchitectureView, renderNodeDetails } from './views/architecture.js';
 import {
-  getClassDiagram, renderClassCodeScan, renderClassDetails, renderClassDetailsActions,
+  getClassDiagram, renderClassCodeScan, renderClassConnectionActions,
+  renderClassConnectionDetails, renderClassDetails, renderClassDetailsActions,
   renderClassDetailsTrail, renderClassesView, renderClassRelationshipHelp,
   type ClassCodeScanFile, type ClassDetailsTrailStep,
 } from './views/classes.js';
@@ -991,8 +992,10 @@ function drawGraphEdges(canvas: HTMLElement, graph: RoutedGraph) {
     },
   );
 
-  for (const edge of routeGraphEdges(nodes, graph.edges, bounds))
+  for (const edge of routeGraphEdges(nodes, graph.edges, bounds)) {
     document.getElementById(`graph-edge-${edge.index}`)?.setAttribute('d', edge.path);
+    document.getElementById(`graph-edge-hit-${edge.index}`)?.setAttribute('d', edge.path);
+  }
 }
 
 // Render the selected graph and attach measurement and highlighting behavior.
@@ -1042,7 +1045,7 @@ function highlightGraphEdges(graph: RoutedGraph) {
     const enabled =
       active.has(edge.from) ||
       active.has(edge.to) ||
-      Boolean(findElement(`[data-edge="${index}"]`)?.matches(':hover, :focus-within'));
+      Boolean(findElement(`[data-edge="${index}"]:is(:hover, :focus-within)`));
     document.getElementById(`graph-edge-${index}`)?.classList.toggle('highlight-edge', enabled);
     highlighted ||= enabled;
   });
@@ -1249,6 +1252,41 @@ async function openClassCodeScan(id?: string) {
   if (IS_DEMO) updateDemoSourceControls(dialog);
 }
 
+// Show the clicked graph arrow's description, UML kind, sources, and remove control.
+function openClassConnectionDetails(relationshipId?: string) {
+  if (currentRoute().tab !== 'classes' || !relationshipId) return;
+  const analysis = getSelectedClassesAnalysis();
+  if (!analysis) return;
+  const graph = getClassDiagram(analysis);
+  const relationship = graph.edges.find(
+    // Resolve only connections currently drawn in the active class diagram.
+    (edge) => edge.id === relationshipId,
+  );
+  if (!relationship) return;
+
+  const names = new Map(analysis.classes.map(
+    // Resolve endpoint identifiers to readable class names for the dialog title.
+    (entry) => [entry.id, entry.name],
+  ));
+  const fromName = names.get(relationship.from) ?? relationship.from;
+  const toName = names.get(relationship.to) ?? relationship.to;
+  const dialog = requireElement<HTMLDialogElement>('#class-connection-dialog');
+  const body = requireElement('#class-connection-body');
+
+  dialog.dataset.route = currentRouteLocation();
+  dialog.dataset.analysisId = analysis.id;
+  dialog.dataset.relationshipId = relationship.id;
+  requireElement('#class-connection-title').textContent = `${fromName} → ${toName}`;
+  requireElement('#class-connection-error').textContent = '';
+  body.innerHTML = renderClassConnectionDetails(relationship);
+  body.scrollTop = 0;
+  requireElement('#class-connection-actions').innerHTML = renderClassConnectionActions(
+    relationship, isAnalysisBusy(),
+  );
+  if (IS_DEMO) updateDemoSourceControls(dialog);
+  if (!dialog.open) dialog.showModal();
+}
+
 // Show the notation guide above the diagram or the already open class details dialog.
 function openClassRelationshipHelp(kind?: string) {
   if (currentRoute().tab !== 'classes') return;
@@ -1293,12 +1331,14 @@ async function editClassDiagram(
   }
 
   const dialog = requireElement<HTMLDialogElement>('#class-details-dialog');
+  const connectionDialog = requireElement<HTMLDialogElement>('#class-connection-dialog');
   const detailsClassId = dialog.open ? dialog.dataset.classId : undefined;
   // Keep the dialog open when a connection row changes diagram membership.
   const keepClassDetails = Boolean(detailsClassId && connectionId);
   const buttons = document.querySelectorAll<HTMLButtonElement>('[data-class-action]:enabled');
   for (const button of buttons) button.disabled = true;
   requireElement('#class-diagram-error').textContent = '';
+  requireElement('#class-connection-error').textContent = '';
   analysisActionPending = true;
   let saved = false;
 
@@ -1316,12 +1356,15 @@ async function editClassDiagram(
     if (currentRouteLocation() === route) {
       if (action === 'pin' || action === 'reset') openClassCatalogId = undefined;
       if (!keepClassDetails) dialog.close();
+      connectionDialog.close();
     }
     saved = true;
     await loadCurrentProject({ quiet: true });
   } catch (error) {
     if (currentRouteLocation() !== route) return;
-    if (dialog.open) requireElement('#class-diagram-error').textContent = errorMessage(error);
+    if (connectionDialog.open)
+      requireElement('#class-connection-error').textContent = errorMessage(error);
+    else if (dialog.open) requireElement('#class-diagram-error').textContent = errorMessage(error);
     else showError(errorMessage(error));
   } finally {
     analysisActionPending = false;
@@ -1533,6 +1576,24 @@ function render() {
   const relationshipDialog = requireElement<HTMLDialogElement>('#class-relationship-dialog');
   if (relationshipDialog.open && (tab !== 'classes' ||
     relationshipDialog.dataset.route !== currentRouteLocation())) relationshipDialog.close();
+  const selectedClasses = getSelectedClassesAnalysis();
+  const classConnectionDialog = requireElement<HTMLDialogElement>('#class-connection-dialog');
+  if (
+    classConnectionDialog.open &&
+    (tab !== 'classes' ||
+      classConnectionDialog.dataset.route !== currentRouteLocation() ||
+      classConnectionDialog.dataset.analysisId !== selectedClasses?.id ||
+      openClassCatalogId === selectedClasses?.id ||
+      !selectedClasses ||
+      !getClassDiagram(selectedClasses).edges.some(
+        // Close connection details if the inspected edge is no longer on this diagram.
+        (edge) => edge.id === classConnectionDialog.dataset.relationshipId,
+      ))
+  ) {
+    relationshipDialog.close();
+    requireElement<HTMLDialogElement>('#source-dialog').close();
+    classConnectionDialog.close();
+  }
   const classCodeScanDialog = requireElement<HTMLDialogElement>('#class-code-scan-dialog');
   if (classCodeScanDialog.open && (tab !== 'classes' ||
     classCodeScanDialog.dataset.route !== currentRouteLocation() ||
@@ -2094,9 +2155,8 @@ function clearPreviousProject(id: string) {
   ++sourceRequest;
   for (const dialog of [
     'source', 'action', 'modify-analysis', 'rename-project', 'project-info', 'delete-node',
-    'node', 'noun-details', 'disk-layout-path', 'sequence-details', 'analysis-changes',
-    'analysis-prompts',
-    'rename-analysis',
+    'node', 'noun-details', 'disk-layout-path', 'sequence-details', 'class-connection',
+    'analysis-changes', 'analysis-prompts', 'rename-analysis',
   ]) requireElement<HTMLDialogElement>(`#${dialog}-dialog`).close('cancel');
 
   projectTabBar.hidden = true;
@@ -3286,6 +3346,14 @@ document.addEventListener('click', (event) => {
     return;
   }
 
+  const classEdge = target.closest<SVGElement | HTMLElement>('[data-class-edge]');
+  if (classEdge && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    event.preventDefault();
+    openClassConnectionDetails(classEdge.dataset.classEdge);
+
+    return;
+  }
+
   const link = target.closest<HTMLAnchorElement>('a[href]');
   if (
     link &&
@@ -3591,6 +3659,26 @@ requireElement('#close-class-code-scan').addEventListener('click', () =>
 // Dismiss class Code Scan from its backdrop without closing class details underneath.
 requireElement<HTMLDialogElement>('#class-code-scan-dialog')
   .addEventListener('click', closeOnBackdrop);
+
+// Close class connection details from the close button.
+requireElement('#close-class-connection').addEventListener('click', () =>
+  requireElement<HTMLDialogElement>('#class-connection-dialog').close(),
+);
+
+// Dismiss class connection details only when a backdrop click falls outside the dialog.
+requireElement<HTMLDialogElement>('#class-connection-dialog')
+  .addEventListener('click', closeOnBackdrop);
+
+// Return focus to the clicked graph arrow if connection details close on the same diagram.
+requireElement<HTMLDialogElement>('#class-connection-dialog').addEventListener('close', () => {
+  const dialog = requireElement<HTMLDialogElement>('#class-connection-dialog');
+  const { route, analysisId, relationshipId } = dialog.dataset;
+  if (!relationshipId || route !== currentRouteLocation() ||
+    analysisId !== getSelectedClassesAnalysis()?.id) return;
+  findElement<SVGElement | HTMLElement>(
+    `[data-class-edge="${CSS.escape(relationshipId)}"]`,
+  )?.focus({ preventScroll: true });
+});
 
 // Dismiss relationship help from its backdrop without closing any underlying dialog.
 requireElement<HTMLDialogElement>('#class-relationship-dialog')
