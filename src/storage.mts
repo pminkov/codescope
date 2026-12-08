@@ -1,25 +1,25 @@
 import { lstat, readFile, readdir, rm } from 'node:fs/promises';
-import { resolve, basename } from 'node:path';
+import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { AnalysisStage, ProjectUnderstanding } from '../shared/analysis.js';
 import type {
   AnalysisJob, IndexedProjectView, JobPromptFile, JobPrompts, JobUpdate, ProjectRecord, ProjectView,
   StorageSettings,
 } from '../shared/project.js';
-import { validateRoot, projectView, scanDirectory, fail } from './analysis.mjs';
+import { projectView, scanDirectory, fail } from './analysis.mjs';
 import { AnalysisJobExecutor } from './analysis-job-executor.mjs';
 import { AnalysisJobQueue } from './analysis-job-queue.mjs';
 import { AssistantSelection } from './assistant-selection.mjs';
 import { prepareJobHistory, pruneJobHistory } from './job-history.mjs';
 import { hasErrorCode } from './json-record.mjs';
 import type { ProjectIndex } from './project-index.mjs';
+import { ProjectRegistry } from './project-registry.mjs';
 import { ProjectScanner } from './project-scanner.mjs';
 import type { AssistantRunner } from './runner.mjs';
 import { DEFAULT_DATA_DIRECTORY } from './runtime-paths.mjs';
 import { ANALYSIS_TYPES, ProjectSavedAnalyses } from './project-saved-analyses.mjs';
 import {
-  writeJson, readRegistry, readUnderstanding, readAnalysisFiles, readCitations,
-  REGISTRY_SCHEMA_VERSION, UNDERSTANDING_SCHEMA_VERSION,
+  writeJson, readUnderstanding, readAnalysisFiles, readCitations, UNDERSTANDING_SCHEMA_VERSION,
 } from './storage-format.mjs';
 
 export { readJson, writeJson } from './storage-format.mjs';
@@ -72,31 +72,6 @@ function recordJobMessage(job: AnalysisJob, message: string, timestamp = new Dat
   job.messages = messages.slice(-4);
 }
 
-// Normalize a source directory name for use in storage paths and project URLs.
-function projectIdBase(root: string) {
-  return (
-    basename(root)
-      .normalize('NFKD')
-      .replace(/\p{Mark}/gu, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .slice(0, 80)
-      .replace(/^-+|-+$/g, '') || 'project'
-  );
-}
-
-// Allocate a readable ID without colliding with registered or on-disk names.
-function allocateProjectId(root: string, usedNames: ReadonlySet<string>) {
-  const base = projectIdBase(root);
-  let id = base;
-  let suffix = 0;
-
-  while (usedNames.has(id.toLowerCase()))
-    id = `${base}-${String(++suffix).padStart(2, '0')}`;
-
-  return id;
-}
-
 // Measure all stored files and capture the selected project's subtotal in the same walk.
 async function measureStorageBytes(directory: string, projectDirectory: string | null) {
   let projectBytes = projectDirectory === null ? null : 0;
@@ -135,11 +110,10 @@ async function measureStorageBytes(directory: string, projectDirectory: string |
 // Coordinate registered projects, saved analyses, background jobs, and serialized edits.
 export class ProjectStore {
   #assistantSelection: AssistantSelection;
+  #registry: ProjectRegistry;
   directory: string;
   run?: AssistantRunner;
-  projects: ProjectRecord[];
   closed: boolean;
-  writes: Promise<void>;
   edits: Map<string, Promise<unknown>>;
   scanner: ProjectScanner;
   analysisJobs: AnalysisJobQueue;
@@ -152,10 +126,9 @@ export class ProjectStore {
   }: StoreOptions = {}) {
     this.directory = resolve(dataDirectory);
     this.run = run;
-    this.projects = [];
     this.closed = false;
-    this.writes = Promise.resolve();
     this.edits = new Map();
+    this.#registry = new ProjectRegistry(this.directory);
     this.#assistantSelection = new AssistantSelection(this.directory);
     this.scanner = new ProjectScanner(
       // Store derived outlines with their project so deletion also releases the cache.
@@ -172,7 +145,7 @@ export class ProjectStore {
       },
     });
     this.analysisJobs = new AnalysisJobQueue(jobExecutor.executeJob.bind(jobExecutor));
-    this.initializing = this.initialize();
+    this.initializing = this.#initialize();
   }
 
   // Report assistant readiness and the current selection to Settings.
@@ -183,11 +156,9 @@ export class ProjectStore {
   // Report the storage location and current byte counts for Settings.
   async storageSettings(projectId: string | null): Promise<StorageSettings> {
     await this.initializing;
-    const hasProject = this.projects.some(
-      // A stale project selection still gets the total for the data folder.
-      (project) => project.id === projectId,
-    );
-    const projectDirectory = projectId && hasProject ? this.path(projectId, '.') : null;
+    // A stale project selection still gets the total for the data folder.
+    const project = projectId ? this.#registry.find(projectId) : undefined;
+    const projectDirectory = project ? this.path(project.id, '.') : null;
     const usage = await measureStorageBytes(this.directory, projectDirectory);
     return { dataDirectory: this.directory, ...usage };
   }
@@ -217,11 +188,11 @@ export class ProjectStore {
   }
 
   // Load the registry and interrupt abandoned jobs.
-  async initialize() {
-    this.projects = await readRegistry(resolve(this.directory, 'projects.json'), []);
+  async #initialize() {
+    const projects = await this.#registry.load();
     let recoveredJob = false;
 
-    for (const project of this.projects) {
+    for (const project of projects) {
       if (project.job && isJobActive(project.job)) {
         recoveredJob = true;
         project.job.status = 'interrupted';
@@ -235,46 +206,7 @@ export class ProjectStore {
       await pruneJobHistory(directory, project.job?.id);
     }
 
-    if (recoveredJob) await this.saveRegistry();
-  }
-
-  // Collect names that are already owned by projects or existing storage entries.
-  async usedProjectNames() {
-    let entries: string[] = [];
-
-    try {
-      entries = await readdir(resolve(this.directory, 'projects'));
-    } catch (error) {
-      if (!hasErrorCode(error, 'ENOENT')) throw error;
-    }
-
-    const registeredNames = this.projects.map(
-      // Include registrations whose first job has not created a directory yet.
-      (project) => project.id,
-    );
-
-    return new Set(
-      [...entries, ...registeredNames].map(
-        // Avoid case-only collisions on case-insensitive filesystems.
-        (name) => name.toLowerCase(),
-      ),
-    );
-  }
-
-  // Serialize registry writes so concurrent updates preserve their order.
-  saveRegistry() {
-    this.writes = this.writes
-      .catch(
-        // Allow later writes to proceed after an earlier write failed.
-        () => {},
-      )
-      .then(
-        // Write the latest project registry after preceding writes finish.
-        () => writeJson(resolve(this.directory, 'projects.json'), {
-          schemaVersion: REGISTRY_SCHEMA_VERSION, projects: this.projects,
-        }),
-      );
-    return this.writes;
+    if (recoveredJob) await this.#registry.save();
   }
 
   // Save project metadata before the analysis collections.
@@ -300,7 +232,7 @@ export class ProjectStore {
     }
     signal?.throwIfAborted();
     if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
-    if (!this.projects.includes(project)) throw fail('Project not found.', 404);
+    if (!this.#registry.contains(project)) throw fail('Project not found.', 404);
 
     const migration = (
       // Re-read under the edit lock in case another request already saved newer data.
@@ -321,41 +253,16 @@ export class ProjectStore {
   // Return a copy of the initialized project registry.
   async list() {
     await this.initializing;
-    return structuredClone(this.projects);
+    return this.#registry.list();
   }
 
   // Find a registered project or report that it is missing.
   async get(id: string) {
     await this.initializing;
-    const project = this.projects.find(
-      // Match a registered project by its stable identifier.
-      (entry) => entry.id === id,
-    );
+    const project = this.#registry.find(id);
     if (!project) throw fail('Project not found.', 404);
 
     return project;
-  }
-
-  // Validate a display name while excluding the project being renamed.
-  validateProjectName(name: unknown, projectId?: string) {
-    if (typeof name !== 'string' || !name.trim())
-      throw fail('Enter a project name.');
-    const trimmed = name.trim();
-    if (trimmed.length > 100)
-      throw fail('Project names must be 100 characters or fewer.');
-    if (
-      this.projects.some(
-        // Display-name uniqueness is independent of stable directory-based IDs.
-        (entry) => entry.id !== projectId &&
-          entry.name.trim().toLowerCase() === trimmed.toLowerCase(),
-      )
-    )
-      throw fail(
-        'A project with this name is already in your project picker. Choose a different name.',
-        409,
-      );
-
-    return trimmed;
   }
 
   // Change only the display name, preserving the source root and saved analyses.
@@ -364,46 +271,15 @@ export class ProjectStore {
     if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
     if (this.edits.has(id)) throw fail('A project change is being saved. Try again shortly.', 409);
 
-    // Reserve the name synchronously so concurrent additions and renames see it.
-    project.name = this.validateProjectName(name, id);
-    await this.saveRegistry();
-
-    return structuredClone(project);
+    return this.#registry.rename(project, name);
   }
 
   // Register a local directory with empty analysis collections.
   async add({ path, name }: { path?: unknown; name?: unknown }) {
     await this.initializing;
-    const root = await validateRoot(path);
-    if (
-      this.projects.some(
-        // Reject a directory that is already registered.
-        (project) => project.root === root,
-      )
-    )
-      throw fail('This directory is already in your project picker.', 409);
-    if (name !== undefined && (typeof name !== 'string' || name.trim().length > 100))
-      throw fail('Project names must be 100 characters or fewer.');
-    const usedNames = await this.usedProjectNames();
-    // Include projects registered while the filesystem names were being read.
-    for (const project of this.projects) usedNames.add(project.id.toLowerCase());
-    const project: ProjectRecord = {
-      id: allocateProjectId(root, usedNames),
-      name: this.validateProjectName(name?.trim() || basename(root)),
-      root,
-      createdAt: new Date().toISOString(),
-    };
-    // Registration is synchronous after canonical-path validation, so duplicate adds cannot race.
-    if (
-      this.projects.some(
-        // Recheck duplicates after asynchronous path validation completes.
-        (entry) => entry.root === root,
-      )
-    )
-      throw fail('This directory is already in your project picker.', 409);
-    this.projects.push(project);
+    const project = await this.#registry.register({ path, name });
     await this.saveUnderstanding(project.id, createEmptyUnderstanding());
-    await this.saveRegistry();
+    await this.#registry.save();
 
     return structuredClone(project);
   }
@@ -417,7 +293,7 @@ export class ProjectStore {
     const project = await this.get(id);
     // A reader arriving during deletion must not restart the scan being drained.
     while (this.edits.has(id)) await Promise.allSettled([this.edits.get(id)]);
-    if (!this.projects.includes(project)) throw fail('Project not found.', 404);
+    if (!this.#registry.contains(project)) throw fail('Project not found.', 404);
     let index: Partial<ProjectIndex> = {};
     if (!savedOnly) {
       const scan = await this.scanner.scan(project);
@@ -502,11 +378,7 @@ export class ProjectStore {
 
         await this.scanner.cancel(id);
         await rm(this.path(id, '.'), { recursive: true, force: true });
-        this.projects = this.projects.filter(
-          // Preserve every other project's registration.
-          (entry) => entry !== project,
-        );
-        await this.saveRegistry();
+        await this.#registry.remove(project);
 
         return { deletedProjectId: id };
       }
@@ -591,7 +463,7 @@ export class ProjectStore {
     recordJobMessage(job, job.message, job.createdAt);
     project.job = job;
     this.analysisJobs.enqueue(project, job);
-    await this.saveRegistry();
+    await this.#registry.save();
     this.analysisJobs.startNextJob();
 
     return structuredClone(job);
@@ -687,7 +559,7 @@ export class ProjectStore {
     const updatedAt = new Date().toISOString();
     if (typeof changes.message === 'string') recordJobMessage(job, changes.message, updatedAt);
     Object.assign(job, changes, { updatedAt });
-    await this.saveRegistry();
+    await this.#registry.save();
   }
 
   // Cancel the running worker or mark a queued job cancelled.
@@ -716,6 +588,6 @@ export class ProjectStore {
 
     this.scanner.close();
     await Promise.allSettled(this.edits.values());
-    await this.writes;
+    await this.#registry.flush();
   }
 }
