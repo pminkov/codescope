@@ -162,8 +162,11 @@ test('analysis sidebars offer New for types that can save another result', () =>
 
 // Keep Code Scan and every saved view in the dropdown, ordered by their visible labels.
 test('Saved lists Code Scan and analysis destinations in alphabetical order', () => {
-  const links = Array.from(renderSavedAnalysisLinks().matchAll(/<a href="\/([a-z-]+)"/g),
-    // Check route order so display labels can differ from route names.
+  const options = renderSavedAnalysisLinks().matchAll(
+    /<a\s+href="\/([a-z-]+)"[^>]*role="option"[^>]*aria-selected="false"/g,
+  );
+  const links = Array.from(options,
+    // Compare the routes in display order.
     ([, tab]) => tab);
   assert.deepEqual(links, [
     'all', 'architecture', 'areas', 'classes', 'flows', 'code-scan', 'database', 'directories',
@@ -607,6 +610,7 @@ test('class diagram arrows link to the connection modal with descriptions and re
   const graph = getClassDiagram(analysis);
   const viewHtml = renderClassesView(project, analysis, graph, false, createViewOptions());
 
+  assert.doesNotMatch(viewHtml, /class="graph-connections"/);
   assert.doesNotMatch(viewHtml, /<svg[^>]*class="graph-edges class-lines"[^>]*aria-hidden="true"/);
   assert.match(
     viewHtml,

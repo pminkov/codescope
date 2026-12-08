@@ -19,7 +19,14 @@ export function renderSavedAnalysisLinks() {
   ).map(
     // Let the current project's state determine which links are available.
     ({ tab, label, icon, showCount }) => /* HTML */ `
-      <a href="/${tab}" id="tab-${tab}" data-saved-label="${escapeHtml(label)}" hidden>
+      <a
+        href="/${tab}"
+        id="tab-${tab}"
+        data-saved-label="${escapeHtml(label)}"
+        role="option"
+        aria-selected="false"
+        hidden
+      >
         ${renderIcon(icon)}
         ${escapeHtml(label)}
         ${showCount ? '<span class="count">0</span>' : ''}

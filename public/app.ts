@@ -165,6 +165,7 @@ const savedAnalysesTrigger = requireElement('summary', savedAnalyses);
 const savedAnalysesSearch = requireElement<HTMLInputElement>('#saved-analyses-search');
 const savedAnalysesResults = requireElement('#saved-analyses-results');
 const savedAnalysesEmpty = requireElement('#saved-analyses-empty');
+let highlightedSavedAnalysis: HTMLAnchorElement | null = null;
 savedAnalysesResults.insertAdjacentHTML('afterbegin', renderSavedAnalysisLinks());
 const projectTabLinks = PROJECT_TABS.map(
   // Keep each destination's link in place when counts or routes change.
@@ -1492,6 +1493,22 @@ function renderAllAnalyses(project: BrowserProject) {
   requireElement('#view').innerHTML = renderAllAnalysesView(project, projectUrl);
 }
 
+// Highlight and reveal a result while the search field keeps keyboard focus.
+function highlightSavedAnalysis(link: HTMLAnchorElement | null) {
+  if (highlightedSavedAnalysis === link) return;
+  highlightedSavedAnalysis?.setAttribute('aria-selected', 'false');
+  highlightedSavedAnalysis = link;
+
+  if (!link) {
+    savedAnalysesSearch.removeAttribute('aria-activedescendant');
+    return;
+  }
+
+  link.setAttribute('aria-selected', 'true');
+  savedAnalysesSearch.setAttribute('aria-activedescendant', link.id);
+  link.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
 // Match available Saved destinations by the start of their display label.
 function filterSavedAnalyses(counts = data && getProjectTabCounts(data)) {
   if (!counts) return;
@@ -1507,6 +1524,8 @@ function filterSavedAnalyses(counts = data && getProjectTabCounts(data)) {
     hasMatch ||= visible;
   }
 
+  if (highlightedSavedAnalysis?.hidden) highlightSavedAnalysis(null);
+  savedAnalysesResults.hidden = !hasMatch;
   const emptyMessage = query ? 'No matching types' : 'No saved analyses yet';
   if (savedAnalysesEmpty.textContent !== emptyMessage)
     savedAnalysesEmpty.textContent = emptyMessage;
@@ -3936,6 +3955,7 @@ window.addEventListener('popstate', () => loadCurrentProject({ showCachedRoute: 
 
 // Start each opening with the full list and focus ready for typing.
 savedAnalyses.addEventListener('toggle', () => {
+  highlightSavedAnalysis(null);
   if (!savedAnalyses.open) return;
   savedAnalysesSearch.value = '';
   filterSavedAnalyses();
@@ -3945,20 +3965,38 @@ savedAnalyses.addEventListener('toggle', () => {
 
 // Update the visible destinations as the query changes.
 savedAnalysesSearch.addEventListener('input', () => {
+  highlightSavedAnalysis(null);
   filterSavedAnalyses();
   savedAnalysesResults.scrollTop = 0;
 });
 
-// Let Enter open the first result in display order through the normal link handler.
+// Cycle through visible results in display order and open the highlighted link on Enter.
 savedAnalysesSearch.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter' || event.isComposing ||
+  const { key } = event;
+  if ((key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Enter') || event.isComposing ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  const firstMatch = findElement<HTMLAnchorElement>('a:not([hidden])', savedAnalysesResults);
-  if (!firstMatch) return;
 
   event.preventDefault();
-  firstMatch.click();
+  const matches = Array.from(savedAnalysesResults.querySelectorAll<HTMLAnchorElement>(
+    'a:not([hidden])',
+  ));
+  if (!matches.length) return;
+
+  const currentIndex = highlightedSavedAnalysis ? matches.indexOf(highlightedSavedAnalysis) : -1;
+  if (key === 'Enter') {
+    const match = matches[currentIndex] ?? matches[0];
+    match.click();
+    return;
+  }
+
+  const nextIndex = key === 'ArrowDown'
+    ? (currentIndex + 1) % matches.length
+    : currentIndex > 0 ? currentIndex - 1 : matches.length - 1;
+  highlightSavedAnalysis(matches[nextIndex]);
 });
+
+// Clear the highlight when Tab or a click moves focus to a result or another control.
+savedAnalysesSearch.addEventListener('blur', () => highlightSavedAnalysis(null));
 
 // Close Saved when keyboard navigation leaves the dropdown.
 savedAnalyses.addEventListener('focusout', (event) => {

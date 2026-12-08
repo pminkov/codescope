@@ -175,12 +175,17 @@
               id="saved-analyses-search"
               aria-label="Search saved analysis types"
               aria-controls="saved-analyses-results"
+              aria-autocomplete="list"
               placeholder="Search types…"
               autocomplete="off"
             />
-            <div id="saved-analyses-results">
-              <p id="saved-analyses-empty" role="status" hidden>No saved analyses yet</p>
-            </div>
+            <div
+              id="saved-analyses-results"
+              role="listbox"
+              aria-label="Saved analysis types"
+              hidden
+            ></div>
+            <p id="saved-analyses-empty" role="status" hidden>No saved analyses yet</p>
           </div>
         </details>
       </nav>

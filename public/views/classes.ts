@@ -6,7 +6,7 @@ import { groupGraphLevels } from '../graph-routing.js';
 import { renderAnalysisControls, renderAnalysisFreshness } from '../ui/analysis-controls.js';
 import { renderIcon } from '../ui/icons.js';
 import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
-import { renderSourceDisclosure, renderSourceList } from '../ui/source-links.js';
+import { renderSourceList } from '../ui/source-links.js';
 import { formatMemberCount, renderSymbolLink, scanStatus } from './code-scan.js';
 
 type CatalogClass = ClassAnalysis['classes'][number];
@@ -405,41 +405,6 @@ function renderClassEdit(
   `;
 }
 
-// Show the drawn connections with source evidence and individual remove controls.
-function renderClassConnections(graph: ClassGraph, busy: boolean) {
-  const entries = new Map(graph.nodes.map(
-    // Show names rather than internal identifiers on the connection list.
-    (node) => [node.id, node.name],
-  ));
-
-  return /* HTML */ `
-    <section class="graph-connections">
-      <div class="section-label"><h3>Connections</h3><span>${graph.edges.length}</span></div>
-      ${graph.edges.map(
-        // Keep each visible connection independently editable.
-        (edge, index) => /* HTML */ `
-          <details class="edge-row" data-edge="${index}">
-            <summary>
-              <div>
-                <span class="edge-ends">${escape(entries.get(edge.from))} →
-                  ${escape(entries.get(edge.to))}</span>
-                <strong>${CLASS_RELATIONSHIPS[edge.kind].label}</strong>
-              </div>
-              ${renderIcon('chevron')}
-            </summary>
-            <div class="edge-details class-edge-details">
-              ${renderClassRelationshipButton(edge.kind)}
-              <p>${formatText(edge.description)}</p>
-              ${renderSourceDisclosure(edge.sources)}
-              ${renderClassEdit('remove-relationship', 'Remove connection', busy, edge.id)}
-            </div>
-          </details>
-        `,
-      ).join('') || '<p class="lead">No connections in this diagram.</p>'}
-    </section>
-  `;
-}
-
 // Show the class list on first open, or restore the saved diagram on return.
 export function renderClassesView(
   project: BrowserProject, analysis: ClassAnalysis | undefined, graph: ClassGraph | undefined,
@@ -483,9 +448,7 @@ export function renderClassesView(
             ${renderClassEdit('reset', 'Reset diagram', actionsBusy)}
           </div>
         ` : ''}
-        ${showingDiagram
-          ? renderClassFigure(graph) + renderClassConnections(graph, actionsBusy)
-          : renderClassCatalog(analysis.classes)}
+        ${showingDiagram ? renderClassFigure(graph) : renderClassCatalog(analysis.classes)}
         <div class="scope-note">
           ${renderIcon('info')}
           <span>${formatText(analysis.scope)}</span>

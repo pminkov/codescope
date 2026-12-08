@@ -230,6 +230,10 @@ main { padding-bottom: 32px; }
   gap: 2px;
   overflow-y: auto;
 }
+#saved-analyses-results a:is([aria-selected='true'], :focus-visible) {
+  outline: 2px solid var(--faint);
+  outline-offset: -2px;
+}
 #saved-analyses-empty {
   margin: 0;
   padding: 9px 8px;
@@ -1251,7 +1255,6 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   border-color: var(--accent-line);
 }
 .class-relationship-button .icon { width: 14px; height: 14px; color: var(--accent); }
-.class-edge-details > .button { margin-top: 10px; }
 
 #class-connection-dialog {
   width: max-content;
