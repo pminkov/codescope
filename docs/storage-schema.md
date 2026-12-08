@@ -189,8 +189,8 @@ filtered out. Reset clears this field and returns to the catalog.
 
 #### `flows[]`
 
-Each walkthrough has `requestedFeature`, `title`, `subtitle`, `description`,
-`precondition`, `outcome`, `insight`, `branches[]`, and ordered `phases[]`.
+Each walkthrough has `requestedFeature`, `title`, `description`, `precondition`,
+`outcome`, `insight`, `branches[]`, and ordered `phases[]`.
 
 - A branch has `title` and `text`.
 - A phase has `title`, `route`, `transition` (string or `null`), and `steps[]`.

@@ -191,7 +191,6 @@ const OUTPUTS: { [Stage in FixtureStage]: () => GeneratedAnalysis<Stage> } = {
   // Return a deterministic code flow for the fixture project.
   flow: () => ({
     title: 'Run the CLI',
-    subtitle: 'Invoke main',
     description: 'Returns a greeting.',
     precondition: 'Call main().',
     outcome: 'hello',
@@ -826,6 +825,15 @@ test('projects persist, deduplicate paths, and detect stale sources', async (con
   );
   view = await store.view(project.id);
   assert.equal(view.flows[0].title, 'Run the CLI');
+
+  const withLegacyFlow = JSON.parse(await readFile(understandingPath, 'utf8'));
+  assert.equal(Object.hasOwn(withLegacyFlow.flows[0], 'subtitle'), false);
+  withLegacyFlow.flows[0].subtitle = 'Invoke main';
+  await writeJson(understandingPath, withLegacyFlow);
+  view = await store.view(project.id);
+  assert.equal(view.flows[0].title, 'Run the CLI');
+  assert.equal(Object.hasOwn(view.flows[0], 'subtitle'), false);
+
   await writeFile(
     join(setup.root, 'src/main.ts'),
     'export function main() { return "changed"; }\n',
@@ -842,6 +850,8 @@ test('projects persist, deduplicate paths, and detect stale sources', async (con
   view = await store.view(project.id);
   assert.equal(view.architectures[1].sourceComparison.current, true);
   assert.equal(view.flows[0].sourceComparison.current, false);
+  const resaved = JSON.parse(await readFile(understandingPath, 'utf8'));
+  assert.equal(Object.hasOwn(resaved.flows[0], 'subtitle'), false);
   await store.close();
   const reopened = new ProjectStore({
     dataDirectory: setup.dataDirectory,

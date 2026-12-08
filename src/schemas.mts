@@ -316,7 +316,6 @@ export const SCHEMAS = {
   }),
   flow: objectSchema({
     title: TEXT,
-    subtitle: TEXT,
     description: TEXT,
     precondition: TEXT,
     outcome: TEXT,

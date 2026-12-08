@@ -386,7 +386,6 @@ test('flow templates keep numbered phases, collapsed steps, and encoded related 
   };
   const flow: Flow = {
     id: 'flow',
-    subtitle: '',
     sourceComparison: { available: false, analyzedAt: null },
     title: 'Walkthrough',
     description: 'Description.',
@@ -402,9 +401,10 @@ test('flow templates keep numbered phases, collapsed steps, and encoded related 
       },
     ],
   };
+  const legacyFlow = { ...flow, id: 'legacy', subtitle: 'Obsolete subtitle' };
   project.flows = [
     flow,
-    { ...flow, id: 'legacy', tag: 'Source-linked walkthrough' },
+    { ...legacyFlow, tag: 'Source-linked walkthrough' },
     { ...flow, id: 'tagged', tag: 'Startup <trace>' },
   ];
   const options = createViewOptions();
@@ -414,7 +414,7 @@ test('flow templates keep numbered phases, collapsed steps, and encoded related 
   const savedCount = html.indexOf('3 SAVED');
   const firstEntry = html.indexOf('class="flow-option active"');
   assert.ok(savedCount >= 0 && savedCount < firstEntry);
-  assert.doesNotMatch(html, /source-linked walkthrough/i);
+  assert.doesNotMatch(html, /source-linked walkthrough|Obsolete subtitle/i);
   assert.match(html, /<span>Startup &lt;trace&gt;<\/span>/);
 
   assert.match(html, /class="step-number">01<\/span>/);

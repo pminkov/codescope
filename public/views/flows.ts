@@ -25,7 +25,6 @@ function renderFlowOption(
       <span class="flow-option-number">0${index + 1}</span>
       <div>
         <strong>${escape(flow.title)}</strong>
-        <p>${formatText(flow.subtitle)}</p>
         ${tag && tag.toLowerCase() !== 'source-linked walkthrough'
           ? `<span>${escape(tag)}</span>`
           : ''}

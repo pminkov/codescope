@@ -89,7 +89,11 @@ async function readUnderstandingDocument(path: string, fallback?: Partial<Projec
   if (isRecord(document.directoryAnalysis)) delete document.directoryAnalysis.stack;
   const removedNodeTags = removeLegacyArchitectureNodeTags(document);
 
-  // Discard cached suggestions in memory so the next save drops them from disk.
+  // Ignore retired flow subtitles and cached suggestions, and drop them on the next save.
+  if (Array.isArray(document.flows)) {
+    for (const flow of document.flows)
+      if (isRecord(flow)) delete flow.subtitle;
+  }
   delete document.nextPrompts;
 
   const citationIds = referencedCitationIds(document);
