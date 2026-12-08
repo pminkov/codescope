@@ -2307,7 +2307,7 @@ async function loadFileCheck(
 
 // Render the static snapshot or load the current local project and poll active jobs.
 async function loadCurrentProject({
-  quiet = false, initial = false, rescan = false, showCachedRoute = false,
+  quiet = false, initial = false, showCachedRoute = false,
 } = {}) {
   if (deletingProject) return;
   if (!quiet) savedAnalyses.open = false;
@@ -2332,7 +2332,7 @@ async function loadCurrentProject({
   const cachedRoute = showCachedRoute && !opening && canRenderProjectTab(data, tab);
   if (opening) clearPreviousProject(id);
   else if (showCachedRoute && !cachedRoute) requireElement('#view').replaceChildren();
-  if (tab === 'code-scan' && (opening || rescan || !data?.codeScan))
+  if (tab === 'code-scan' && (opening || !data?.codeScan))
     scheduleScanProgress(id, initial, request.signal);
   if (cachedRoute) render();
   if (!quiet) {
@@ -3447,16 +3447,6 @@ document.addEventListener('click', (event) => {
     scanLanguagesDialog.dataset.route = currentRouteLocation();
     scanLanguagesDialog.showModal();
     return;
-  }
-
-  const scanRefresh = target.closest<HTMLButtonElement>('[data-scan-refresh]');
-  if (scanRefresh) {
-    if (blockDemoAction()) return;
-    scanRefresh.disabled = true;
-    // Always restore the control after a failed or successful source reload.
-    loadCurrentProject({ rescan: true }).finally(() => {
-      scanRefresh.disabled = false;
-    });
   }
 
   const scanToggle = target.closest<HTMLButtonElement>('button[data-scan-toggle]');

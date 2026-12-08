@@ -483,7 +483,6 @@ test('Code Scan renderer escapes content and exposes accessible directory and so
   assert.match(html, /1 file\s+without line counts/);
   assert.match(html, /id="scan-language-names">JavaScript, Unknown</);
   assert.match(html, /Line count unavailable/);
-  assert.match(html, /data-scan-refresh/);
   const docsOnly = folder('', [
     { type: 'file', path: 'readme.md', name: 'readme.md', readable: true },
   ]);
@@ -495,6 +494,7 @@ test('Code Scan renderer escapes content and exposes accessible directory and so
   for (const view of [html, empty]) {
     assert.match(view, /<h2>Code Scan<\/h2>/);
     const article = requireValue(view.match(/<article\b[^>]*>([\s\S]*?)<\/article>/))[1];
+    assert.doesNotMatch(article, />\s*Rescan\s*</);
     assert.match(
       article,
       /<button[^>]+aria-controls="scan-help-dialog"\s*>Runs locally without AI<\/button>/,

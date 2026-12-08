@@ -271,7 +271,6 @@ export function renderCodeScan(
             ${renderDirectoryBreadcrumb(selected.path, projectName, directoryUrl)}
             <p class="lead">${formatScanCounts(selected)}</p>
           </div>
-          <button type="button" class="button" data-scan-refresh>Rescan</button>
         </div>
         ${renderSubdirectories(selected.children, directoryUrl, formatScanCounts)}
         <section class="files-section">
