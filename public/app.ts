@@ -1275,14 +1275,13 @@ function openClassConnectionDetails(relationshipId?: string) {
   const fromName = names.get(relationship.from) ?? relationship.from;
   const toName = names.get(relationship.to) ?? relationship.to;
   const dialog = requireElement<HTMLDialogElement>('#class-connection-dialog');
+  const title = requireElement('#class-connection-title');
   const body = requireElement('#class-connection-body');
 
   dialog.dataset.route = currentRouteLocation();
   dialog.dataset.analysisId = analysis.id;
   dialog.dataset.relationshipId = relationship.id;
-  requireElement('#class-connection-title').innerHTML = renderClassConnectionTitle(
-    fromName, toName, relationship.kind,
-  );
+  title.innerHTML = renderClassConnectionTitle(fromName, toName, relationship.kind);
   requireElement('#class-connection-error').textContent = '';
   body.innerHTML = renderClassConnectionDetails(relationship);
   body.scrollTop = 0;
@@ -1291,6 +1290,7 @@ function openClassConnectionDetails(relationshipId?: string) {
   );
   if (IS_DEMO) updateDemoSourceControls(dialog);
   if (!dialog.open) dialog.showModal();
+  title.scrollLeft = 0;
 }
 
 // Show the notation guide above the diagram or the already open class details dialog.
@@ -1492,7 +1492,7 @@ function renderAllAnalyses(project: BrowserProject) {
   requireElement('#view').innerHTML = renderAllAnalysesView(project, projectUrl);
 }
 
-// Filter the available destinations by the label shown in the Saved menu.
+// Match available Saved destinations by the start of their display label.
 function filterSavedAnalyses(counts = data && getProjectTabCounts(data)) {
   if (!counts) return;
   const query = savedAnalysesSearch.value.trim().toLowerCase();
@@ -1500,7 +1500,7 @@ function filterSavedAnalyses(counts = data && getProjectTabCounts(data)) {
   for (const [name, link] of projectTabLinks) {
     if (name === 'new-analysis') continue;
     const label = link.dataset.savedLabel ?? '';
-    const visible = Object.hasOwn(counts, name) && label.toLowerCase().includes(query);
+    const visible = Object.hasOwn(counts, name) && label.toLowerCase().startsWith(query);
     if (!visible && link === document.activeElement)
       savedAnalysesTrigger.focus({ preventScroll: true });
     link.hidden = !visible;
