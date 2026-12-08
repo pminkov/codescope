@@ -1492,7 +1492,12 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   padding: 6px 4px;
   cursor: pointer;
 }
-.class-detail-connection-row:hover { background: var(--hover); }
+.class-detail-connection-row:hover {
+  background: color-mix(in srgb, var(--panel), var(--faint) 20%);
+}
+[data-theme='dark'] .class-detail-connection-row:hover {
+  background: color-mix(in srgb, var(--panel), black 40%);
+}
 .class-detail-connection-controls {
   display: flex;
   align-items: center;
