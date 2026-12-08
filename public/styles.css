@@ -622,6 +622,7 @@ button.scan-note:hover {
 .flow-option.active > div > :is(p, span) { color: inherit; }
 .flow-option strong { font-size: 1rem; font-weight: 550; }
 .flow-option p { color: var(--muted); font-size: 0.875rem; margin: 5px 0 10px; line-height: 1.8; }
+.flow-sidebar .flow-option p:last-child { margin-bottom: 0; }
 .flow-option div > span { font: 0.75rem/1.5 ui-monospace, SFMono-Regular, monospace; color: var(--faint); }
 .flow-option > .icon { width: 13px; height: 13px; margin-left: auto; margin-top: 4px; color: var(--faint); }
 .scope-tag { color: var(--muted); font-size: 0.8125rem; display: flex; gap: 7px; align-items: center; border-top: 1px solid var(--border); padding-top: 14px; }

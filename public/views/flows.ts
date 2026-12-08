@@ -15,6 +15,7 @@ function renderFlowOption(
   flow: Flow, index: number, selected: Flow | undefined, projectUrl: ProjectUrl,
 ) {
   const active = flow.id === selected?.id;
+  const tag = flow.tag?.trim();
   return /* HTML */ `
     <a
       class="flow-option ${active ? 'active' : ''}"
@@ -25,7 +26,9 @@ function renderFlowOption(
       <div>
         <strong>${escape(flow.title)}</strong>
         <p>${formatText(flow.subtitle)}</p>
-        <span>${escape(flow.tag || 'Source-linked walkthrough')}</span>
+        ${tag && tag.toLowerCase() !== 'source-linked walkthrough'
+          ? `<span>${escape(tag)}</span>`
+          : ''}
       </div>
       ${renderIcon('arrow')}
     </a>
