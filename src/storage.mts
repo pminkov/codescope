@@ -1,16 +1,12 @@
-import { lstat, readFile, readdir, rm } from 'node:fs/promises';
+import { lstat, readdir, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
-import type { AnalysisStage } from '../shared/analysis.js';
 import type {
-  AnalysisJob, IndexedProjectView, JobPromptFile, JobPrompts, JobUpdate, ProjectRecord, ProjectView,
+  AnalysisJob, IndexedProjectView, JobPrompts, JobUpdate, ProjectRecord, ProjectView,
   StorageSettings,
 } from '../shared/project.js';
 import { projectView, scanDirectory, fail } from './analysis.mjs';
-import { AnalysisJobExecutor } from './analysis-job-executor.mjs';
-import { AnalysisJobQueue } from './analysis-job-queue.mjs';
+import { AnalysisJobService, isAnalysisStage, isJobActive } from './analysis-job-service.mjs';
 import { AssistantSelection } from './assistant-selection.mjs';
-import { prepareJobHistory, pruneJobHistory } from './job-history.mjs';
 import { hasErrorCode } from './json-record.mjs';
 import { ProjectAnalysisStore } from './project-analysis-store.mjs';
 import type { ProjectIndex } from './project-index.mjs';
@@ -18,15 +14,9 @@ import { ProjectRegistry } from './project-registry.mjs';
 import { ProjectScanner } from './project-scanner.mjs';
 import type { AssistantRunner } from './runner.mjs';
 import { DEFAULT_DATA_DIRECTORY } from './runtime-paths.mjs';
-import { ANALYSIS_TYPES, ProjectSavedAnalyses } from './project-saved-analyses.mjs';
-import { writeJson } from './storage-format.mjs';
+import { ProjectSavedAnalyses } from './project-saved-analyses.mjs';
 
 export { readJson, writeJson } from './storage-format.mjs';
-
-const ANALYSIS_JOB_KINDS = new Set<AnalysisStage>(Object.values(ANALYSIS_TYPES).map(
-  // Use the worker stage shared by each analysis type and its saved results.
-  ({ stage }) => stage,
-));
 
 interface StoreOptions {
   dataDirectory?: string;
@@ -36,22 +26,6 @@ interface StoreOptions {
 interface ProjectViewOptions {
   savedOnly?: boolean;
   includeTree?: boolean;
-}
-
-// Recognize supported analysis stages from request or persisted job data.
-function isAnalysisStage(kind: unknown): kind is AnalysisStage {
-  return typeof kind === 'string' && (ANALYSIS_JOB_KINDS as ReadonlySet<string>).has(kind);
-}
-
-// Recognize jobs that are queued or currently running.
-const isJobActive = (job?: AnalysisJob | null) => job && ['queued', 'running'].includes(job.status);
-
-// Keep the four latest distinct progress updates with their recorded timestamps.
-function recordJobMessage(job: AnalysisJob, message: string, timestamp = new Date().toISOString()) {
-  const messages = job.messages ?? [];
-  if (messages.at(-1)?.message !== message) messages.push({ message, timestamp });
-  job.message = message;
-  job.messages = messages.slice(-4);
 }
 
 // Measure all stored files and capture the selected project's subtotal in the same walk.
@@ -93,13 +67,13 @@ async function measureStorageBytes(directory: string, projectDirectory: string |
 export class ProjectStore {
   #analysisStore: ProjectAnalysisStore;
   #assistantSelection: AssistantSelection;
+  #jobService: AnalysisJobService;
   #registry: ProjectRegistry;
   directory: string;
   run?: AssistantRunner;
   closed: boolean;
   edits: Map<string, Promise<unknown>>;
   scanner: ProjectScanner;
-  analysisJobs: AnalysisJobQueue;
   initializing: Promise<void>;
 
   // Initialize storage paths, background services, and asynchronous registry loading.
@@ -121,18 +95,20 @@ export class ProjectStore {
       // Store derived outlines with their project so deletion also releases the cache.
       (id) => this.path(id, '.parser-cache.json'),
     );
-    const jobExecutor = new AnalysisJobExecutor({
+    this.#jobService = new AnalysisJobService({
       scanner: this.scanner,
       resolveAssistantRunner: this.resolveAssistantRunner.bind(this),
-      persistence: {
-        projectPath: this.path.bind(this),
-        updateJob: this.updateJob.bind(this),
-        loadProjectAnalyses: this.#loadProjectAnalyses.bind(this),
-        analysisStore: this.#analysisStore,
-      },
+      projectPath: this.path.bind(this),
+      loadProjectAnalyses: this.#loadProjectAnalyses.bind(this),
+      analysisStore: this.#analysisStore,
+      saveRegistry: this.#registry.save.bind(this.#registry),
     });
-    this.analysisJobs = new AnalysisJobQueue(jobExecutor.executeJob.bind(jobExecutor));
     this.initializing = this.#initialize();
+  }
+
+  // Expose the dispatcher for callers that track job execution and cleanup.
+  get analysisJobs() {
+    return this.#jobService.queue;
   }
 
   // Report assistant readiness and the current selection to Settings.
@@ -177,23 +153,12 @@ export class ProjectStore {
   // Load the registry and interrupt abandoned jobs.
   async #initialize() {
     const projects = await this.#registry.load();
-    let recoveredJob = false;
+    await this.#jobService.recover(projects);
+  }
 
-    for (const project of projects) {
-      if (project.job && isJobActive(project.job)) {
-        recoveredJob = true;
-        project.job.status = 'interrupted';
-        recordJobMessage(project.job, 'The server restarted before analysis finished. Retry when ready.');
-        project.job.finishedAt = new Date().toISOString();
-      }
-
-      const directory = await prepareJobHistory(this.path(project.id, '.'));
-      if (project.job?.startedAt && /^[a-zA-Z0-9_-]+$/.test(project.job.id))
-        await writeJson(resolve(directory, project.job.id, 'job.json'), project.job);
-      await pruneJobHistory(directory, project.job?.id);
-    }
-
-    if (recoveredJob) await this.#registry.save();
+  // Reject new writes once shutdown begins.
+  #assertOpen() {
+    if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
   }
 
   // Load saved analyses and persist upgrades before the app or worker uses them.
@@ -208,7 +173,7 @@ export class ProjectStore {
       await Promise.allSettled([this.edits.get(id)]);
     }
     signal?.throwIfAborted();
-    if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
+    this.#assertOpen();
     if (!this.#registry.contains(project)) throw fail('Project not found.', 404);
 
     const migration = this.#analysisStore.migrate(id);
@@ -238,7 +203,7 @@ export class ProjectStore {
   // Change only the display name, preserving the source root and saved analyses.
   async renameProject(id: string, name: unknown) {
     const project = await this.get(id);
-    if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
+    this.#assertOpen();
     if (this.edits.has(id)) throw fail('A project change is being saved. Try again shortly.', 409);
 
     return this.#registry.rename(project, name);
@@ -292,37 +257,13 @@ export class ProjectStore {
   // Read saved prompts and output schemas using only known stage filenames.
   async jobPrompts(id: string, jobId: string): Promise<JobPrompts> {
     const project = await this.get(id);
-    if (!/^[a-zA-Z0-9_-]+$/.test(jobId)) throw fail('Invalid job ID.');
-    const directory = this.path(id, `last_jobs/${jobId}`);
-    const prompts: JobPromptFile[] = [];
-
-    try {
-      const files = await readdir(directory);
-      for (const stage of ANALYSIS_JOB_KINDS) {
-        const filename = `${stage}.prompt.txt`;
-        if (!files.includes(filename)) continue;
-        const path = resolve(directory, filename);
-        const schemaFilename = `${stage}.schema.json`;
-        const schemaPath = resolve(directory, schemaFilename);
-        prompts.push({
-          stage, path, content: await readFile(path, 'utf8'),
-          schema: files.includes(schemaFilename)
-            ? { path: schemaPath, content: await readFile(schemaPath, 'utf8') } : null,
-        });
-      }
-    } catch (error) {
-      // Queued jobs have no working files until the worker starts them.
-      if (!hasErrorCode(error, 'ENOENT')) throw error;
-      if (project.job?.id !== jobId) throw fail('Saved job prompts are no longer available.', 404);
-    }
-
-    return { directory, prompts };
+    return this.#jobService.jobPrompts(project, jobId);
   }
 
   // Stop project work before removing its saved data and registry entry.
   async deleteProject(id: string) {
     const project = await this.get(id);
-    if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
+    this.#assertOpen();
     if (this.edits.has(id)) throw fail('A project change is being saved. Try again shortly.', 409);
     const removal = (
       // Drain writers before deleting storage so cancelled jobs cannot recreate it.
@@ -346,89 +287,26 @@ export class ProjectStore {
     }
   }
 
-  // Validate and persist a new job before adding it to the worker queue.
+  // Check project availability before handing a new request to the job service.
   async enqueue(id: string, kind: unknown, feature?: unknown) {
     const project = await this.get(id);
     if (!isAnalysisStage(kind)) throw fail('Unknown analysis job kind.');
     if (this.edits.has(id)) throw fail('A diagram edit is being saved. Try again shortly.', 409);
     if (isJobActive(project.job))
       throw fail('This project already has an analysis job. Wait for it or cancel it first.', 409);
-    if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
-    if (
-      kind === 'flow' &&
-      (typeof feature !== 'string' || !feature.trim() || feature.length > 4000)
-    )
-      throw fail('Describe a code flow in 1–4,000 characters.');
-    if (
-      kind === 'architecture' &&
-      (typeof feature !== 'string' || !feature.trim() || feature.length > 4000)
-    )
-      throw fail('Ask an architecture question in 1–4,000 characters.');
-    if (
-      kind === 'sequence' &&
-      (typeof feature !== 'string' || !feature.trim() || feature.length > 4000)
-    )
-      throw fail('Describe a sequence in 1–4,000 characters.');
-    if (
-      ['nouns', 'areas'].includes(kind) &&
-      feature !== undefined &&
-      (typeof feature !== 'string' || feature.length > 4000)
-    )
-      throw fail(`Describe the ${kind} scope in 4,000 characters or fewer, or leave it blank.`);
-    if (kind === 'endpoints' && feature !== undefined)
-      throw fail('Endpoints discovery covers the entire project and does not accept a scope.');
-    if (kind === 'classes' && feature !== undefined)
-      throw fail('Classes discovery covers the entire project and does not accept a scope.');
-    if (kind === 'presentation' &&
-      (typeof feature !== 'string' || !feature.trim() || feature.length > 4000))
-      throw fail('Enter a presentation topic in 1–4,000 characters.');
-    if (kind === 'json-schemas' &&
-      (typeof feature !== 'string' || !feature.trim() || feature.length > 4000))
-      throw fail('Enter a JSON Schema query in 1–4,000 characters.');
-    if (kind === 'disk-layout' && feature !== undefined && feature !== null &&
-      (typeof feature !== 'string' || feature.length > 4000))
-      throw fail('Enter a Disk Layout query of up to 4,000 characters, or leave it blank.');
-    if (kind === 'database' && feature !== undefined)
-      throw fail('Database discovery covers the entire project and does not accept a scope.');
+    this.#assertOpen();
 
-    return this.queueAnalysisJob(project, kind, typeof feature === 'string' ? feature : undefined);
-  }
-
-  // Persist a validated job before dispatch, optionally replacing one saved result.
-  async queueAnalysisJob(
-    project: ProjectRecord, kind: AnalysisStage, feature?: string | null, analysisId?: string,
-    modificationPrompt?: string,
-  ) {
-    if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
-    const job: AnalysisJob = {
-      id: randomUUID(),
-      kind,
-      feature: !['directories', 'endpoints', 'database'].includes(kind)
-        ? feature?.trim() || null : null,
-      status: 'queued',
-      stage: 'queued',
-      message: 'Waiting for the analysis worker…',
-      messages: [],
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      ...(analysisId ? { analysisId } : {}),
-      ...(modificationPrompt ? { modificationPrompt } : {}),
-    };
-    recordJobMessage(job, job.message, job.createdAt);
-    project.job = job;
-    this.analysisJobs.enqueue(project, job);
-    await this.#registry.save();
-    this.analysisJobs.startNextJob();
-
-    return structuredClone(job);
+    return this.#jobService.enqueue(project, kind, feature);
   }
 
   // Apply one saved-result action under the project's edit lock.
-  async changeAnalysis(id: string, kind: string, analysisId: string, action: string, input: unknown) {
+  async changeAnalysis(
+    id: string, kind: string, analysisId: string, action: string, input: unknown,
+  ) {
     const project = await this.get(id);
     const { kind: analysisKind, action: analysisAction, text } =
       ProjectSavedAnalyses.validateAction(kind, action, input);
-    if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
+    this.#assertOpen();
     if (isJobActive(project.job))
       throw fail('Wait for the current analysis to finish or cancel it first.', 409);
     if (this.edits.has(id)) throw fail('A project change is being saved. Try again shortly.', 409);
@@ -439,7 +317,8 @@ export class ProjectStore {
         const analyses = new ProjectSavedAnalyses(understanding);
         if (analysisAction === 'rerun' || analysisAction === 'modify') {
           const { stage, feature } = analyses.requestForRerun(analysisKind, analysisId);
-          return this.queueAnalysisJob(
+          this.#assertOpen();
+          return this.#jobService.queueJob(
             project, stage, feature, analysisId, analysisAction === 'modify' ? text : undefined,
           );
         }
@@ -479,7 +358,7 @@ export class ProjectStore {
   // Load and atomically save a diagram edit while excluding other project writers.
   async #editDiagram<T>(id: string, change: (analyses: ProjectSavedAnalyses) => T) {
     const project = await this.get(id);
-    if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
+    this.#assertOpen();
     if (isJobActive(project.job))
       throw fail('Wait for the current analysis to finish before editing this diagram.', 409);
     if (this.edits.has(id)) throw fail('A diagram edit is being saved. Try again shortly.', 409);
@@ -504,29 +383,15 @@ export class ProjectStore {
   }
 
   // Persist job changes with a new update timestamp.
-  async updateJob(job: AnalysisJob, changes: JobUpdate) {
-    const updatedAt = new Date().toISOString();
-    if (typeof changes.message === 'string') recordJobMessage(job, changes.message, updatedAt);
-    Object.assign(job, changes, { updatedAt });
-    await this.#registry.save();
+  updateJob(job: AnalysisJob, changes: JobUpdate) {
+    return this.#jobService.updateJob(job, changes);
   }
 
   // Cancel the running worker or mark a queued job cancelled.
   async cancel(id: string) {
     const project = await this.get(id);
     if (this.edits.has(id)) throw fail('A project change is being saved. Try again shortly.', 409);
-    const job = project.job;
-    if (!job || !isJobActive(job)) throw fail('There is no active analysis to cancel.', 409);
-    if (this.analysisJobs.abortRunningJob(job.id)) {
-      await this.updateJob(job, { message: 'Stopping the analysis worker…' });
-    } else
-      await this.updateJob(job, {
-        status: 'cancelled',
-        message: 'Queued analysis cancelled.',
-        finishedAt: new Date().toISOString(),
-      });
-
-    return structuredClone(job);
+    return this.#jobService.cancel(project);
   }
 
   // Stop accepting work and wait for active jobs, edits, and writes.

@@ -24,7 +24,9 @@ const ANALYSIS_MESSAGES: Record<AnalysisStage, string> = {
   flow: 'Tracing the requested code flow…',
 };
 
-interface JobPersistence {
+export interface AnalysisJobExecutorOptions {
+  scanner: ProjectScanner;
+  resolveAssistantRunner: () => Promise<AssistantRunner>;
   projectPath: (id: string, name: string) => string;
   updateJob: (job: AnalysisJob, changes: JobUpdate) => Promise<void>;
   loadProjectAnalyses: (
@@ -33,28 +35,18 @@ interface JobPersistence {
   analysisStore: Pick<ProjectAnalysisStore, 'saveResult' | 'pruneCitations'>;
 }
 
-interface ExecutorOptions {
-  scanner: ProjectScanner;
-  resolveAssistantRunner: () => Promise<AssistantRunner>;
-  persistence: JobPersistence;
-}
-
 // Run an analysis job from source indexing through result publication.
 export class AnalysisJobExecutor {
-  #scanner;
-  #resolveAssistantRunner;
-  #persistence;
+  #options: AnalysisJobExecutorOptions;
 
   // Use the shared scanner, assistant preference, and project persistence operations.
-  constructor({ scanner, resolveAssistantRunner, persistence }: ExecutorOptions) {
-    this.#scanner = scanner;
-    this.#resolveAssistantRunner = resolveAssistantRunner;
-    this.#persistence = persistence;
+  constructor(options: AnalysisJobExecutorOptions) {
+    this.#options = options;
   }
 
   // Index a project and run its analysis with cancellation and failure recovery.
   async executeJob(project: ProjectRecord, job: AnalysisJob, signal: AbortSignal) {
-    const { projectPath, updateJob } = this.#persistence;
+    const { projectPath, updateJob, resolveAssistantRunner, scanner } = this.#options;
     const directory = projectPath(project.id, `last_jobs/${job.id}`);
 
     try {
@@ -68,9 +60,9 @@ export class AnalysisJobExecutor {
       await writeJson(resolve(directory, 'job.json'), job);
       await pruneJobHistory(historyDirectory, job.id);
       // A missing assistant still leaves a dated job record that can be retried.
-      const run = await this.#resolveAssistantRunner();
+      const run = await resolveAssistantRunner();
       await updateJob(job, { assistant: assistantName(run) });
-      const index = await this.#scanner.scanForJob(project, job.id, signal);
+      const index = await scanner.scanForJob(project, job.id, signal);
       signal.throwIfAborted();
       await writeJson(resolve(directory, 'index.json'), index);
       const snapshot = await createSnapshot(
@@ -120,7 +112,7 @@ export class AnalysisJobExecutor {
     project: ProjectRecord, job: AnalysisJob, index: ProjectIndex, snapshot: SourceSnapshot,
     directory: string, signal: AbortSignal, run: AssistantRunner,
   ) {
-    const { updateJob, loadProjectAnalyses, analysisStore } = this.#persistence;
+    const { updateJob, loadProjectAnalyses, analysisStore } = this.#options;
     const stage = job.kind;
     const files = await loadProjectAnalyses(project, signal);
     const { understanding, citations } = files;
