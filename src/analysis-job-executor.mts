@@ -1,13 +1,13 @@
 import { resolve } from 'node:path';
 import type { AnalysisStage, SourceSnapshot } from '../shared/analysis.js';
-import type { AnalysisJob, JobDiagnostics, ProjectRecord } from '../shared/project.js';
+import type { AnalysisJob, JobDiagnostics, JobUpdate, ProjectRecord } from '../shared/project.js';
 import { prepareJobHistory, pruneJobHistory } from './job-history.mjs';
+import type { ProjectAnalysisStore } from './project-analysis-store.mjs';
 import type { ProjectIndex } from './project-index.mjs';
 import type { ProjectScanner } from './project-scanner.mjs';
 import { analyzeStage, assistantName, createSnapshot, type AssistantRunner } from './runner.mjs';
 import { ProjectSavedAnalyses } from './project-saved-analyses.mjs';
-import { writeCitations, writeJson } from './storage-format.mjs';
-import type { ProjectStore } from './storage.mjs';
+import { writeJson } from './storage-format.mjs';
 
 const ANALYSIS_MESSAGES: Record<AnalysisStage, string> = {
   'json-schemas': 'Tracing JSON outputs to their producers…',
@@ -24,8 +24,14 @@ const ANALYSIS_MESSAGES: Record<AnalysisStage, string> = {
   flow: 'Tracing the requested code flow…',
 };
 
-type JobPersistence = Pick<ProjectStore, 'updateJob' | 'loadProjectAnalyses' | 'saveUnderstanding'> &
-  { projectPath: ProjectStore['path'] };
+interface JobPersistence {
+  projectPath: (id: string, name: string) => string;
+  updateJob: (job: AnalysisJob, changes: JobUpdate) => Promise<void>;
+  loadProjectAnalyses: (
+    project: ProjectRecord, signal: AbortSignal,
+  ) => ReturnType<ProjectAnalysisStore['load']>;
+  analysisStore: Pick<ProjectAnalysisStore, 'saveResult' | 'pruneCitations'>;
+}
 
 interface ExecutorOptions {
   scanner: ProjectScanner;
@@ -114,11 +120,11 @@ export class AnalysisJobExecutor {
     project: ProjectRecord, job: AnalysisJob, index: ProjectIndex, snapshot: SourceSnapshot,
     directory: string, signal: AbortSignal, run: AssistantRunner,
   ) {
-    const { projectPath, updateJob, loadProjectAnalyses, saveUnderstanding } = this.#persistence;
+    const { updateJob, loadProjectAnalyses, analysisStore } = this.#persistence;
     const stage = job.kind;
-    const { understanding, citations } = await loadProjectAnalyses(project, signal);
+    const files = await loadProjectAnalyses(project, signal);
+    const { understanding, citations } = files;
     const analyses = new ProjectSavedAnalyses(understanding);
-    const projectDirectory = projectPath(project.id, '.');
 
     signal.throwIfAborted();
     await updateJob(job, {
@@ -149,16 +155,13 @@ export class AnalysisJobExecutor {
       },
     });
     signal.throwIfAborted();
-    // Publish evidence first so an interrupted save can leave only unreferenced excerpts.
     const { added, result } = citations.captureAnalysisResult(validated, snapshot);
     const resultId = analyses.mergeStageResult(result, job, index, snapshot);
-    if (added) await writeCitations(projectDirectory, citations);
-    await saveUnderstanding(project.id, understanding);
+    await analysisStore.saveResult(project.id, files, added);
     await updateJob(job, { resultId });
 
     // Prune unreferenced evidence only after successfully saving the result.
     signal.throwIfAborted();
-    if (citations.pruneUnreferenced(understanding))
-      await writeCitations(projectDirectory, citations);
+    await analysisStore.pruneCitations(project.id, files);
   }
 }

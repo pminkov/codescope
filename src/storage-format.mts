@@ -8,6 +8,7 @@ import { hasErrorCode, isRecord } from './json-record.mjs';
 
 export const REGISTRY_SCHEMA_VERSION = 1;
 export const UNDERSTANDING_SCHEMA_VERSION = 3;
+export const UNDERSTANDING_FILENAME = 'understanding.json';
 const CITATIONS_SCHEMA_VERSION = 1;
 const CITATIONS_FILENAME = 'citations.json';
 
@@ -129,7 +130,7 @@ export function writeCitations(directory: string, citations: ProjectCitationStor
 
 // Read both sides of a reference consistently if a worker replaces an analysis during the read.
 export async function readAnalysisFiles(directory: string, fallback?: Partial<ProjectUnderstanding>) {
-  const path = join(directory, 'understanding.json');
+  const path = join(directory, UNDERSTANDING_FILENAME);
   let missing: string | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
     const { understanding, citationIds, migrated } = await readUnderstandingDocument(path, fallback);

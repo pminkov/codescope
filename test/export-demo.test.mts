@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 import type { BrowserProject } from '../public/browser-types.js';
+import { ProjectAnalysisStore } from '../src/project-analysis-store.mjs';
 import { ProjectStore } from '../src/storage.mjs';
 import { requireValue } from './test-assertions.mjs';
 
@@ -293,7 +294,7 @@ test('opening a legacy project saves its migration once and static exports leave
   assert.equal(await readFile(registryPath, 'utf8'), registry);
   assert.equal(await readFile(analysisPath, 'utf8'), analyses);
 
-  const saveUnderstanding = t.mock.method(store, 'saveUnderstanding');
+  const saveUnderstanding = t.mock.method(ProjectAnalysisStore.prototype, 'saveUnderstanding');
   const [first, second] = await Promise.all([store.view(project.id), store.view(project.id)]);
   assert.equal(first.architectures[0].title, graph.title);
   assert.equal(second.architectures[0].title, graph.title);

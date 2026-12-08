@@ -1,7 +1,7 @@
 import { lstat, readFile, readdir, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { AnalysisStage, ProjectUnderstanding } from '../shared/analysis.js';
+import type { AnalysisStage } from '../shared/analysis.js';
 import type {
   AnalysisJob, IndexedProjectView, JobPromptFile, JobPrompts, JobUpdate, ProjectRecord, ProjectView,
   StorageSettings,
@@ -12,15 +12,14 @@ import { AnalysisJobQueue } from './analysis-job-queue.mjs';
 import { AssistantSelection } from './assistant-selection.mjs';
 import { prepareJobHistory, pruneJobHistory } from './job-history.mjs';
 import { hasErrorCode } from './json-record.mjs';
+import { ProjectAnalysisStore } from './project-analysis-store.mjs';
 import type { ProjectIndex } from './project-index.mjs';
 import { ProjectRegistry } from './project-registry.mjs';
 import { ProjectScanner } from './project-scanner.mjs';
 import type { AssistantRunner } from './runner.mjs';
 import { DEFAULT_DATA_DIRECTORY } from './runtime-paths.mjs';
 import { ANALYSIS_TYPES, ProjectSavedAnalyses } from './project-saved-analyses.mjs';
-import {
-  writeJson, readUnderstanding, readAnalysisFiles, readCitations, UNDERSTANDING_SCHEMA_VERSION,
-} from './storage-format.mjs';
+import { writeJson } from './storage-format.mjs';
 
 export { readJson, writeJson } from './storage-format.mjs';
 
@@ -43,23 +42,6 @@ interface ProjectViewOptions {
 function isAnalysisStage(kind: unknown): kind is AnalysisStage {
   return typeof kind === 'string' && (ANALYSIS_JOB_KINDS as ReadonlySet<string>).has(kind);
 }
-
-// Create empty analysis collections for a project.
-const createEmptyUnderstanding = (): ProjectUnderstanding => ({
-  schemaVersion: UNDERSTANDING_SCHEMA_VERSION,
-  directoryAnalysis: null,
-  architectures: [],
-  classAnalyses: [],
-  flows: [],
-  nounAnalyses: [],
-  areaAnalyses: [],
-  sequences: [],
-  endpointAnalyses: [],
-  presentations: [],
-  jsonSchemaAnalyses: [],
-  diskLayoutAnalyses: [],
-  databaseAnalyses: [],
-});
 
 // Recognize jobs that are queued or currently running.
 const isJobActive = (job?: AnalysisJob | null) => job && ['queued', 'running'].includes(job.status);
@@ -109,6 +91,7 @@ async function measureStorageBytes(directory: string, projectDirectory: string |
 
 // Coordinate registered projects, saved analyses, background jobs, and serialized edits.
 export class ProjectStore {
+  #analysisStore: ProjectAnalysisStore;
   #assistantSelection: AssistantSelection;
   #registry: ProjectRegistry;
   directory: string;
@@ -130,6 +113,10 @@ export class ProjectStore {
     this.edits = new Map();
     this.#registry = new ProjectRegistry(this.directory);
     this.#assistantSelection = new AssistantSelection(this.directory);
+    this.#analysisStore = new ProjectAnalysisStore(
+      // Use the same validated project directory for results and their citations.
+      (id) => this.path(id, '.'),
+    );
     this.scanner = new ProjectScanner(
       // Store derived outlines with their project so deletion also releases the cache.
       (id) => this.path(id, '.parser-cache.json'),
@@ -140,8 +127,8 @@ export class ProjectStore {
       persistence: {
         projectPath: this.path.bind(this),
         updateJob: this.updateJob.bind(this),
-        loadProjectAnalyses: this.loadProjectAnalyses.bind(this),
-        saveUnderstanding: this.saveUnderstanding.bind(this),
+        loadProjectAnalyses: this.#loadProjectAnalyses.bind(this),
+        analysisStore: this.#analysisStore,
       },
     });
     this.analysisJobs = new AnalysisJobQueue(jobExecutor.executeJob.bind(jobExecutor));
@@ -209,20 +196,10 @@ export class ProjectStore {
     if (recoveredJob) await this.#registry.save();
   }
 
-  // Save project metadata before the analysis collections.
-  saveUnderstanding(id: string, understanding: ProjectUnderstanding) {
-    const { schemaVersion, updatedAt = null, ...analyses } = understanding;
-
-    return writeJson(this.path(id, 'understanding.json'), {
-      schemaVersion, updatedAt, ...analyses,
-    });
-  }
-
   // Load saved analyses and persist upgrades before the app or worker uses them.
-  async loadProjectAnalyses(project: ProjectRecord, signal?: AbortSignal) {
+  async #loadProjectAnalyses(project: ProjectRecord, signal?: AbortSignal) {
     const { id } = project;
-    const directory = this.path(id, '.');
-    const files = await readAnalysisFiles(directory, createEmptyUnderstanding());
+    const files = await this.#analysisStore.load(id);
     if (!files.migrated) return files;
 
     while (this.edits.has(id)) {
@@ -234,14 +211,7 @@ export class ProjectStore {
     if (this.closed) throw fail('CodeScope is shutting down. Try again after restarting.', 503);
     if (!this.#registry.contains(project)) throw fail('Project not found.', 404);
 
-    const migration = (
-      // Re-read under the edit lock in case another request already saved newer data.
-      async () => {
-        const latest = await readAnalysisFiles(directory, createEmptyUnderstanding());
-        if (latest.migrated) await this.saveUnderstanding(id, latest.understanding);
-        return latest;
-      }
-    )();
+    const migration = this.#analysisStore.migrate(id);
     this.edits.set(id, migration);
     try {
       return await migration;
@@ -278,7 +248,7 @@ export class ProjectStore {
   async add({ path, name }: { path?: unknown; name?: unknown }) {
     await this.initializing;
     const project = await this.#registry.register({ path, name });
-    await this.saveUnderstanding(project.id, createEmptyUnderstanding());
+    await this.#analysisStore.initialize(project.id);
     await this.#registry.save();
 
     return structuredClone(project);
@@ -302,7 +272,7 @@ export class ProjectStore {
       // The directory browser needs names before it needs hashes or parsed symbols.
       index.tree = await scanDirectory(project.root, { name: project.name });
     }
-    const { understanding, citations } = await this.loadProjectAnalyses(project);
+    const { understanding, citations } = await this.#loadProjectAnalyses(project);
 
     return projectView(project, index, understanding, project.job || null, citations);
   }
@@ -310,29 +280,13 @@ export class ProjectStore {
   // Serve a captured excerpt even when its source file has moved or been removed.
   async citation(id: string, citationId: string | null) {
     await this.get(id);
-    const citations = await readCitations(this.path(id, '.'));
-    const excerpt = citationId === null ? undefined : citations.get(citationId);
-    if (excerpt === undefined) throw fail('Saved citation not found.', 404);
-
-    return excerpt;
+    return this.#analysisStore.getCitation(id, citationId);
   }
 
   // Export the saved deck with original citations, excluding private source baselines.
   async presentation(id: string, deckId: string) {
     const project = await this.get(id);
-    const { understanding, citations } = await readAnalysisFiles(this.path(id, '.'), {});
-    const deck = understanding.presentations?.find(
-      // Downloads always target the explicitly requested saved result.
-      (entry) => entry.id === deckId,
-    );
-    if (!deck) throw fail('Presentation not found.', 404);
-    const { baseline, coverage, customTitle, ...content } = deck;
-    const exportDeck = { ...content, title: customTitle ?? content.title };
-
-    return {
-      projectName: project.name,
-      deck: citations.expandReferences(exportDeck, baseline?.files),
-    };
+    return this.#analysisStore.getPresentation(project, deckId);
   }
 
   // Read saved prompts and output schemas using only known stage filenames.
@@ -481,9 +435,7 @@ export class ProjectStore {
     const operation = (
       // Read and modify only the selected result while excluding competing writers.
       async () => {
-        const understanding = await readUnderstanding(
-          this.path(id, 'understanding.json'), createEmptyUnderstanding(),
-        );
+        const understanding = await this.#analysisStore.loadUnderstanding(id);
         const analyses = new ProjectSavedAnalyses(understanding);
         if (analysisAction === 'rerun' || analysisAction === 'modify') {
           const { stage, feature } = analyses.requestForRerun(analysisKind, analysisId);
@@ -494,7 +446,7 @@ export class ProjectStore {
 
         const { analysisId: resultId, changed } =
           analyses.applyEdit(analysisKind, analysisId, analysisAction, text);
-        if (changed) await this.saveUnderstanding(id, understanding);
+        if (changed) await this.#analysisStore.saveUnderstanding(id, understanding);
 
         return { kind: analysisKind, analysisId: resultId };
       }
@@ -534,13 +486,10 @@ export class ProjectStore {
     const edit = (
       // Read the current document after the writer checks and save the change atomically.
       async () => {
-        const understanding = await readUnderstanding(
-          this.path(id, 'understanding.json'),
-          createEmptyUnderstanding(),
-        );
+        const understanding = await this.#analysisStore.loadUnderstanding(id);
         const analyses = new ProjectSavedAnalyses(understanding);
         const result = change(analyses);
-        await this.saveUnderstanding(id, understanding);
+        await this.#analysisStore.saveUnderstanding(id, understanding);
 
         return result;
       }

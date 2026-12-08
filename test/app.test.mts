@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { request as httpRequest } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Script } from 'node:vm';
+import { ProjectAnalysisStore } from '../src/project-analysis-store.mjs';
 import { createApp } from '../src/server.mjs';
 import { ProjectStore, writeJson } from '../src/storage.mjs';
 import { ProjectCitationStore } from '../src/citation-store.mjs';
@@ -491,7 +492,7 @@ test('renamed sequence diagrams keep their original request through restart and 
   delete saved.sequences[0].requestedQuestion;
   await writeJson(path, saved);
 
-  const saveUnderstanding = context.mock.method(store, 'saveUnderstanding');
+  const saveUnderstanding = context.mock.method(ProjectAnalysisStore.prototype, 'saveUnderstanding');
   const unchanged = await store.changeAnalysis(
     project.id, 'sequences', requireValue(resultId), 'rename', originalTitle,
   );
