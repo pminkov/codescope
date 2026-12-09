@@ -385,6 +385,33 @@ function showAnalysisPrompts(id?: string) {
   }
 }
 
+// Copy the chosen prompt verbatim, or select the text for manual copying.
+async function copyAnalysisPrompt(event: MouseEvent) {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+
+  const button = target.closest<HTMLButtonElement>('[data-copy-prompt]');
+  const row = button?.closest('.prompt-copy-row');
+  if (!row) return;
+
+  const quote = requireElement('.prompt-quote', row);
+  const status = requireElement('.prompt-copy-status', row);
+  status.textContent = '';
+  try {
+    await navigator.clipboard.writeText(quote.textContent);
+    status.textContent = 'Prompt copied.';
+  } catch {
+    if (!analysisPromptsDialog.open || !row.isConnected) return;
+
+    const range = document.createRange();
+    range.selectNodeContents(quote);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    status.textContent = selection ? 'Copy the selected text.' : 'Select text to copy.';
+  }
+}
+
 // Show the selected analysis's timestamp and full source comparison without changing results.
 function openAnalysisChanges() {
   const analysis = getSelectedAnalysis();
@@ -3935,6 +3962,8 @@ scanLanguagesDialog.addEventListener('close', () => {
   if (!scanLanguagesDialog.open && scanLanguagesDialog.dataset.route === currentRouteLocation())
     findElement('[aria-controls="scan-languages-dialog"]')?.focus({ preventScroll: true });
 });
+
+analysisPromptsDialog.addEventListener('click', copyAnalysisPrompt);
 
 // Return to the analysis overflow trigger even when polling has replaced the header.
 analysisPromptsDialog.addEventListener('close', () => {

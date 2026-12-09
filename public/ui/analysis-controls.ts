@@ -211,13 +211,31 @@ export function renderAnalysisMenu(kind: string, id: string, { busy }: { busy: b
   `;
 }
 
+// Render a prompt and its copy control together.
+function renderCopyablePrompt(prompt: string, buttonId: string) {
+  // Preserve saved carriage returns through HTML parsing for clipboard copies.
+  const text = escape(prompt).replaceAll('\r', '&#13;');
+
+  return /* HTML */ `
+    <div class="prompt-copy-row">
+      <blockquote class="prompt-quote">${text}</blockquote>
+      <div class="prompt-copy-actions">
+        <button class="button" id="${escape(buttonId)}" type="button" data-copy-prompt>
+          Copy prompt
+        </button>
+        <p class="prompt-copy-status" role="status"></p>
+      </div>
+    </div>
+  `;
+}
+
 // List applied modifications newest first while retaining their original numbers.
 function renderPromptModifications(prompts: string[]) {
   const entries = prompts.toReversed().map(
-    // Keep each saved prompt's whitespace and display its text literally.
-    (prompt) => /* HTML */ `
+    // Keep the copy button's ID stable when newer modifications are added.
+    (prompt, index) => /* HTML */ `
       <li>
-        <blockquote class="prompt-quote">${escape(prompt)}</blockquote>
+        ${renderCopyablePrompt(prompt, `copy-modification-prompt-${prompts.length - index}`)}
       </li>
     `,
   );
@@ -259,7 +277,7 @@ export function renderAnalysisPrompts(
     <details class="prompt-section prompt-original" open>
       <summary id="prompt-original-toggle">${originalLabel}</summary>
       ${prompt
-        ? `<blockquote class="prompt-quote">${escape(prompt)}</blockquote>`
+        ? renderCopyablePrompt(prompt, 'copy-original-prompt')
         : `<p class="prompt-unavailable">${fallback}</p>`}
     </details>
     ${modifications.length ? renderPromptModifications(modifications) : ''}

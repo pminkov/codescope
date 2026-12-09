@@ -316,8 +316,8 @@ test('shared controls escape saved citations and gate actions', () => {
 
 // Every saved result offers read-only history, including while new changes are pending.
 test('analysis prompt history expands the original and collapses the newest-first list', () => {
-  const original = 'Trace **jobs**\n  <queue> & workers.';
-  const escapedOriginal = 'Trace **jobs**\n  &lt;queue&gt; &amp; workers.';
+  const original = 'Trace **jobs**\r\n  <queue> & workers.';
+  const escapedOriginal = 'Trace **jobs**&#13;\n  &lt;queue&gt; &amp; workers.';
   const REQUEST_FIELDS: Partial<Record<string, keyof AnalysisMetadata>> = {
     areas: 'requestedScope', nouns: 'requestedScope', presentations: 'requestedTopic',
     architecture: 'requestedQuestion', sequences: 'requestedQuestion', flows: 'requestedFeature',
@@ -345,10 +345,13 @@ test('analysis prompt history expands the original and collapses the newest-firs
     assert.match(originalAttributes, /\bopen\b/);
     assert.ok(originalSection.includes(`>${originalLabel}</summary>`));
     assert.ok(originalSection.includes(`>${escapedOriginal}</blockquote>`));
+    assert.match(originalSection, /data-copy-prompt>\s*Copy prompt\s*<\/button>/);
+    assert.match(originalSection, /role="status"/);
     assert.doesNotMatch(modificationAttributes, /\bopen\b/);
     assert.match(modifications, /<summary[^>]*>\s*Modifications <span>\(2\)<\/span>\s*<\/summary>/);
     assert.match(modifications, /<ol class="prompt-modification-list" reversed>/);
-    const entries = [...modifications.matchAll(/<li>\s*<blockquote[^>]*>(.*?)<\/blockquote>/g)];
+    const entries = [...modifications.matchAll(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/g)];
+    assert.equal((modifications.match(/data-copy-prompt>/g) || []).length, 2);
     assert.deepEqual(
       entries.map(
         // Read the quoted text in the order it will appear after expansion.
@@ -368,8 +371,10 @@ test('analysis prompt history expands the original and collapses the newest-firs
   const unscoped = renderAnalysisPrompts('areas', { requestedScope: null });
   assert.match(unscoped, /whole-project default/);
   assert.equal((unscoped.match(/<details\b/g) || []).length, 1);
-  assert.doesNotMatch(unscoped, /<blockquote/);
-  assert.match(renderAnalysisPrompts('flows', {}, true), /private to the local project/);
+  assert.doesNotMatch(unscoped, /<blockquote|data-copy-prompt/);
+  const demo = renderAnalysisPrompts('flows', { requestedFeature: original }, true);
+  assert.match(demo, /private to the local project/);
+  assert.doesNotMatch(demo, /data-copy-prompt/);
 });
 
 // Preserve continuous step numbering and caller-owned expansion preferences.
