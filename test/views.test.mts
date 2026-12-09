@@ -373,7 +373,7 @@ test('analysis prompt history expands the original and collapses the newest-firs
 });
 
 // Preserve continuous step numbering and caller-owned expansion preferences.
-test('flow templates keep numbered phases, collapsed steps, and encoded related links', () => {
+test('flow templates default to collapsed steps and preserve explicit expansion state', () => {
   const project = createViewProject();
   const step: Flow['phases'][number]['steps'][number] = {
     id: 'first',
@@ -409,7 +409,7 @@ test('flow templates keep numbered phases, collapsed steps, and encoded related 
     { ...flow, id: 'tagged', tag: 'Startup <trace>' },
   ];
   const options = createViewOptions();
-  options.detailState.set('flow:first', false);
+  options.detailState.set('flow:first', true);
   const html = renderFlowsView(project, flow, options);
   assert.match(html, /<h2>Code flows<\/h2>\s*<button[^>]*data-new-analysis="flows"/);
   const savedCount = html.indexOf('3 SAVED');
@@ -423,9 +423,19 @@ test('flow templates keep numbered phases, collapsed steps, and encoded related 
   assert.match(html, /<span class="function-name">main\(\)<\/span>/);
   assert.doesNotMatch(html, /class="step-class-name"/);
   const firstStep = requireValue(html.match(/<details[^>]*data-detail="flow:first"[^>]*>/))[0];
-  assert.doesNotMatch(firstStep, /\bopen\b/);
+  const lastStep = requireValue(html.match(/<details[^>]*data-detail="flow:last"[^>]*>/))[0];
+  assert.match(firstStep, /\bopen\b/);
+  assert.doesNotMatch(lastStep, /\bopen\b/);
+  assert.match(html, /id="toggle-details"[^>]*>\s*Expand details\s*<\/button>/);
   assert.match(html, /href="\/projects\/demo\/flows\/a\/b%20c"/);
-  assert.deepEqual([...options.detailState], [['flow:first', false]]);
+  assert.deepEqual([...options.detailState], [['flow:first', true]]);
+
+  const allExpandedState = new Map<string, boolean>([
+    ['flow:first', true],
+    ['flow:last', true],
+  ]);
+  const expandedHtml = renderFlowsView(project, flow, { ...options, detailState: allExpandedState });
+  assert.match(expandedHtml, /id="toggle-details"[^>]*>\s*Collapse details\s*<\/button>/);
 
   const legacyStep = { ...step, id: 'legacy-step', name: 'legacyFn' };
   Reflect.deleteProperty(legacyStep, 'className');

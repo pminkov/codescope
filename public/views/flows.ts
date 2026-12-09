@@ -72,7 +72,7 @@ function renderFlowStep(
   flow: Flow, step: FlowStep, number: number, detailState: DetailState, projectUrl: ProjectUrl,
 ) {
   const key = `${flow.id}:${step.id}`;
-  const open = detailState.get(key) !== false;
+  const open = detailState.get(key) === true;
   const depthClass = step.depth ? `depth-${step.depth}` : '';
   const externalClass = step.external ? 'external-step' : '';
   const excludedSources = [step.source, ...(step.calls || [])].filter(
@@ -234,9 +234,9 @@ export function renderFlowsView(
         (reference) => reference.path,
       ),
   );
-  const allOpen = steps.every(
+  const allOpen = steps.length > 0 && steps.every(
     // Check whether every step is currently expanded.
-    (step) => detailState.get(`${selected.id}:${step.id}`) !== false,
+    (step) => detailState.get(`${selected.id}:${step.id}`) === true,
   );
   return /* HTML */ `
     <div class="workspace flow-workspace">
