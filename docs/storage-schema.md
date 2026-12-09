@@ -195,9 +195,10 @@ Each walkthrough has `requestedFeature`, `title`, `description`, `precondition`,
 - A branch has `title` and `text`.
 - A phase has `title`, `route`, `transition` (string or `null`), and `steps[]`.
   A generated flow has at least one phase, and each phase has at least one step.
-- A step has `id` (unique within the flow), `name`, `title`, `description`,
-  `source` (reference or `null`), `calls[]`, `depth` (integer 0–3), `effect`
-  (string or `null`), and `tables[]` (strings).
+- A step has `id` (unique within the flow), `name`, `className` (string or `null`),
+  `title`, `description`, `source` (reference or `null`), `calls[]`, `depth`
+  (integer 0–3), `effect` (string or `null`), and `tables[]` (strings). Older saved
+  flows can omit `className`.
 
 #### `nounAnalyses[]` and `areaAnalyses[]`
 

@@ -13,6 +13,7 @@ const LABELS = new Set([
   'title',
   'kind',
   'name',
+  'className',
   'subtitle',
   'label',
   'effect',

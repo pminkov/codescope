@@ -467,7 +467,18 @@ export function buildAnalysisTask(stage: AnalysisStage, feature?: string | null)
       'Describe any material limits on coverage in scope. If no classes are present, return',
       'empty classes and relationships with a description of what you inspected.',
     ].join(' '),
-    flow: `Trace the user-requested feature: ${JSON.stringify(feature)}. Follow actual calls and request boundaries in source order. Do not invent a feature or functions that do not exist. If no implementation can be found, provide a single phase explaining where you searched and why it is not implemented, using real source evidence. Copy actual function names and separate external actions from repository calls. Step IDs must be unique across all phases.`,
+    flow: [
+      `Trace the user-requested feature: ${JSON.stringify(feature)}.`,
+      'Follow actual calls and request boundaries in source order.',
+      'Do not invent a feature or functions that do not exist.',
+      'If no implementation can be found, provide a single phase explaining where you searched',
+      'and why it is not implemented, using real source evidence.',
+      'Copy actual function or method names into name without repeating the class name.',
+      'When a step runs a method or constructor on a class or owning type, set className to',
+      'that class or type name; otherwise set className to null.',
+      'Separate external actions from repository calls.',
+      'Step IDs must be unique across all phases.',
+    ].join(' '),
     nouns: `Identify the main nouns in ${feature ? `this requested scope: ${JSON.stringify(feature)}` : 'the whole project'}. Nouns are the project's meaningful domain entities and concepts, such as Project, Job, or Analysis in a code analysis tool. Discover them from the code; do not merely list classes, variables, folders, technologies, or every grammatical noun. Explain each noun in plain language, its responsibilities, and its source-backed relationships to other nouns. Use names from the project where possible. Give every noun a unique ID and cite its definition or implementation. Relationships must reference nouns in this result and include evidence. For a focused request, keep the analysis within that area; include neighboring concepts only to explain a relevant relationship. State the actual scope and any coverage gaps. If the requested area does not exist or contains no identifiable concepts, return empty nouns and relationships and explain what you inspected in the description and notes. Do not invent entities or relationships.`,
     sequence: `Create a sequence diagram for this requested interaction: ${JSON.stringify(feature)}. Follow actual calls, responses, and asynchronous handoffs in temporal order, including the initiating action and final outcome. Choose at most ten meaningful participants (actors, components, processes, or storage), ordered left to right by first involvement. Give participants unique IDs and reference them in every message's from and to fields. Use call for requests/calls, return for replies, and event for asynchronous handoffs or notifications; self calls are allowed. Keep labels short; put explanations and exact source citations in each message. Mark unverifiable messages inferred. Use condition to label optional, failure, or repeated interactions (for example, "While the job is active"), otherwise null. Distinguish alternative paths from the main success path explicitly; do not imply mutually exclusive branches happen consecutively. Explain significant concurrency, loops, and uncertainty in notes. Cite repository participants where implemented; external actors can have empty sources. Do not invent functions, services, or behavior. If the requested interaction is absent, return empty participants and messages with source-backed explanations of what you inspected.`,
   }[stage];
@@ -675,15 +686,14 @@ function validateStageResult(
   }
 
   if (stage === 'flow') {
-    const ids = value.phases.flatMap(
-      // Collect step IDs across every flow phase.
-      (phase) =>
-        phase.steps.map(
-          // Read each step's identifier for the uniqueness check.
-          (step) => step.id,
-        ),
-    );
-    if (new Set(ids).size !== ids.length) throw new Error('Flow step IDs must be unique.');
+    const ids = new Set<string>();
+    for (const phase of value.phases) {
+      for (const step of phase.steps) {
+        if (ids.has(step.id)) throw new Error('Flow step IDs must be unique.');
+        ids.add(step.id);
+        step.className = step.className?.trim() || null;
+      }
+    }
   }
 
   if (stage === 'areas') {

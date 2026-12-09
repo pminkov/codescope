@@ -378,6 +378,7 @@ test('flow templates keep numbered phases, collapsed steps, and encoded related 
   const step: Flow['phases'][number]['steps'][number] = {
     id: 'first',
     name: 'main()',
+    className: null,
     title: 'Begin',
     description: 'Read **source**.',
     source: REFERENCE,
@@ -419,10 +420,47 @@ test('flow templates keep numbered phases, collapsed steps, and encoded related 
 
   assert.match(html, /class="step-number">01<\/span>/);
   assert.match(html, /class="step-number">02<\/span>/);
+  assert.match(html, /<span class="function-name">main\(\)<\/span>/);
+  assert.doesNotMatch(html, /class="step-class-name"/);
   const firstStep = requireValue(html.match(/<details[^>]*data-detail="flow:first"[^>]*>/))[0];
   assert.doesNotMatch(firstStep, /\bopen\b/);
   assert.match(html, /href="\/projects\/demo\/flows\/a\/b%20c"/);
   assert.deepEqual([...options.detailState], [['flow:first', false]]);
+
+  const legacyStep = { ...step, id: 'legacy-step', name: 'legacyFn' };
+  Reflect.deleteProperty(legacyStep, 'className');
+  const classFlow: Flow = {
+    ...flow,
+    phases: [
+      {
+        title: 'Methods',
+        route: 'internal',
+        transition: null,
+        steps: [
+          { ...step, id: 'method', name: 'view', className: 'ProjectStore' },
+          { ...step, id: 'dotted', name: 'ProjectStore.load', className: 'ProjectStore' },
+          { ...step, id: 'scoped', name: 'Cache<Item>::get', className: 'Cache<Item>' },
+          { ...step, id: 'standalone', name: 'helper', className: null },
+          legacyStep,
+        ],
+      },
+    ],
+  };
+  const classHtml = renderFlowsView({ ...project, flows: [classFlow] }, classFlow, options);
+  assert.match(
+    classHtml,
+    /<span class="function-name"><span class="step-class-name">ProjectStore\.<\/span>view<\/span>/,
+  );
+  assert.match(
+    classHtml,
+    /<span class="function-name"><span class="step-class-name">ProjectStore\.<\/span>load<\/span>/,
+  );
+  assert.match(
+    classHtml,
+    /<span class="function-name"><span class="step-class-name">Cache&lt;Item&gt;\.<\/span>get<\/span>/,
+  );
+  assert.match(classHtml, /<span class="function-name">helper<\/span>/);
+  assert.match(classHtml, /<span class="function-name">legacyFn<\/span>/);
 });
 
 // Keep sequence disclosures in reading order and match the opening and closing callouts.

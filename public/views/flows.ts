@@ -48,6 +48,25 @@ function renderFlowBranch(branch: Flow['branches'][number]) {
   `;
 }
 
+// Render a flow step's function name with a muted owning class prefix when present.
+function renderStepFunctionName(step: Pick<FlowStep, 'className' | 'name'>) {
+  const className = step.className?.trim();
+  if (!className) return `<span class="function-name">${escape(step.name)}</span>`;
+
+  const rawName = step.name.trim();
+  let methodName = rawName;
+  for (const separator of ['.', '::']) {
+    const prefix = `${className}${separator}`;
+    if (rawName.startsWith(prefix) && rawName.length > prefix.length) {
+      methodName = rawName.slice(prefix.length);
+      break;
+    }
+  }
+
+  return `<span class="function-name">` +
+    `<span class="step-class-name">${escape(className)}.</span>${escape(methodName)}</span>`;
+}
+
 // Render one flow step with evidence, supporting calls, and saved expansion state.
 function renderFlowStep(
   flow: Flow, step: FlowStep, number: number, detailState: DetailState, projectUrl: ProjectUrl,
@@ -67,7 +86,7 @@ function renderFlowStep(
       <details class="step-card" data-detail="${escape(key)}" ${open ? 'open' : ''}>
         <summary>
           <div class="step-title">
-            <span class="function-name">${escape(step.name)}</span>
+            ${renderStepFunctionName(step)}
             ${
               step.effect
                 ? /* HTML */ `

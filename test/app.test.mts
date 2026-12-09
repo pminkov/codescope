@@ -205,6 +205,7 @@ const OUTPUTS: { [Stage in FixtureStage]: () => GeneratedAnalysis<Stage> } = {
           {
             id: 'main',
             name: 'main()',
+            className: null,
             title: 'Return greeting',
             description: 'Returns hello.',
             source: createSourceCitation(),
@@ -829,10 +830,12 @@ test('projects persist, deduplicate paths, and detect stale sources', async (con
   const withLegacyFlow = JSON.parse(await readFile(understandingPath, 'utf8'));
   assert.equal(Object.hasOwn(withLegacyFlow.flows[0], 'subtitle'), false);
   withLegacyFlow.flows[0].subtitle = 'Invoke main';
+  delete withLegacyFlow.flows[0].phases[0].steps[0].className;
   await writeJson(understandingPath, withLegacyFlow);
   view = await store.view(project.id);
   assert.equal(view.flows[0].title, 'Run the CLI');
   assert.equal(Object.hasOwn(view.flows[0], 'subtitle'), false);
+  assert.equal(view.flows[0].phases[0].steps[0].className, undefined);
 
   await writeFile(
     join(setup.root, 'src/main.ts'),
@@ -2775,6 +2778,25 @@ process.stdin.on('end', () => {
   const cleanDirectories = validateAnalysis('directories', directoryAnalysis, index, snapshot);
   assert.equal(cleanDirectories.directories[1].description, 'Calls `main()`.');
   assert.equal(cleanDirectories.directories[1].sources.length, 1);
+  const flowPrompt = analysisPrompt('flow', {
+    id: 'demo', name: 'Demo', root: setup.root, createdAt: '2026-01-01T00:00:00.000Z',
+  }, index, snapshot, 'Run the CLI');
+  assert.match(flowPrompt, /set className to that class or type name; otherwise set className to null/);
+  const flowOutput = OUTPUTS.flow();
+  flowOutput.phases[0].steps = [
+    { ...flowOutput.phases[0].steps[0], id: 'method', name: 'view', className: '`ProjectStore`' },
+    { ...flowOutput.phases[0].steps[0], id: 'blank', name: 'main', className: '   ' },
+  ];
+  const validatedFlow = validateAnalysis('flow', flowOutput, index, snapshot);
+  assert.equal(validatedFlow.phases[0].steps[0].className, 'ProjectStore');
+  assert.equal(validatedFlow.phases[0].steps[1].className, null);
+  const missingClassName = OUTPUTS.flow();
+  delete (missingClassName.phases[0].steps[0] as { className?: string | null }).className;
+  // Reject a generated flow step that omits the required nullable className field.
+  assert.throws(
+    () => validateAnalysis('flow', missingClassName, index, snapshot),
+    /className: missing field/,
+  );
   const invalid = OUTPUTS.architecture();
   invalid.nodes[0].sources[0].line = 999;
   // Reject a citation whose line does not exist in the snapshot.

@@ -332,6 +332,7 @@ export const SCHEMAS = {
               objectSchema({
                 id: { type: 'string', pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 },
                 name: TEXT,
+                className: nullableSchema({ ...STRING, maxLength: 200 }),
                 title: TEXT,
                 description: TEXT,
                 source: nullableSchema(SOURCE),

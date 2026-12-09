@@ -667,6 +667,7 @@ button.scan-note:hover {
 .step-card summary:hover { background: var(--hover); border-radius: 6px; }
 .step-title { min-width: 0; }
 .function-name { font: 0.875rem/1.8 ui-monospace, SFMono-Regular, monospace; color: var(--accent); overflow-wrap: anywhere; }
+.step-class-name { color: var(--muted); }
 .step-title h4 { font-size: 1rem; font-weight: 500; margin: 4px 0 0; }
 .effect { display: inline-block; font: 0.75rem ui-monospace, monospace; color: var(--faint); margin-left: 9px; padding: 3px 5px; border: 1px solid var(--border); border-radius: 3px; vertical-align: 1px; }
 .effect.external { color: var(--amber); border-color: var(--amber-bg); background: var(--amber-bg); }

@@ -166,7 +166,14 @@ test('normalization keeps evidence at the relevant record across diagrams and fl
     description: 'Overview. [src/main.ts:1]',
     nodes: [{ id: 'entry', description: 'Entrypoint. [src/main.ts:2]' }],
     phases: [
-      { title: 'Run', steps: [{ id: 'run', description: 'Calls main. [src/main.ts:3]' }] },
+      {
+        title: 'Run',
+        steps: [{
+          id: 'run',
+          className: '`ProjectStore`',
+          description: 'Calls main. [src/main.ts:3]',
+        }],
+      },
     ],
     requestedFeature: 'Explain [src/main.ts:1]',
   };
@@ -174,6 +181,7 @@ test('normalization keeps evidence at the relevant record across diagrams and fl
     WithEvidence<typeof original, SourceLocation>;
   assert.equal(value.sources?.[0].line, 1);
   assert.equal(value.nodes[0].sources?.[0].line, 2);
+  assert.equal(value.phases[0].steps[0].className, 'ProjectStore');
   assert.equal(value.phases[0].steps[0].sources?.[0].line, 3);
   assert.equal(value.nodes[0].sources?.[0].hash, 'reviewed-hash');
   assert.equal(value.requestedFeature, 'Explain [src/main.ts:1]');
