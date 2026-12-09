@@ -90,6 +90,9 @@ export interface ProjectRecord {
   job?: AnalysisJob | null;
 }
 
+// The API response for one project, with its metadata, job state, and optional source tree.
+// The mapped type adds one array per key in AnalysisCollections, such as flows or architectures.
+// Each array entry is one saved analysis result with display citations and a source comparison.
 export type ProjectView = {
   [K in keyof AnalysisCollections]: PresentedAnalysis<AnalysisCollections[K][number]>[];
 } & Omit<ProjectRecord, 'job'> & {
