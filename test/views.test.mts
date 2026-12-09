@@ -7,7 +7,7 @@ import {
 import {
   renderAnalysisSidebarHeading, renderNewAnalysisFormContent,
 } from '../public/ui/new-analysis.js';
-import { renderSavedAnalysisLinks } from '../public/ui/saved-analyses.js';
+import { renderSavedAnalysisLabel, renderSavedAnalysisLinks } from '../public/ui/saved-analyses.js';
 import { renderNewAnalysisView } from '../public/views/new-analysis.js';
 import {
   ANALYSIS_TYPES, getProjectTabCounts, type AnalysisKind, type ProjectTab,
@@ -172,6 +172,26 @@ test('Saved lists Code Scan and analysis destinations in alphabetical order', ()
     'all', 'architecture', 'areas', 'classes', 'flows', 'code-scan', 'database', 'directories',
     'disk-layout', 'endpoints', 'json-schemas', 'nouns', 'presentations', 'sequences',
   ]);
+});
+
+// Cover later words, literal input, and the original label casing in highlights.
+test('Saved search highlights prefixes at word starts', () => {
+  assert.equal(
+    renderSavedAnalysisLabel('Code flows', 'F'),
+    'Code <mark class="saved-analysis-match">f</mark>lows',
+  );
+  assert.equal(
+    renderSavedAnalysisLabel('Code flows', 'code fl'),
+    '<mark class="saved-analysis-match">Code fl</mark>ows',
+  );
+  assert.equal(renderSavedAnalysisLabel('Code flows', 'low'), null);
+  assert.equal(renderSavedAnalysisLabel('Code flows', 'f.*'), null);
+  assert.equal(renderSavedAnalysisLabel('Code flows', ''), 'Code flows');
+  const highlightedPrefix = '<mark class="saved-analysis-match">Fi</mark>';
+  assert.equal(
+    renderSavedAnalysisLabel('Find & Fix', 'fi'),
+    `${highlightedPrefix}nd &amp; ${highlightedPrefix}x`,
+  );
 });
 
 // Keep viewing a saved inventory independent from submitting a rerun.

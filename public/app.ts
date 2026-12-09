@@ -18,7 +18,7 @@ import {
 } from './ui/analysis-controls.js';
 import { sourcePreviewTitle } from './ui/source-links.js';
 import { renderNewAnalysisFormContent } from './ui/new-analysis.js';
-import { renderSavedAnalysisLinks } from './ui/saved-analyses.js';
+import { renderSavedAnalysisLabel, renderSavedAnalysisLinks } from './ui/saved-analyses.js';
 import { renderSourcePreview } from './ui/source-preview.js';
 import {
   renderEmptyProjectWorkspace, renderProjectLoadError, renderScanProgress,
@@ -1535,17 +1535,19 @@ function highlightSavedAnalysis(link: HTMLAnchorElement | null) {
   link.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
-// Match available Saved destinations by the start of their display label.
+// Filter available Saved destinations and highlight the matching word prefixes.
 function filterSavedAnalyses(counts = data && getProjectTabCounts(data)) {
   if (!counts) return;
-  const query = savedAnalysesSearch.value.trim().toLowerCase();
+  const query = savedAnalysesSearch.value.trim();
   let hasMatch = false;
   for (const [name, link] of projectTabLinks) {
     if (name === 'new-analysis') continue;
-    const label = link.dataset.savedLabel ?? '';
-    const visible = Object.hasOwn(counts, name) && label.toLowerCase().startsWith(query);
+    const label = requireElement('[data-saved-label]', link);
+    const matchingLabel = renderSavedAnalysisLabel(label.dataset.savedLabel ?? '', query);
+    const visible = Object.hasOwn(counts, name) && matchingLabel !== null;
     if (!visible && link === document.activeElement)
       savedAnalysesTrigger.focus({ preventScroll: true });
+    if (visible && label.innerHTML !== matchingLabel) label.innerHTML = matchingLabel;
     link.hidden = !visible;
     hasMatch ||= visible;
   }

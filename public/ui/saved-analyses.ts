@@ -2,6 +2,25 @@ import { ANALYSIS_TYPES } from '../analysis-types.js';
 import { escapeHtml } from '../content.js';
 import { renderIcon } from './icons.js';
 
+const REGEXP_METACHARACTERS = /[.*+?^${}()|[\]\\]/g;
+
+// Highlight case-insensitive prefixes at word starts in a Saved type label.
+export function renderSavedAnalysisLabel(label: string, query: string) {
+  if (!query) return escapeHtml(label);
+
+  const prefix = query.replace(REGEXP_METACHARACTERS, '\\$&');
+  const wordPrefix = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(${prefix})`, 'iu');
+  const parts = label.split(wordPrefix);
+  if (parts.length === 1) return null;
+
+  return parts.map(
+    // Captured prefixes alternate with the surrounding label text.
+    (part, index) => index % 2
+      ? `<mark class="saved-analysis-match">${escapeHtml(part)}</mark>`
+      : escapeHtml(part),
+  ).join('');
+}
+
 // Build the Saved menu links in display-label order.
 export function renderSavedAnalysisLinks() {
   const destinations = [
@@ -22,13 +41,12 @@ export function renderSavedAnalysisLinks() {
       <a
         href="/${tab}"
         id="tab-${tab}"
-        data-saved-label="${escapeHtml(label)}"
         role="option"
         aria-selected="false"
         hidden
       >
         ${renderIcon(icon)}
-        ${escapeHtml(label)}
+        <span data-saved-label="${escapeHtml(label)}">${escapeHtml(label)}</span>
         ${showCount ? '<span class="count">0</span>' : ''}
       </a>
     `,

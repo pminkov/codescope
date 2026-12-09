@@ -230,6 +230,11 @@ main { padding-bottom: 32px; }
   gap: 2px;
   overflow-y: auto;
 }
+.saved-analysis-match {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+}
 #saved-analyses-results a:is([aria-selected='true'], :focus-visible) {
   outline: 2px solid var(--faint);
   outline-offset: -2px;
