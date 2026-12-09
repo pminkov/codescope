@@ -38,6 +38,7 @@ const PROTECTED_FIELDS = new Set([
   'coverage',
   'modificationPrompts',
   'schemaJson',
+  'location',
   'pointer',
 ]);
 

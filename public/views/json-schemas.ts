@@ -12,22 +12,33 @@ import { renderSourceButton, renderSourceList } from '../ui/source-links.js';
 type SchemaEntry = JsonSchemaAnalysis['schemas'][number];
 type JsonSchema = boolean | Record<string, unknown>;
 
-interface SchemaField {
-  name: string;
+interface SchemaNode {
   schema: JsonSchema;
   pointer: string;
+}
+
+interface SchemaField extends SchemaNode {
+  name: string;
   required?: boolean;
   fallback?: string;
   isElementRule?: boolean;
 }
 
+interface SchemaFieldDetails {
+  description: string;
+  elementDescription?: string;
+  maxLength?: number;
+}
+
 const MAX_PREVIEW_DEPTH = 10;
 const MAX_PREVIEW_FIELDS = 250;
 const INLINE_ELEMENT_TYPES = new Set(['object', 'string', 'number', 'integer', 'boolean', 'null']);
+const REFERENCE_METADATA = new Set([
+  '$ref', '$schema', '$id', '$anchor', '$comment', '$defs', 'definitions',
+  'title', 'description', 'default', 'examples', 'deprecated', 'readOnly', 'writeOnly',
+]);
 const SCHEMA_MAPS = {
   patternProperties: 'Applies to properties with names matching this pattern.',
-  $defs: 'Defines a reusable schema that can be referenced elsewhere.',
-  definitions: 'Defines a reusable schema that can be referenced elsewhere.',
   dependentSchemas: 'Applies this rule when the named property is present.',
 };
 const SCHEMA_LISTS = {
@@ -47,6 +58,9 @@ const SCHEMA_KEYWORDS = {
   then: 'Applies this rule when the if condition matches.',
   else: 'Applies this rule when the if condition fails.',
 };
+const LEGACY_JSON_LOCATION = /^(.+?\.json)(?:\s+(?:→|\/)\s+([A-Za-z_$][\w$]*)( \/ item)?)?$/i;
+const PROJECT_UNDERSTANDING_PATH =
+  /^(?:\.codescope\/)?projects\/<(?:project[-_]?)?id>\/understanding\.json$/i;
 
 // Recognize a JSON Schema object without interpreting arbitrary values as schemas.
 function isSchemaObject(value: unknown): value is Record<string, unknown> {
@@ -63,16 +77,73 @@ function singleSchemaType(type: unknown): unknown {
   return Array.isArray(type) && type.length === 1 ? type[0] : type;
 }
 
+// Read a local fragment pointer, including percent-encoded property names.
+function localReferencePointer(reference: string) {
+  if (!reference.startsWith('#')) return;
+  try {
+    const pointer = decodeURIComponent(reference.slice(1));
+    if (!pointer || pointer.startsWith('/')) return pointer;
+  } catch {
+    // The reference remains visible as text when its fragment cannot be decoded.
+  }
+}
+
+// Walk a JSON Pointer and record the nearest embedded schema resource along the way.
+function schemaAtPointer(root: JsonSchema, pointer: string) {
+  let value: unknown = root;
+  let resourcePointer = '';
+  let currentPointer = '';
+  for (const token of pointer ? pointer.slice(1).split('/') : []) {
+    if (!value || typeof value !== 'object' || /~(?![01])/.test(token)) return;
+    const key = token.replaceAll('~1', '/').replaceAll('~0', '~');
+    if (!Object.hasOwn(value, key)) return;
+    value = (value as Record<string, unknown>)[key];
+    currentPointer += `/${token}`;
+    if (isSchemaObject(value) && typeof value.$id === 'string' &&
+      value.$id && !value.$id.startsWith('#')) {
+      resourcePointer = currentPointer;
+    }
+  }
+
+  if (isJsonSchema(value)) return { schema: value, pointer, resourcePointer };
+}
+
+// Follow local aliases while leaving references with their own validation rules intact.
+function resolveSchemaNode(root: JsonSchema, node: SchemaNode): SchemaNode {
+  let resolved = node;
+  const visited = new Set([node.pointer]);
+  while (isSchemaObject(resolved.schema) && typeof resolved.schema.$ref === 'string') {
+    if (Object.keys(resolved.schema).some(
+      // A reference with sibling rules still has its own structure to display.
+      (key) => !REFERENCE_METADATA.has(key),
+    )) break;
+
+    const pointer = localReferencePointer(resolved.schema.$ref);
+    if (pointer === undefined) break;
+    const resourcePointer = schemaAtPointer(root, resolved.pointer)?.resourcePointer || '';
+    const target = schemaAtPointer(root, `${resourcePointer}${pointer}`);
+    if (!target) break;
+    if (visited.has(target.pointer)) return node;
+    visited.add(target.pointer);
+    resolved = target;
+  }
+
+  return resolved;
+}
+
 // Summarize uniform arrays whose element type fits on the array row.
-function inlineArrayElements(schema: JsonSchema) {
+function inlineArrayElements(root: JsonSchema, { schema, pointer }: SchemaNode) {
   if (!isSchemaObject(schema) || singleSchemaType(schema.type) !== 'array') return;
   if (Array.isArray(schema.prefixItems) && schema.prefixItems.length) return;
-  const items = schema.items;
-  if (!isSchemaObject(items)) return;
+  if (!isJsonSchema(schema.items)) return;
+
+  const items = { schema: schema.items, pointer: `${pointer}/items` };
+  const target = resolveSchemaNode(root, items);
+  if (!isSchemaObject(target.schema)) return;
 
   // Nested arrays retain a separate rule so each level can describe its own elements.
-  const type = singleSchemaType(items.type);
-  if (typeof type === 'string' && INLINE_ELEMENT_TYPES.has(type)) return { schema: items, type };
+  const type = singleSchemaType(target.schema.type);
+  if (typeof type === 'string' && INLINE_ELEMENT_TYPES.has(type)) return { items, target, type };
 }
 
 // Append escaped JSON Pointer segments so punctuation in property names stays unambiguous.
@@ -83,25 +154,23 @@ function appendSchemaPointer(pointer: string, ...segments: string[]) {
   ).join('');
 }
 
-// Find named fields, definitions, and common applicators without resolving references.
-function schemaFields(
-  schema: JsonSchema, parentPointer: string, inlineItems?: Record<string, unknown>,
-): SchemaField[] {
+// Find fields and applicators, starting with any fields promoted from array items.
+function schemaFields({ schema, pointer }: SchemaNode, inlineItems?: SchemaNode): SchemaField[] {
   if (typeof schema === 'boolean') return [];
 
   const properties = isSchemaObject(schema.properties) ? schema.properties : {};
   const requiredNames = Array.isArray(schema.required) ? schema.required : [];
   const required = new Set(requiredNames);
-  const fields: SchemaField[] = [];
+  const fields = inlineItems ? schemaFields(inlineItems) : [];
   for (const [name, value] of Object.entries(properties)) {
     if (isJsonSchema(value)) fields.push({
-      name, schema: value, pointer: appendSchemaPointer(parentPointer, 'properties', name),
+      name, schema: value, pointer: appendSchemaPointer(pointer, 'properties', name),
       required: required.has(name),
     });
   }
   for (const [index, name] of requiredNames.entries()) {
     if (typeof name === 'string' && !Object.hasOwn(properties, name)) fields.push({
-      name, schema: true, pointer: `${parentPointer}/required/${index}`, required: true,
+      name, schema: true, pointer: `${pointer}/required/${index}`, required: true,
       fallback: 'A required property of the object.',
     });
   }
@@ -111,7 +180,7 @@ function schemaFields(
     for (const [name, value] of Object.entries(entries)) {
       if (isJsonSchema(value)) fields.push({
         name: `${keyword}.${name}`, schema: value,
-        pointer: appendSchemaPointer(parentPointer, keyword, name), fallback,
+        pointer: appendSchemaPointer(pointer, keyword, name), fallback,
       });
     }
   }
@@ -122,7 +191,7 @@ function schemaFields(
     for (const [index, value] of entries.entries()) {
       if (isJsonSchema(value)) fields.push({
         name: isElementRule ? `Element ${index + 1}` : `${keyword}[${index}]`,
-        schema: value, pointer: `${parentPointer}/${keyword}/${index}`, fallback, isElementRule,
+        schema: value, pointer: `${pointer}/${keyword}/${index}`, fallback, isElementRule,
       });
     }
   }
@@ -132,16 +201,12 @@ function schemaFields(
     const value = schema[keyword];
     if (!isJsonSchema(value)) continue;
 
-    const pointer = `${parentPointer}/${keyword}`;
     const isElementRule = keyword === 'items';
-    if (isElementRule && inlineItems) {
-      // Keep the original /items path for saved explanations on promoted fields.
-      fields.push(...schemaFields(inlineItems, pointer));
-      continue;
-    }
+    if (isElementRule && inlineItems) continue;
 
     fields.push({
-      name: isElementRule ? elementName : keyword, schema: value, pointer, isElementRule,
+      name: isElementRule ? elementName : keyword,
+      schema: value, pointer: `${pointer}/${keyword}`, isElementRule,
       fallback: keyword === 'additionalProperties' && value === false
         ? 'Allows only named properties and properties that match a pattern.' : fallback,
     });
@@ -169,10 +234,12 @@ function schemaTypeLabel(schema: JsonSchema) {
 
 // Show a single-line description with a separate popover for the full text.
 function renderFieldDescription(
-  name: string, description: string, id: string, elementDescription?: string,
+  name: string, id: string, { description, elementDescription, maxLength }: SchemaFieldDetails,
 ) {
   const html = formatText(description);
   const preview = html.replaceAll('<br>', ' ');
+  const limitHtml = maxLength === undefined ? ''
+    : `<br><br>Maximum length ${maxLength} characters.`;
   const elementHtml = elementDescription
     ? `<br><br><strong>Each element</strong><br>${formatText(elementDescription)}` : '';
 
@@ -189,7 +256,7 @@ function renderFieldDescription(
       tabindex="0"
       role="group"
       aria-label="${escape(name)} description"
-    >${html}${elementHtml}</div>
+    >${html}${limitHtml}${elementHtml}</div>
   `;
 }
 
@@ -203,40 +270,46 @@ function renderSchemaFields(schema: JsonSchema, entry: SchemaEntry, index: numbe
   let truncated = false;
 
   // Older saved analyses can still supply their schema's built-in description annotations.
-  function savedFieldDescription(pointer: string, schema: JsonSchema) {
+  function savedFieldDescription({ schema, pointer }: SchemaNode) {
     const annotation = isSchemaObject(schema) && typeof schema.description === 'string'
       ? schema.description.trim() : '';
     return explanations.get(pointer) || annotation;
   }
 
   // Fill in an explanation when the saved result and schema both omit one.
-  function fieldDescription(pointer: string, schema: JsonSchema, fallback?: string) {
-    const description = savedFieldDescription(pointer, schema) || fallback;
+  function fieldDescription(node: SchemaNode, target: SchemaNode, fallback?: string) {
+    const description = savedFieldDescription(node) || savedFieldDescription(target) || fallback;
     if (description) return description;
-    if (schema === true) return 'Allows any value.';
-    if (schema === false) return 'Disallows every value.';
+    if (target.schema === true) return 'Allows any value.';
+    if (target.schema === false) return 'Disallows every value.';
     return 'Rerun the analysis to explain this field.';
   }
 
-  // Combine an inline array's type and documentation with its display children.
-  function prepareSchemaRow(schema: JsonSchema, pointer: string) {
-    const elements = inlineArrayElements(schema);
+  // Display the referenced shape while giving the usage site's description priority.
+  function prepareSchemaRow(node: SchemaNode, fallback?: string) {
+    const target = resolveSchemaNode(schema, node);
+    const elements = inlineArrayElements(schema, target);
+    const maxLength = isSchemaObject(target.schema) ? target.schema.maxLength : undefined;
+    const arrayType = elements?.type === 'object' ? 'Array of objects'
+      : elements && `${elements.type}[]`;
     return {
-      type: elements ? `${elements.type}[]` : schemaTypeLabel(schema),
-      elementDescription: elements && savedFieldDescription(`${pointer}/items`, elements.schema),
-      fields: schemaFields(schema, pointer, elements?.schema),
+      type: arrayType ?? schemaTypeLabel(target.schema),
+      description: fieldDescription(node, target, fallback),
+      elementDescription: elements && (savedFieldDescription(elements.items) ||
+        savedFieldDescription(elements.target)),
+      maxLength: typeof maxLength === 'number' && Number.isSafeInteger(maxLength) && maxLength >= 0
+        ? maxLength : undefined,
+      fields: schemaFields(target, elements?.target),
     };
   }
 
   // Render a row and defer its children behind a disclosure when present.
   function renderField(field: SchemaField, depth: number): string {
-    const { name, schema, pointer, required, fallback, isElementRule } = field;
+    const { name, required, fallback, isElementRule } = field;
     remaining--;
     const id = `schema-field-${index}-${remaining}`;
-    const { type, elementDescription, fields } = prepareSchemaRow(schema, pointer);
-    const description = renderFieldDescription(
-      name, fieldDescription(pointer, schema, fallback), id, elementDescription,
-    );
+    const row = prepareSchemaRow(field, fallback);
+    const { type, fields } = row;
     const children = renderFieldList(fields, depth + 1);
     const label = isElementRule ? escape(name) : `<code>${escape(name)}</code>`;
 
@@ -260,7 +333,7 @@ function renderSchemaFields(schema: JsonSchema, entry: SchemaEntry, index: numbe
               ${required ? '<span class="json-schema-required">Required</span>' : ''}
             </span>
           ` : ''}
-          ${description}
+          ${renderFieldDescription(name, id, row)}
         </div>
         ${children ? /* HTML */ `
           <div class="json-schema-branch" id="${id}-children" hidden>${children}</div>
@@ -283,23 +356,42 @@ function renderSchemaFields(schema: JsonSchema, entry: SchemaEntry, index: numbe
     return rows.length ? `<ul class="json-schema-fields">${rows.join('')}</ul>` : '';
   }
 
-  const { type, elementDescription, fields } = prepareSchemaRow(schema, '');
+  const row = prepareSchemaRow({ schema, pointer: '' });
+  const { type, fields } = row;
 
   return /* HTML */ `
     <div class="json-schema-field-row json-schema-root-type">
       <code class="json-schema-field-name">${escape(type || 'Schema')}</code>
-      ${renderFieldDescription(
-        entry.name, fieldDescription('', schema), `schema-field-${index}-root`, elementDescription,
-      )}
+      ${renderFieldDescription(entry.name, `schema-field-${index}-root`, row)}
     </div>
     ${renderFieldList(fields, 0)}
     ${truncated ? '<p class="json-schema-preview-note">See Raw JSON for the full schema.</p>' : ''}
   `;
 }
 
+// Show the output location, recovering it from the name for older entries.
+function schemaLocation(entry: SchemaEntry): SchemaEntry['location'] | undefined {
+  if (entry.location) {
+    // The per-project directory template adds no detail to the document's name.
+    const { output, path } = entry.location;
+    return { output: output.replace(PROJECT_UNDERSTANDING_PATH, 'understanding.json'), path };
+  }
+
+  if (entry.name === 'SCHEMAS.classes' && entry.sources.some(
+    // Identify the CodeScope response schema by its defining source file.
+    ({ path }) => path === 'src/schemas.mts',
+  )) return { output: 'Classes analysis response', path: '$' };
+
+  const [, output, member, item] = entry.name.match(LEGACY_JSON_LOCATION) || [];
+  if (!output) return;
+  const path = member ? `$.${member}${item ? '[*]' : ''}` : '$';
+  return { output, path };
+}
+
 // Render the summary, source evidence, field tree, and exact schema text for one output.
 function renderSchemaEntry(entry: SchemaEntry, index: number, open: boolean) {
-  const { name, provenance, sources, schemaJson } = entry;
+  const { name, sources, schemaJson } = entry;
+  const location = schemaLocation(entry);
   const [source, ...otherSources] = sources;
   let schema: unknown;
   try {
@@ -312,16 +404,20 @@ function renderSchemaEntry(entry: SchemaEntry, index: number, open: boolean) {
     <details class="json-schema-card" ${open ? 'open' : ''}>
       <summary class="json-schema-summary">
         ${renderIcon('chevron')}
-        <strong class="json-schema-name">${escape(name)}</strong>
-        <span class="json-schema-tools">
-          <span class="json-schema-origin ${provenance === 'declared' ? 'is-declared' : ''}">
-            ${provenance === 'declared' ? 'Declared' : 'Inferred from code'}
+        <span class="json-schema-identity">
+          <strong class="json-schema-name">${escape(name)}</strong>
+          <span class="json-schema-location">
+            <span>Location</span>
+            <span>
+              ${location ? `${escape(location.output)} · <code>${escape(location.path)}</code>`
+                : 'Unknown'}
+            </span>
           </span>
-          <button type="button" class="button json-schema-copy" data-copy-schema="${index}">
-            ${renderIcon('duplicate')}
-            Copy JSON
-          </button>
         </span>
+        <button type="button" class="button json-schema-copy" data-copy-schema="${index}">
+          ${renderIcon('duplicate')}
+          Copy JSON
+        </button>
         <span class="json-schema-copy-status" role="status"></span>
       </summary>
       <div class="json-schema-body">

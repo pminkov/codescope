@@ -254,9 +254,11 @@ Each deck has `requestedTopic`, `formatVersion: 1`, `title`, `description`, and
 #### `jsonSchemaAnalyses[]`
 
 Each analysis has a `requestedQuestion`, `title`, `description`, and `schemas[]`.
-Each schema has a `name`, `provenance` (`declared` or `inferred`), `schemaJson`,
-`fieldExplanations[]`, and `sources[]`. Each explanation has a `pointer` into
-`schemaJson` and a short `description`. Older analyses can omit the explanations.
+Each schema has a `name`, `location`, `provenance` (`declared` or `inferred`),
+`schemaJson`, `fieldExplanations[]`, and `sources[]`. The location names the parent
+JSON in `output` and the JSONPath into it in `path` (`$` for the whole output).
+Each explanation has a `pointer` into `schemaJson` and a short `description`.
+Older analyses can omit the location and explanations.
 
 #### `diskLayoutAnalyses[]`
 

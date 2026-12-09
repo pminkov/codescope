@@ -73,6 +73,10 @@ export const SCHEMAS = {
     description: { ...TEXT, maxLength: 1200 },
     schemas: arraySchema(objectSchema({
       name: { ...TEXT, maxLength: 200 },
+      location: objectSchema({
+        output: { ...TEXT, maxLength: 240, pattern: '\\S' },
+        path: { ...TEXT, maxLength: 600, pattern: '^\\$' },
+      }),
       provenance: { type: 'string', enum: ['declared', 'inferred'] },
       // Encode the schema as text so strict structured output permits arbitrary keywords.
       schemaJson: { ...TEXT, maxLength: 120_000 },
