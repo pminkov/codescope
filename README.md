@@ -52,9 +52,9 @@ See how CodeScope analyzes the open-source [Typesense search engine][typesense-r
 | [Nouns][nouns] | Look up the project's domain concepts to see what each one means, what it does, and how it relates to the others. |
 | [Sequences][sequences] | Follow the order of calls, replies, and asynchronous handoffs between participants in an interaction. |
 | [Endpoints][endpoints] | Look up REST routes by server, HTTP method, and path, then inspect each route's handler, request, and response. |
-| JSON Schemas | Ask for one or more JSON outputs, inspect schemas derived from their producers, and copy the raw JSON. |
-| Disk Layout | Explore where the code writes files and objects, grouped by the query and labeled by storage backend. Leave the query blank to look for all writes. |
-| Database | Discover databases, tables, and collections from source and look up field types, explanations, and citations. |
+| [JSON Schemas][json-schemas] | Ask for one or more JSON outputs, inspect schemas derived from their producers, and copy the raw JSON. |
+| [Disk Layout][disk-layout] | Explore where the code writes files and objects, grouped by the query and labeled by storage backend. Leave the query blank to look for all writes. |
+| [Database][database] | Discover databases, tables, and collections from source and look up field types, explanations, and citations. |
 | [Presentation][presentations] | Turn a topic into a slide deck with diagrams, speaker notes, and references to the code. |
 
 Open **Saved** for Code Scan and the project's saved analysis views in alphabetical
@@ -166,5 +166,8 @@ including the TypeScript browser modules used by the local app and exported demo
 [nouns]: https://pminkov.github.io/codescope-demo-01/#/nouns
 [sequences]: https://pminkov.github.io/codescope-demo-01/#/sequences
 [endpoints]: https://pminkov.github.io/codescope-demo-01/#/endpoints
+[json-schemas]: https://pminkov.github.io/codescope-demo-01/#/json-schemas
+[disk-layout]: https://pminkov.github.io/codescope-demo-01/#/disk-layout
+[database]: https://pminkov.github.io/codescope-demo-01/#/new-analysis "Database in Add Analysis"
 [presentations]: https://pminkov.github.io/codescope-demo-01/#/presentations
 [all]: https://pminkov.github.io/codescope-demo-01/#/all
