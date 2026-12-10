@@ -80,8 +80,7 @@ Open [127.0.0.1:4310](http://127.0.0.1:4310) and add a project using its absolut
   src="docs/images/fresh-install-architecture.png"
   alt="CodeScope fresh install architecture showing the local web server on 127.0.0.1:4310 saving data to ./.codescope/, reading local repositories read-only, and calling Codex, Claude, or Antigravity via your selected CLI"
   width="824"
-  height="541"
->
+  height="541">
 
 For AI analyses and **Ask**, install the [Codex CLI](https://developers.openai.com/codex/cli/),
 [Claude Code](https://code.claude.com/docs/en/overview) with support for `--restricted`, or the
