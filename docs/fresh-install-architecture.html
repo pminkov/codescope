@@ -3,160 +3,539 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>CodeScope</title>
+    <title>CodeScope — Fresh install architecture</title>
     <style>
       :root {
         color-scheme: light;
-        font: 14px/1.45 system-ui, sans-serif;
-        --paper: #fbf9f5;
-        --ink: #24283b;
-        --muted: #50596d;
-        --blue: #28478c;
-        --checkout-fill: #edf2ff;
-        --data-border: #b7c5e4;
-        --source-line: #78695d;
-        --assistant-line: #76549a;
-        --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+        --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        --page-bg: #ffffff;
+        --plate-bg: #faf9f5;
+        --plate-border: #e3dfd6;
+        --plate-dot: rgba(27, 42, 34, 0.085);
+        --rule: #e7e3da;
+        --ink: #17211c;
+        --muted: #58655e;
+        --faint: #78847d;
+
+        --sage-bg: #eff5f1;
+        --sage-border: #c5dacd;
+        --sage-ink: #214832;
+        --sage-line: #326a4b;
+        --sage-pill-bg: #e3efe7;
+
+        --server-top: #1e3227;
+        --server-bottom: #15241c;
+        --server-border: #2c4738;
+        --server-ink: #f4faf6;
+        --server-muted: #cce4d5;
+        --live-dot: #4ade80;
+
+        --code-bg: #f6f2eb;
+        --code-border: #dcd2c4;
+        --code-ink: #4a3b2c;
+        --code-line: #846a51;
+        --code-tile-bg: #fffdfa;
+        --code-tile-border: #e0d7ca;
+
+        --ai-bg: #f5f3fc;
+        --ai-border: #c6bae4;
+        --ai-ink: #3c2b63;
+        --ai-line: #6d52a3;
+        --ai-tile-bg: #ffffff;
+        --ai-tile-border: #ddd5f0;
+
+        font: 14px/1.45 var(--sans);
+        font-synthesis: none;
+        -webkit-font-smoothing: antialiased;
       }
 
       * { box-sizing: border-box; }
-      body { margin: 0; padding: 24px 16px; background: #fff; color: var(--ink); }
-      h2, h3, p, figure, ul { margin: 0; }
-      h2, h3 { font-size: 16px; line-height: 1.25; }
-      code { font: .94em var(--mono); }
+
+      body {
+        margin: 0;
+        padding: 32px 16px;
+        background: var(--page-bg);
+        color: var(--ink);
+      }
+
+      h1, h2, h3, p, figure, ul { margin: 0; }
+      code { font-family: var(--mono); font-size: 0.92em; }
 
       figure {
-        max-width: 740px;
+        max-width: 760px;
         margin-inline: auto;
-        padding: 24px;
-        border: 1px solid #e0d7cb;
-        border-radius: 16px;
-        background: radial-gradient(circle, #e8dfd4 1px, transparent 1px) 0 0 / 16px 16px
-          var(--paper);
+        padding: 24px 28px 28px;
+        border: 1px solid var(--plate-border);
+        border-radius: 18px;
+        background:
+          radial-gradient(circle, var(--plate-dot) 1px, transparent 1px) 0 0 / 18px 18px,
+          var(--plate-bg);
+        box-shadow:
+          0 1px 2px rgba(20, 28, 24, 0.04),
+          0 14px 36px -18px rgba(20, 28, 24, 0.14);
+      }
+
+      .plate-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        padding-bottom: 14px;
+        margin-bottom: 20px;
+        border-bottom: 1px solid var(--rule);
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+      }
+
+      .brand-mark {
+        width: 18px;
+        height: 18px;
+        color: var(--sage-ink);
+        flex-shrink: 0;
+      }
+
+      .brand-name {
+        font-size: 14.5px;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        color: var(--ink);
+      }
+
+      .brand-sep {
+        color: #c5c0b6;
+        font-weight: 400;
+      }
+
+      .brand-sub {
+        font-size: 13px;
+        color: var(--muted);
+        font-weight: 500;
+      }
+
+      .legend {
+        display: inline-flex;
+        align-items: center;
+        gap: 14px;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+
+      .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .swatch {
+        width: 16px;
+        height: 10px;
+        border-radius: 3px;
+        display: inline-block;
+      }
+
+      .swatch--local {
+        background: #ffffff;
+        border: 1.5px solid var(--muted);
+      }
+
+      .swatch--external {
+        background: var(--ai-bg);
+        border: 1.5px dashed var(--ai-line);
       }
 
       .diagram {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        column-gap: 16px;
-      }
-
-      .checkout, .projects, .assistant {
-        padding: 16px;
-        border: 1px solid;
-        border-radius: 12px;
+        column-gap: 20px;
       }
 
       .checkout {
         grid-column: 1 / -1;
-        border-color: #a6b9e4;
-        background: var(--checkout-fill);
+        padding: 16px 18px 20px;
+        border: 1px solid var(--sage-border);
+        border-radius: 14px;
+        background: var(--sage-bg);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
       }
 
-      .checkout > h2, .projects > h2 { margin-bottom: 10px; font-size: 18px; }
-      .checkout > h2 { color: var(--blue); }
+      .zone-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+
+      .zone-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 14px;
+        font-weight: 650;
+        letter-spacing: -0.015em;
+      }
+
+      .zone-icon {
+        width: 15px;
+        height: 15px;
+        flex-shrink: 0;
+      }
+
+      .checkout .zone-title { color: var(--sage-ink); }
+      .projects .zone-title { color: var(--code-ink); }
+      .assistant .zone-title { color: var(--ai-ink); }
+
+      .zone-tag {
+        padding: 2px 7px;
+        border-radius: 999px;
+        font: 600 10.5px/1.3 var(--mono);
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .zone-tag--local {
+        background: var(--sage-pill-bg);
+        color: var(--sage-ink);
+        border: 1px solid var(--sage-border);
+      }
+
+      .zone-tag--code {
+        background: #ede6da;
+        color: #5e4b38;
+        border: 1px solid var(--code-border);
+      }
+
+      .zone-tag--external {
+        background: #ebe6f8;
+        color: var(--ai-ink);
+        border: 1px solid var(--ai-border);
+      }
 
       .checkout-content {
         display: grid;
-        grid-template-columns: minmax(0, .9fr) 88px minmax(0, 1.1fr);
-      }
-
-      .server, .data {
-        padding: 11px 14px;
-        border: 1px solid var(--data-border);
-        border-radius: 8px;
-        background: #fff;
+        grid-template-columns: minmax(0, 1fr) 104px minmax(0, 1fr);
+        align-items: stretch;
       }
 
       .server {
-        --server-fill: #4b5f7d;
+        position: relative;
+        z-index: 3;
         display: flex;
         flex-direction: column;
         justify-content: center;
-        border-color: var(--server-fill);
-        background: var(--server-fill);
-        color: #fff;
+        padding: 14px 16px;
+        border: 1px solid var(--server-border);
+        border-radius: 10px;
+        background: linear-gradient(180deg, var(--server-top) 0%, var(--server-bottom) 100%);
+        color: var(--server-ink);
+        box-shadow:
+          0 6px 14px -8px rgba(17, 32, 24, 0.36),
+          0 1px 2px rgba(17, 32, 24, 0.14),
+          inset 0 1px 0 rgba(255, 255, 255, 0.09);
       }
 
-      .server p { margin-top: 3px; color: #e2eaff; }
-      .data { position: relative; }
-      .data p { margin-top: 3px; color: var(--muted); }
-      .data h3 code { font-size: 17px; font-weight: 700; }
-
-      .data-tab {
-        position: absolute;
-        right: 10px;
-        bottom: 100%;
-        padding: 2px 8px;
-        border: 1px solid var(--data-border);
-        border-bottom: 0;
-        border-radius: 6px 6px 0 0;
-        background: #e6edff;
-        color: var(--blue);
-        font: 600 11px/1.3 var(--mono);
+      .server-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
       }
 
-      .arrow {
+      .live-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--live-dot);
+        box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.2);
+        flex-shrink: 0;
+      }
+
+      .server h3 {
+        font-size: 14.5px;
+        font-weight: 650;
+        letter-spacing: -0.015em;
+      }
+
+      .endpoint {
+        align-self: flex-start;
+        margin-top: 8px;
+        padding: 3px 8px;
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--server-muted);
+        font: 500 12px/1.35 var(--mono);
+      }
+
+      .save-link {
         position: relative;
-        display: grid;
-        place-items: center;
-        font-size: 12px;
-        font-weight: 600;
-        text-align: center;
+        z-index: 4;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: var(--sage-line);
       }
 
-      .arrow::before, .arrow::after {
+      .save-label {
+        margin-bottom: 18px;
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: -0.005em;
+        color: var(--sage-ink);
+        white-space: nowrap;
+      }
+
+      .save-rail {
         position: absolute;
+        left: 0;
+        right: 5px;
+        top: 50%;
+        height: 2px;
+        background: var(--sage-line);
+        transform: translateY(-50%);
+      }
+
+      .save-rail::before {
+        position: absolute;
+        left: -4px;
+        top: 50%;
+        width: 8px;
+        height: 8px;
+        border: 2px solid var(--sage-line);
+        border-radius: 50%;
+        background: #ffffff;
+        transform: translateY(-50%);
         content: '';
       }
 
-      .arrow::after {
-        box-sizing: border-box;
+      .save-head {
+        position: absolute;
+        right: 1px;
+        top: 50%;
+        width: 10px;
+        height: 10px;
+        transform: translateY(-50%);
+        color: var(--sage-line);
+      }
+
+      .data {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 14px 16px;
+        border: 1px solid var(--sage-border);
+        border-radius: 10px;
+        background: #ffffff;
+        box-shadow: 0 2px 6px -2px rgba(20, 38, 28, 0.06);
+      }
+
+      .data-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .data-path {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--ink);
+      }
+
+      .data-path svg {
+        width: 15px;
+        height: 15px;
+        color: var(--sage-line);
+        flex-shrink: 0;
+      }
+
+      .data-path code {
+        font-size: 14.5px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .data-badge {
+        padding: 2px 7px;
+        border: 1px solid var(--sage-border);
+        border-radius: 999px;
+        background: var(--sage-bg);
+        color: var(--sage-ink);
+        font: 600 10.5px/1.35 var(--mono);
+      }
+
+      .data-desc {
+        margin-top: 6px;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+
+      .destination {
+        display: grid;
+        grid-template-rows: auto 1fr;
+        min-width: 0;
+      }
+
+      .connector {
+        position: relative;
+        z-index: 4;
+        height: 76px;
+      }
+
+      .edge-pill {
+        position: absolute;
+        z-index: 4;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 10px 3px 8px;
+        border: 1px solid;
+        border-radius: 999px;
+        background: var(--plate-bg);
+        font-size: 11.5px;
+        font-weight: 600;
+        line-height: 1.3;
+        white-space: nowrap;
+        box-shadow: 0 1px 3px rgba(20, 24, 22, 0.05);
+      }
+
+      .edge-pill svg {
+        width: 12px;
+        height: 12px;
+        flex-shrink: 0;
+      }
+
+      .arrow-down {
+        position: absolute;
+        bottom: 0;
+        width: 10px;
+        height: 10px;
+        transform: translateX(-50%);
+      }
+
+      .port-dot {
+        position: absolute;
+        top: -25px;
+        z-index: 5;
         width: 8px;
         height: 8px;
-        border-top: 2px solid;
-        border-right: 2px solid;
+        border: 2px solid;
+        border-radius: 50%;
+        background: #ffffff;
+        transform: translateX(-50%);
       }
 
-      .save-link { padding-bottom: 26px; color: var(--blue); }
-      .save-link::before { inset: calc(50% - 1px) 4px auto; border-top: 2px solid; }
+      /* Straight vertical connector from Local web server to Your code */
+      .connector--code { color: var(--code-line); }
 
-      .save-link::after {
-        top: 50%;
-        right: 5px;
-        transform: translateY(-50%) rotate(45deg);
+      .connector--code .port-dot {
+        left: 46.5%;
+        border-color: var(--code-line);
       }
 
-      .destination { display: grid; grid-template-rows: auto 1fr; }
-      .down-link { min-height: 48px; }
-      .read-link { color: var(--source-line); }
-      .ai-link { color: var(--assistant-line); }
-
-      .down-link::before {
-        inset: 0 auto 5px calc(50% - 1px);
-        border-left: 2px solid;
+      .connector--code .stem {
+        position: absolute;
+        top: -21px;
+        bottom: 5px;
+        left: calc(46.5% - 1px);
+        width: 2px;
+        background: var(--code-line);
       }
 
-      .down-link::after {
-        bottom: 4px;
-        left: calc(50% - 4px);
-        transform: rotate(135deg);
+      .connector--code .edge-pill {
+        top: 32px;
+        left: 46.5%;
+        transform: translate(-50%, -50%);
+        border-color: #d6c8b7;
+        color: var(--code-ink);
       }
 
-      .down-link span { position: relative; padding: 1px 6px; background: var(--paper); }
+      .connector--code .arrow-down { left: 46.5%; }
+
+      /* Orthogonal elbow connector from Local web server to AI providers */
+      .connector--ai { color: var(--ai-line); }
+
+      .connector--ai .port-dot {
+        left: calc(-31% - 19px);
+        border-color: var(--ai-line);
+      }
+
+      .connector--ai .elbow-a {
+        position: absolute;
+        top: -21px;
+        left: calc(-31% - 20px);
+        width: calc(41% + 20px);
+        height: 54px;
+        border-left: 2px solid var(--ai-line);
+        border-bottom: 2px solid var(--ai-line);
+        border-bottom-left-radius: 12px;
+      }
+
+      .connector--ai .elbow-b {
+        position: absolute;
+        top: 31px;
+        left: 9%;
+        right: calc(50% - 1px);
+        height: 40px;
+        border-top: 2px solid var(--ai-line);
+        border-right: 2px solid var(--ai-line);
+        border-top-right-radius: 12px;
+      }
+
+      .connector--ai .edge-pill {
+        top: 32px;
+        left: 10%;
+        transform: translate(-50%, -50%);
+        border-color: #cfc4e8;
+        color: var(--ai-ink);
+      }
+
+      .connector--ai .arrow-down { left: 50%; }
+
+      .projects, .assistant {
+        display: flex;
+        flex-direction: column;
+        padding: 16px;
+        border-radius: 14px;
+      }
 
       .projects {
-        border-color: #d5c9bc;
-        background: #f4eee6;
-        color: #493d35;
+        border: 1px solid var(--code-border);
+        background: var(--code-bg);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
       }
 
-      .project-folders {
+      .assistant {
+        border: 1.5px dashed var(--ai-border);
+        background: var(--ai-bg);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+      }
+
+      .tile-list {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr));
         gap: 8px;
         padding: 0;
         list-style: none;
+      }
+
+      .project-folders {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .provider-list {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
       }
 
       .project-folders li {
@@ -164,132 +543,434 @@
         align-items: center;
         gap: 8px;
         min-height: 42px;
-        padding: 8px 10px;
-        border: 1px solid #d5c9bc;
-        border-radius: 8px;
-        background: #fffdf9;
-        font-weight: 650;
+        padding: 8px 11px;
+        border: 1px solid var(--code-tile-border);
+        border-radius: 9px;
+        background: var(--code-tile-bg);
+        color: var(--code-ink);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(45, 34, 22, 0.04);
       }
 
-      .folder-icon {
-        position: relative;
-        width: 17px;
-        height: 11px;
-        margin-top: 3px;
-        border: 1.5px solid;
-        border-radius: 2px;
+      .project-folders svg {
+        width: 16px;
+        height: 16px;
+        color: var(--code-line);
+        flex-shrink: 0;
       }
 
-      .folder-icon::before {
-        position: absolute;
-        top: -5px;
-        left: -1.5px;
-        width: 8px;
-        height: 4px;
-        border: 1.5px solid;
-        border-bottom: 0;
-        border-radius: 2px 2px 0 0;
-        content: '';
-      }
-
-      .assistant {
+      .provider-list li {
         display: flex;
-        flex-direction: column;
+        align-items: center;
         justify-content: center;
-        border-color: #cbbbe0;
-        background: #f3edf9;
-        color: #49336c;
-        text-align: center;
+        min-height: 42px;
+        padding: 8px 6px;
+        border: 1px solid var(--ai-tile-border);
+        border-radius: 9px;
+        background: var(--ai-tile-bg);
+        color: var(--ai-ink);
+        font-size: 13px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+        box-shadow: 0 1px 2px rgba(46, 31, 82, 0.04);
       }
 
-      .assistant h2 { font-size: 15px; text-wrap: balance; }
-      .assistant p { margin-top: 4px; color: #604a7b; font-size: 13px; }
-
-      .cloud-icon {
-        position: relative;
-        display: block;
-        width: 28px;
-        height: 11px;
-        margin: 7px auto 8px;
-        border-radius: 8px;
-        background: var(--assistant-line);
+      .card-note {
+        margin-top: 10px;
+        font-size: 12px;
+        color: var(--muted);
       }
 
-      .cloud-icon::before, .cloud-icon::after {
-        position: absolute;
-        bottom: 1px;
-        border-radius: 50%;
-        background: inherit;
-        content: '';
-      }
+      .assistant .card-note { color: #5b4b7e; }
+      .projects .card-note { color: #6e5c4a; }
 
-      .cloud-icon::before { left: 4px; width: 16px; height: 17px; }
-      .cloud-icon::after { right: 3px; width: 11px; height: 13px; }
+      @media (max-width: 620px) {
+        body { padding: 14px 12px; }
+        figure { padding: 18px 16px 20px; border-radius: 14px; }
 
-      @media (max-width: 560px) {
-        body { padding: 12px; }
-        figure { padding: 16px; }
-        .diagram { column-gap: 12px; }
-        .projects, .assistant { padding: 12px; }
-        .checkout-content { grid-template-columns: minmax(0, 1fr); }
-        .save-link { min-height: 44px; padding: 0; }
-
-        .save-link::before {
-          inset: 0 auto 5px calc(50% - 1px);
-          border-top: 0;
-          border-left: 2px solid;
+        .diagram {
+          grid-template-columns: minmax(0, 1fr);
+          row-gap: 0;
         }
 
-        .save-link::after {
-          inset: auto auto 4px calc(50% - 4px);
-          transform: rotate(135deg);
+        .checkout-content {
+          grid-template-columns: minmax(0, 1fr);
         }
 
-        .save-link span { position: relative; padding: 1px 6px; background: var(--checkout-fill); }
+        .save-link {
+          min-height: 52px;
+        }
+
+        .save-label {
+          position: relative;
+          z-index: 2;
+          margin: 0;
+          padding: 2px 9px;
+          border: 1px solid var(--sage-border);
+          border-radius: 999px;
+          background: var(--sage-bg);
+        }
+
+        .save-rail {
+          left: calc(50% - 1px);
+          right: auto;
+          top: 0;
+          bottom: 5px;
+          width: 2px;
+          height: auto;
+          transform: none;
+        }
+
+        .save-rail::before {
+          left: 50%;
+          top: -4px;
+          transform: translateX(-50%);
+        }
+
+        .save-head {
+          right: auto;
+          top: auto;
+          bottom: 0;
+          left: 50%;
+          transform: translateX(-50%) rotate(90deg);
+        }
+
+        .connector {
+          height: 56px;
+        }
+
+        .connector--code .port-dot {
+          top: -4px;
+          left: 50%;
+          background: #ffffff;
+        }
+
+        .connector--code .stem {
+          top: 0;
+          left: calc(50% - 1px);
+        }
+
+        .connector--code .edge-pill {
+          top: 50%;
+          left: 50%;
+        }
+
+        .connector--code .arrow-down { left: 50%; }
+
+        .destination--ai {
+          margin-top: 18px;
+          padding-top: 0;
+          border-top: 1px dashed var(--plate-border);
+        }
+
+        .connector--ai {
+          height: 56px;
+        }
+
+        .connector--ai .port-dot {
+          top: -4px;
+          left: 50%;
+          background: #ffffff;
+        }
+
+        .connector--ai .elbow-a {
+          top: 0;
+          left: calc(50% - 1px);
+          width: 2px;
+          height: auto;
+          bottom: 5px;
+          border: 0;
+          border-radius: 0;
+          background: var(--ai-line);
+        }
+
+        .connector--ai .elbow-b { display: none; }
+
+        .connector--ai .edge-pill {
+          top: 50%;
+          left: 50%;
+        }
+
+        .connector--ai .arrow-down { left: 50%; }
       }
     </style>
   </head>
   <body>
     <main>
-      <figure aria-label="CodeScope installation diagram">
+      <figure aria-label="CodeScope fresh install architecture diagram">
+        <header class="plate-head">
+          <div class="brand">
+            <svg
+              class="brand-mark"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 7V5a2 2 0 0 1 2-2h2"/>
+              <path d="M17 3h2a2 2 0 0 1 2 2v2"/>
+              <path d="M21 17v2a2 2 0 0 1-2 2h-2"/>
+              <path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
+              <circle cx="12" cy="12" r="3"/>
+              <path d="m16 16-1.9-1.9"/>
+            </svg>
+            <span class="brand-name">CodeScope</span>
+            <span class="brand-sep" aria-hidden="true">/</span>
+            <span class="brand-sub">Fresh install</span>
+          </div>
+          <div class="legend" aria-hidden="true">
+            <span class="legend-item">
+              <span class="swatch swatch--local"></span>
+              On your machine
+            </span>
+            <span class="legend-item">
+              <span class="swatch swatch--external"></span>
+              External AI service
+            </span>
+          </div>
+        </header>
+
         <div class="diagram">
           <section class="checkout" aria-labelledby="checkout-title">
-            <h2 id="checkout-title">CodeScope checkout</h2>
+            <div class="zone-head">
+              <h2 id="checkout-title" class="zone-title">
+                <svg
+                  class="zone-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.9"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="4" width="18" height="16" rx="2.5"/>
+                  <path d="M3 9h18"/>
+                  <path d="M8 14h2"/>
+                  <path d="M14 14h2"/>
+                </svg>
+                CodeScope checkout
+              </h2>
+              <span class="zone-tag zone-tag--local">Local</span>
+            </div>
+
             <div class="checkout-content">
               <div class="server">
-                <h3>Local web server</h3>
-                <p><code>127.0.0.1:4310</code></p>
+                <div class="server-head">
+                  <span class="live-dot" aria-hidden="true"></span>
+                  <h3>Local web server</h3>
+                </div>
+                <p class="endpoint"><code>127.0.0.1:4310</code></p>
               </div>
-              <p class="arrow save-link"><span>Saves data</span></p>
+
+              <div class="save-link" role="img" aria-label="Saves data">
+                <span class="save-label">Saves data</span>
+                <span class="save-rail" aria-hidden="true"></span>
+                <svg
+                  class="save-head"
+                  viewBox="0 0 10 10"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2.5 1.5L7.5 5L2.5 8.5"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </div>
+
               <div class="data">
-                <h3><code>./.codescope/</code></h3>
-                <p>Default data folder</p>
-                <span class="data-tab">.gitignored</span>
+                <div class="data-head">
+                  <h3 class="data-path">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.85"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M3 7a2 2 0 0 1 2-2h4.2a2 2 0 0 1 1.5.7l1.3 1.6
+  a2 2 0 0 0 1.5.7H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
+                      />
+                    </svg>
+                    <code>./.codescope/</code>
+                  </h3>
+                  <span class="data-badge">.gitignored</span>
+                </div>
+                <p class="data-desc">Default data folder</p>
               </div>
             </div>
           </section>
+
           <div class="destination">
-            <p class="arrow down-link read-link"><span>Read only</span></p>
+            <div class="connector connector--code">
+              <span class="port-dot" aria-hidden="true"></span>
+              <span class="stem" aria-hidden="true"></span>
+              <p class="edge-pill">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="5" y="11" width="14" height="10" rx="2"/>
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+                </svg>
+                Read only
+              </p>
+              <svg
+                class="arrow-down"
+                viewBox="0 0 10 10"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M1.5 3L5 7.5L8.5 3"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+
             <section class="projects" aria-labelledby="projects-title">
-              <h2 id="projects-title">Your code</h2>
-              <ul class="project-folders" role="list">
+              <div class="zone-head">
+                <h2 id="projects-title" class="zone-title">
+                  <svg
+                    class="zone-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m16 18 6-6-6-6"/>
+                    <path d="m8 6-6 6 6 6"/>
+                  </svg>
+                  Your code
+                </h2>
+                <span class="zone-tag zone-tag--code">Local</span>
+              </div>
+
+              <ul class="tile-list project-folders" role="list">
                 <li>
-                  <span class="folder-icon" aria-hidden="true"></span>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M3 7a2 2 0 0 1 2-2h4.2a2 2 0 0 1 1.5.7l1.3 1.6
+  a2 2 0 0 0 1.5.7H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
+                    />
+                  </svg>
                   <code>repo1/</code>
                 </li>
                 <li>
-                  <span class="folder-icon" aria-hidden="true"></span>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M3 7a2 2 0 0 1 2-2h4.2a2 2 0 0 1 1.5.7l1.3 1.6
+  a2 2 0 0 0 1.5.7H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
+                    />
+                  </svg>
                   <code>repo2/</code>
                 </li>
               </ul>
+
+              <p class="card-note">Local repositories scanned without writes</p>
             </section>
           </div>
-          <div class="destination">
-            <p class="arrow down-link ai-link"><span>Calls AI agent</span></p>
+
+          <div class="destination destination--ai">
+            <div class="connector connector--ai">
+              <span class="port-dot" aria-hidden="true"></span>
+              <span class="elbow-a" aria-hidden="true"></span>
+              <span class="elbow-b" aria-hidden="true"></span>
+              <p class="edge-pill">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M7 17 17 7"/>
+                  <path d="M7 7h10v10"/>
+                </svg>
+                Calls AI agent
+              </p>
+              <svg
+                class="arrow-down"
+                viewBox="0 0 10 10"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M1.5 3L5 7.5L8.5 3"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+
             <section class="assistant" aria-labelledby="assistant-title">
-              <span class="cloud-icon" aria-hidden="true"></span>
-              <h2 id="assistant-title">Codex / Claude / Antigravity</h2>
-              <p>Via your selected CLI</p>
+              <div class="zone-head">
+                <h2 id="assistant-title" class="zone-title">
+                  <svg
+                    class="zone-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/>
+                  </svg>
+                  AI provider
+                </h2>
+                <span class="zone-tag zone-tag--external">External</span>
+              </div>
+
+              <ul class="tile-list provider-list" role="list">
+                <li>Codex</li>
+                <li>Claude</li>
+                <li>Antigravity</li>
+              </ul>
+
+              <p class="card-note">Via your selected CLI</p>
             </section>
           </div>
         </div>
