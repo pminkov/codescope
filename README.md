@@ -12,11 +12,6 @@
   and some of your code.
 </p>
 
-**[Explore the CodeScope demo][codescope-demo]**
-
-See how CodeScope analyzes the open-source [Typesense search engine][typesense-repo] in the
-[Typesense demo][typesense-demo], or jump to the [showcase](#typesense-showcase) for individual analyses.
-
 <p align="center">
   <a href="package.json">
     <img
@@ -38,9 +33,14 @@ See how CodeScope analyzes the open-source [Typesense search engine][typesense-r
   </a>
 </p>
 
-## Analyses
+**[Explore the CodeScope demo][codescope-demo]**
+
+See how CodeScope analyzes the open-source [Typesense search engine][typesense-repo] in the
+[Typesense demo][typesense-demo], or jump to the [showcase](#typesense-showcase) for individual analyses.
 
 ![Architecture diagram 02 showing ProjectStore, the project registry, saved analyses, and job history][ui]
+
+## Available analyses
 
 | View | What you can explore |
 | --- | --- |
