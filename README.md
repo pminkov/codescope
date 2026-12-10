@@ -76,7 +76,12 @@ npm start
 
 Open [127.0.0.1:4310](http://127.0.0.1:4310) and add a project using its absolute path.
 
-![CodeScope fresh install architecture showing the local web server on 127.0.0.1:4310 saving data to ./.codescope/, reading local repositories read-only, and calling Codex, Claude, or Antigravity via your selected CLI][fresh-install-architecture]
+<img
+  src="docs/images/fresh-install-architecture.png"
+  alt="CodeScope fresh install architecture showing the local web server on 127.0.0.1:4310 saving data to ./.codescope/, reading local repositories read-only, and calling Codex, Claude, or Antigravity via your selected CLI"
+  width="824"
+  height="541"
+>
 
 For AI analyses and **Ask**, install the [Codex CLI](https://developers.openai.com/codex/cli/),
 [Claude Code](https://code.claude.com/docs/en/overview) with support for `--restricted`, or the
@@ -145,7 +150,6 @@ including the TypeScript browser modules used by the local app and exported demo
 | [Typesense HTTP endpoint inventory][typesense-endpoints] | Endpoints | Browse the server’s 102 application routes and open the C++ handlers behind them. |
 
 [ui]: docs/images/codescope-architecture.png
-[fresh-install-architecture]: docs/images/fresh-install-architecture.png
 [typesense-repo]: https://github.com/typesense/typesense
 [typesense-demo]: https://pminkov.github.io/codescope-demo/?project=typesense#/all
 [codescope-demo]: https://pminkov.github.io/codescope-demo/?project=codescope#/code-scan
