@@ -19,7 +19,7 @@
       alt="Version 0.1.0"
     >
   </a>
-  <a href="#run">
+  <a href="#install-and-run">
     <img
       src="https://img.shields.io/badge/node-%E2%89%A522-527a60?style=flat-square"
       alt="Node.js 22 or newer"
@@ -63,7 +63,7 @@ to browse results newest first.
 In the local app, use **Ask** for follow-up questions about the current view, such as
 “Where is a completed analysis saved?” Answers link to the relevant lines of code.
 
-## Run
+## Install and run
 
 Install Node.js 22 or later.
 
@@ -75,6 +75,8 @@ npm start
 ```
 
 Open [127.0.0.1:4310](http://127.0.0.1:4310) and add a project using its absolute path.
+
+![CodeScope fresh install architecture showing the local web server on 127.0.0.1:4310 saving data to ./.codescope/, reading local repositories read-only, and calling Codex, Claude, or Antigravity via your selected CLI][fresh-install-architecture]
 
 For AI analyses and **Ask**, install the [Codex CLI](https://developers.openai.com/codex/cli/),
 [Claude Code](https://code.claude.com/docs/en/overview) with support for `--restricted`, or the
@@ -143,6 +145,7 @@ including the TypeScript browser modules used by the local app and exported demo
 | [Typesense HTTP endpoint inventory][typesense-endpoints] | Endpoints | Browse the server’s 102 application routes and open the C++ handlers behind them. |
 
 [ui]: docs/images/codescope-architecture.png
+[fresh-install-architecture]: docs/images/fresh-install-architecture.png
 [typesense-repo]: https://github.com/typesense/typesense
 [typesense-demo]: https://pminkov.github.io/codescope-demo/?project=typesense#/all
 [codescope-demo]: https://pminkov.github.io/codescope-demo/?project=codescope#/code-scan
