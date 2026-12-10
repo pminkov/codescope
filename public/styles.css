@@ -429,12 +429,9 @@ button.scan-note:hover {
   white-space: nowrap;
 }
 .scan-language-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  margin-bottom: 12px;
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 .scan-language-help { margin: 0; color: var(--muted); font-size: .875rem; }
 .scan-language-actions { display: flex; flex-wrap: wrap; gap: 8px; }
