@@ -2499,15 +2499,23 @@ button.class-detail-connection-name:hover {
 
 /* Group HTTP API routes by server while keeping long route patterns readable. */
 .endpoints-workspace { display: block; min-height: 0; }
-.endpoints-scope { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: baseline; margin: 24px 0; color: var(--muted); }
-.endpoints-scope p { flex: 1; margin: 0; }
-.endpoints-scope > span, .endpoint-count { color: var(--faint); font-size: .875rem; white-space: nowrap; }
-.endpoint-server + .endpoint-server { margin-top: 32px; }
-.endpoint-server > header { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; margin-bottom: 16px; }
-.endpoint-server h3 { margin: 0 0 8px; font-size: 1.125rem; font-weight: 500; }
-.endpoint-server header p { margin: 0 0 8px; color: var(--muted); }
-.endpoint-server header > div { min-width: 0; }
-.endpoint-server header code { overflow-wrap: anywhere; }
+.endpoint-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
+.endpoint-title > :is(h2, h3) { min-width: 0; overflow-wrap: anywhere; }
+.content-heading .endpoint-title { margin: 10px 0 4px; }
+.content-heading .endpoint-title h2 { margin: 0; }
+.endpoint-info-button { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; }
+.endpoint-info-button .icon { width: 14px; height: 14px; }
+.endpoint-count { margin: 0; color: var(--faint); font-size: .875rem; white-space: nowrap; }
+.endpoint-server, .endpoints-empty { margin-top: 24px; }
+.endpoint-server > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  margin-bottom: 8px;
+}
+.endpoint-server h3 { margin: 0; font-size: 1.125rem; font-weight: 550; }
 .endpoint-route { border-top: 1px solid var(--soft-border); }
 .endpoint-route:last-child { border-bottom: 1px solid var(--soft-border); }
 .endpoint-route > summary { display: flex; align-items: baseline; gap: 12px; padding: 14px 0; cursor: pointer; list-style: none; }
@@ -2523,9 +2531,31 @@ button.class-detail-connection-name:hover {
 .endpoint-details dl > div { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 12px; }
 .endpoint-details dt { font-size: .875rem; color: var(--faint); }
 .endpoint-details dd { margin: 0; overflow-wrap: anywhere; }
-.endpoint-notes { margin-top: 28px; color: var(--muted); }
-.endpoint-notes h3 { color: var(--text); font-size: 1rem; font-weight: 500; }
-@media (max-width: 420px) { .endpoint-server > header { flex-direction: column; gap: 6px; } .endpoint-details dl > div { grid-template-columns: 1fr; gap: 4px; } }
+@media (max-width: 420px) {
+  .endpoint-details dl > div { grid-template-columns: 1fr; gap: 4px; }
+}
+
+#endpoint-info-dialog {
+  width: min(620px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+#endpoint-info-dialog .source-heading { align-items: flex-start; flex-shrink: 0; }
+#endpoint-info-dialog .source-heading .icon-button { flex: none; font-size: 1.4375rem; }
+#endpoint-info-title {
+  margin: 0;
+  font: 550 1.375rem/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.endpoint-info-field { margin: 16px 0 0; }
+.endpoint-info-field dt, .endpoint-info-sources h3 {
+  margin: 0 0 6px;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.endpoint-info-field dd { margin: 0; color: var(--muted); }
+.endpoint-info-sources { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
 
 /* Keep database names and field definitions readable at narrow widths. */
 .database-workspace { min-height: 0; overflow-wrap: anywhere; }

@@ -30,7 +30,7 @@ import {
 import { renderFlowsView } from './views/flows.js';
 import { renderNounsView, renderNounDetails } from './views/nouns.js';
 import { renderAreasView } from './views/areas.js';
-import { renderEndpointsView } from './views/endpoints.js';
+import { renderEndpointInfo, renderEndpointsView } from './views/endpoints.js';
 import { renderJsonSchemasView } from './views/json-schemas.js';
 import {
   getDiskLayoutPath, renderDiskLayoutPathDetails, renderDiskLayoutView,
@@ -178,6 +178,7 @@ const scanLanguagesDialog = requireElement<HTMLDialogElement>('#scan-languages-d
 const scanLanguageRows = requireElement('#scan-language-rows', scanLanguagesDialog);
 const analysisPromptsDialog = requireElement<HTMLDialogElement>('#analysis-prompts-dialog');
 const renameAnalysisDialog = requireElement<HTMLDialogElement>('#rename-analysis-dialog');
+const endpointInfoDialog = requireElement<HTMLDialogElement>('#endpoint-info-dialog');
 const diskLayoutPathDialog = requireElement<HTMLDialogElement>('#disk-layout-path-dialog');
 let analysisPromptsMarkup: string | undefined;
 const presentationSlides = new Map<string, number>();
@@ -736,6 +737,28 @@ function renderNouns(project: BrowserProject) {
 // Resolve the single project-wide inventory for rendering, Ask, and saved-result actions.
 function getSelectedEndpointsAnalysis() {
   return data?.endpointAnalyses?.at(-1);
+}
+
+// Open the current inventory's details or the details of one server.
+function openEndpointInfo(serverId: string) {
+  const analysis = getSelectedEndpointsAnalysis();
+  if (!analysis || currentRoute().tab !== 'endpoints' || endpointInfoDialog.open) return;
+  const server = analysis.servers.find(
+    // Match the clicked server inside the visible inventory.
+    (entry) => entry.id === serverId,
+  );
+  if (serverId && !server) return;
+
+  endpointInfoDialog.dataset.route = currentRouteLocation();
+  endpointInfoDialog.dataset.analysis = analysis.id;
+  endpointInfoDialog.dataset.analyzedAt = analysis.sourceComparison?.analyzedAt ?? '';
+  endpointInfoDialog.dataset.serverId = serverId;
+  requireElement('#endpoint-info-title').textContent = server?.name ?? analysis.title;
+  const body = requireElement('#endpoint-info-body');
+  body.innerHTML = renderEndpointInfo(analysis, server);
+  if (IS_DEMO) updateDemoSourceControls(endpointInfoDialog);
+  body.scrollTop = 0;
+  endpointInfoDialog.showModal();
 }
 
 // Show the saved endpoint inventory with its freshness and rerun controls.
@@ -1667,6 +1690,16 @@ function render() {
     requireElement<HTMLDialogElement>('#source-dialog').close();
     nounDialog.close();
   }
+  if (endpointInfoDialog.open) {
+    const endpoints = getSelectedEndpointsAnalysis();
+    const { route, analysis, analyzedAt } = endpointInfoDialog.dataset;
+    // Rediscovery can replace the inventory while keeping its original ID.
+    if (route !== currentRouteLocation() || analysis !== endpoints?.id ||
+      analyzedAt !== (endpoints?.sourceComparison?.analyzedAt ?? '')) {
+      requireElement<HTMLDialogElement>('#source-dialog').close();
+      endpointInfoDialog.close();
+    }
+  }
   if (
     diskLayoutPathDialog.open &&
     (tab !== 'disk-layout' ||
@@ -2264,7 +2297,7 @@ function clearPreviousProject(id: string) {
   ++sourceRequest;
   for (const dialog of [
     'source', 'action', 'modify-analysis', 'rename-project', 'project-info', 'delete-node',
-    'node', 'architecture-connection', 'noun-details', 'disk-layout-path',
+    'node', 'architecture-connection', 'noun-details', 'endpoint-info', 'disk-layout-path',
     'sequence-details', 'class-connection',
     'analysis-changes', 'analysis-prompts', 'rename-analysis',
   ]) requireElement<HTMLDialogElement>(`#${dialog}-dialog`).close('cancel');
@@ -3441,6 +3474,12 @@ document.addEventListener('click', (event) => {
     return;
   }
 
+  const endpointInfo = target.closest<HTMLButtonElement>('[data-endpoint-info]');
+  if (endpointInfo) {
+    openEndpointInfo(endpointInfo.dataset.endpointInfo ?? '');
+    return;
+  }
+
   const diskLayoutPath = target.closest<HTMLButtonElement>('[data-disk-layout-path]');
   if (diskLayoutPath?.dataset.diskLayoutPath) {
     openDiskLayoutPathDetails(diskLayoutPath.dataset.diskLayoutPath);
@@ -3672,6 +3711,18 @@ requireElement<HTMLDialogElement>('#noun-details-dialog').addEventListener('clos
 // Dismiss concept details only when the pointer is outside the dialog's bounds.
 requireElement<HTMLDialogElement>('#noun-details-dialog')
   .addEventListener('click', closeOnBackdrop);
+
+// Dismiss endpoint information when the user clicks outside the dialog.
+endpointInfoDialog.addEventListener('click', closeOnBackdrop);
+
+// Restore focus to the matching details button even if the inventory was refreshed.
+endpointInfoDialog.addEventListener('close', () => {
+  const { route, serverId } = endpointInfoDialog.dataset;
+  if (endpointInfoDialog.open || route !== currentRouteLocation()) return;
+  findElement(`#view [data-endpoint-info="${CSS.escape(serverId ?? '')}"]`)?.focus({
+    preventScroll: true,
+  });
+});
 
 // Dismiss Disk Layout details without changing the selected analysis or tree.
 requireElement('#close-disk-layout-path').addEventListener('click', () =>

@@ -5,7 +5,7 @@ type Endpoint = EndpointServer['endpoints'][number];
 
 import { escapeHtml as escape, formatText } from '../content.js';
 import { renderIcon } from '../ui/icons.js';
-import { renderSourceDisclosure } from '../ui/source-links.js';
+import { renderSourceDisclosure, renderSourceList } from '../ui/source-links.js';
 import {
   renderAnalysisControls,
   renderAnalysisFreshness,
@@ -35,6 +35,23 @@ function renderEndpoint(endpoint: Endpoint) {
   `;
 }
 
+// Put an explicit dialog trigger next to the analysis or server heading.
+function renderEndpointInfoButton(serverId = '', label = 'Analysis details') {
+  return /* HTML */ `
+    <button
+      type="button"
+      class="text-button endpoint-info-button"
+      data-endpoint-info="${escape(serverId)}"
+      aria-haspopup="dialog"
+      aria-controls="endpoint-info-dialog"
+      aria-label="${escape(label)}"
+    >
+      ${renderIcon('info')}
+      Details
+    </button>
+  `;
+}
+
 // Group routes by their owning server, including servers with no identified REST routes.
 function renderEndpointServer(server: EndpointServer) {
   const count = server.endpoints.length;
@@ -42,11 +59,9 @@ function renderEndpointServer(server: EndpointServer) {
   return /* HTML */ `
     <section class="endpoint-server">
       <header>
-        <div>
+        <div class="endpoint-title">
           <h3>${escape(server.name)}</h3>
-          <p>${formatText(server.description)}</p>
-          ${server.address ? /* HTML */ `<code>${escape(server.address)}</code>` : ''}
-          ${renderSourceDisclosure(server.sources)}
+          ${renderEndpointInfoButton(server.id, `Details for ${server.name}`)}
         </div>
         <span class="endpoint-count">${count} ${count === 1 ? 'endpoint' : 'endpoints'}</span>
       </header>
@@ -57,7 +72,33 @@ function renderEndpointServer(server: EndpointServer) {
   `;
 }
 
-// Render the project-wide inventory and its source evidence.
+// Render the selected analysis or server metadata with its source links.
+export function renderEndpointInfo(analysis: Endpoints, server?: EndpointServer) {
+  const { description, sources } = server ?? analysis;
+  const sourceList = renderSourceList(sources);
+  const label = server ? 'Address' : 'Scope';
+  const value = server
+    ? server.address && /* HTML */ `<code class="inline-code">${escape(server.address)}</code>`
+    : formatText(analysis.scope);
+
+  return /* HTML */ `
+    <p class="node-description">${formatText(description)}</p>
+    ${value ? /* HTML */ `
+      <dl class="endpoint-info-field">
+        <dt>${label}</dt>
+        <dd>${value}</dd>
+      </dl>
+    ` : ''}
+    ${sourceList ? /* HTML */ `
+      <section class="endpoint-info-sources">
+        <h3>Sources</h3>
+        ${sourceList}
+      </section>
+    ` : ''}
+  `;
+}
+
+// Render the project-wide inventory with its counts and saved-result controls.
 function renderEndpointsContent(
   project: BrowserProject, selected: Endpoints | undefined, actionsBusy: boolean,
 ) {
@@ -80,9 +121,14 @@ function renderEndpointsContent(
     <div class="content-heading">
       <div>
         <span class="eyebrow">ENDPOINTS</span>
-        <h2>${escape(selected.title)}</h2>
-        <p class="lead">${formatText(selected.description)}</p>
-        ${renderSourceDisclosure(selected.sources)}
+        <div class="endpoint-title">
+          <h2>${escape(selected.title)}</h2>
+          ${renderEndpointInfoButton()}
+        </div>
+        <p class="endpoint-count">
+          ${selected.servers.length} ${selected.servers.length === 1 ? 'server' : 'servers'} ·
+          ${count} ${count === 1 ? 'endpoint' : 'endpoints'}
+        </p>
       </div>
       ${renderAnalysisControls('endpoints', selected.id, {
         busy: actionsBusy,
@@ -90,27 +136,9 @@ function renderEndpointsContent(
       })}
     </div>
     ${renderAnalysisFreshness(selected.sourceComparison)}
-    <div class="endpoints-scope">
-      <p>${formatText(selected.scope)}</p>
-      <span>
-        ${selected.servers.length} ${selected.servers.length === 1 ? 'server' : 'servers'} ·
-        ${count} ${count === 1 ? 'endpoint' : 'endpoints'}
-      </span>
-    </div>
     ${selected.servers.map(renderEndpointServer).join('')}
     ${!selected.servers.length ? /* HTML */ `
-      <p class="lead">No HTTP API servers were identified in this project.</p>
-    ` : ''}
-    ${selected.notes.length ? /* HTML */ `
-      <section class="endpoint-notes">
-        <h3>Notes</h3>
-        <ul>
-          ${selected.notes.map(
-            // Retain source limitations and dynamic routing uncertainties near the inventory.
-            (note) => /* HTML */ `<li>${formatText(note)}</li>`,
-          ).join('')}
-        </ul>
-      </section>
+      <p class="lead endpoints-empty">No HTTP API servers were identified in this project.</p>
     ` : ''}
   `;
 }

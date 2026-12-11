@@ -13,7 +13,7 @@ import {
 } from '../src/runner.mjs';
 import { selectedAskContext, validateQuestion } from '../src/ask.mjs';
 import type { Endpoints } from '../public/browser-types.js';
-import { renderEndpointsView } from '../public/views/endpoints.js';
+import { renderEndpointInfo, renderEndpointsView } from '../public/views/endpoints.js';
 import { getAnalysisEntries } from '../public/analysis-list.js';
 import { getJobAnalysisTargets } from '../public/job-progress.js';
 import { createEndpointsResult } from './endpoint-fixtures.mjs';
@@ -289,7 +289,16 @@ test('endpoints view renders grouped routes, safe details, and honest empty stat
   assert.match(html, /\/api\/&lt;projects&gt;\/:id/);
   assert.doesNotMatch(html, /<img|<projects>|<API>/);
   assert.equal((html.match(/class="endpoint-route"/g) || []).length, 3);
-  assert.match(html, /data-citation-id="main"/);
+  assert.equal((html.match(/data-citation-id="main"/g) || []).length, 3);
+  assert.match(html, /data-endpoint-info=""/);
+  assert.match(html, /data-endpoint-info="public-api"/);
+  assert.match(html, /data-endpoint-info="admin-api"/);
+  assert.match(html, /aria-label="Details for Public &lt;API&gt;"/);
+  for (const value of [
+    result.description, result.scope, result.servers[0].description, result.servers[1].description,
+    ...result.notes,
+  ]) assert.ok(!html.includes(value), `Unexpected text in the inventory: ${value}`);
+  assert.doesNotMatch(html, /127\.0\.0\.1:4310/);
   assert.match(html, /data-analysis-kind="endpoints"/);
   assert.doesNotMatch(html, /data-analysis-action="modify"|data-analysis-action="duplicate"/);
   assert.match(html, /data-analysis-action="rerun"/);
@@ -299,6 +308,19 @@ test('endpoints view renders grouped routes, safe details, and honest empty stat
   assert.match(html, /Response/);
   assert.match(html, /2 servers/);
   assert.match(html, /3 endpoints/);
+
+  const analysisInfo = renderEndpointInfo(analysis);
+  assert.ok(analysisInfo.includes(result.description));
+  assert.ok(analysisInfo.includes(result.scope));
+  assert.ok(!analysisInfo.includes(result.notes[0]));
+  assert.match(analysisInfo, /data-citation-id="main"/);
+  const serverInfo = renderEndpointInfo(analysis, analysis.servers[0]);
+  assert.ok(serverInfo.includes(result.servers[0].description));
+  assert.match(serverInfo, /<dt>Address<\/dt>/);
+  assert.match(serverInfo, /127\.0\.0\.1:4310/);
+  assert.match(serverInfo, /data-citation-id="main"/);
+  assert.doesNotMatch(renderEndpointInfo(analysis, analysis.servers[1]), /<dt>Address<\/dt>/);
+
   const noServers = renderEndpointsView(project, { ...analysis, servers: [] }, options);
   assert.match(noServers, /No HTTP API servers were identified/);
   const noRoutes = structuredClone(analysis);
@@ -308,5 +330,5 @@ test('endpoints view renders grouped routes, safe details, and honest empty stat
   const introduction = renderEndpointsView(project, undefined, options);
   assert.match(introduction, /Find the REST endpoints in API &lt;demo&gt;/);
   assert.doesNotMatch(introduction, /<textarea|data-action="endpoints"|data-analysis-action="run"/);
-  assert.doesNotMatch(introduction, /data-new-analysis/);
+  assert.doesNotMatch(introduction, /data-new-analysis|data-endpoint-info/);
 });
