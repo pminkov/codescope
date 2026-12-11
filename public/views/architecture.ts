@@ -13,6 +13,8 @@ import {
 } from '../ui/analysis-controls.js';
 import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
 
+type ArchitectureEdge = Architecture['edges'][number];
+
 // Render a saved architecture view's navigation entry.
 function renderArchitectureOption(
   graph: Architecture, index: number, selected: Architecture | undefined, projectUrl: ProjectUrl,
@@ -97,6 +99,11 @@ export function renderArchitectureView(
     `;
   }
 
+  const titles = new Map(graph.nodes.map(
+    // Resolve component IDs to readable names for arrow labels and connection rows.
+    (node) => [node.id, node.title],
+  ));
+
   return /* HTML */ `
     <div class="workspace architecture-workspace">
       ${navigation}
@@ -114,7 +121,8 @@ export function renderArchitectureView(
           })}
         </div>
         ${renderAnalysisFreshness(graph.sourceComparison)}
-        ${renderArchitectureFigure(project, graph)} ${renderGraphConnections(graph)}
+        ${renderArchitectureFigure(project, graph, titles)}
+        ${renderGraphConnections(graph, titles)}
         ${renderArchitectureNotes(graph, projectUrl)}
         <div class="scope-note">
           ${renderIcon('info')}
@@ -187,13 +195,70 @@ export function renderNodeDetails(graph: Architecture, node: ArchitectureNode) {
   `;
 }
 
+// Render a graph connection's explanation and its source evidence.
+export function renderArchitectureConnectionDetails(edge: ArchitectureEdge) {
+  const description = edge.description?.trim();
+  if (!description) return '';
+
+  return /* HTML */ `
+    <p class="architecture-connection-label">
+      <strong>${escape(edge.label)}</strong>
+      ${edge.inferred ? '<span class="effect external">Inferred</span>' : ''}
+    </p>
+    <p id="architecture-connection-description" class="node-description">
+      ${formatText(description)}
+    </p>
+    ${renderSourceDisclosure(edge.sources)}
+  `;
+}
+
+// Keep every arrow visible and give the explained ones a wider hit target.
+function renderArchitectureGraphEdge(
+  edge: ArchitectureEdge, index: number, titles: ReadonlyMap<string, string>,
+) {
+  const inferredStyle = edge.inferred || edge.kind === 'redirect';
+  const path = /* HTML */ `
+    <path
+      id="graph-edge-${index}"
+      class="graph-edge-line${inferredStyle ? ' inferred-edge' : ''}"
+      marker-end="url(#${inferredStyle ? 'graph-arrow-inferred' : 'graph-arrow'})"
+      aria-hidden="true"
+    />
+  `;
+  if (!edge.description?.trim()) return path;
+
+  const from = titles.get(edge.from) ?? edge.from;
+  const to = titles.get(edge.to) ?? edge.to;
+  const label = `${from} to ${to}, ${edge.label}. View connection details.`;
+  return /* HTML */ `
+    <a
+      href="#architecture-connection-dialog"
+      data-architecture-edge
+      data-edge="${index}"
+      aria-haspopup="dialog"
+      aria-controls="architecture-connection-dialog"
+      aria-label="${escape(label)}"
+    >
+      <title>${escape(`${from} → ${to} · ${edge.label}`)}</title>
+      <path id="graph-edge-hit-${index}" class="graph-edge-hit" aria-hidden="true" />
+      ${path}
+    </a>
+  `;
+}
+
 // Render graph cards and SVG placeholders before app.js measures their geometry.
-function renderArchitectureFigure(project: BrowserProject, graph: Architecture) {
+function renderArchitectureFigure(
+  project: BrowserProject, graph: Architecture, titles: ReadonlyMap<string, string>,
+) {
   const levels = groupGraphLevels(graph);
   const diagramLabel =
     graph.id === 'overview' || graph.requestedQuestion === null
       ? 'System overview'
       : 'Focused architecture';
+  const hasExplainedEdges = graph.edges.some(
+    // Show the arrow interaction hint only when the diagram offers it.
+    (edge) => edge.description?.trim(),
+  );
   return /* HTML */ `
     <figure class="system-figure" aria-labelledby="system-caption">
       <figcaption id="system-caption">
@@ -210,7 +275,12 @@ function renderArchitectureFigure(project: BrowserProject, graph: Architecture) 
         </span>
       </figcaption>
       <div class="graph-canvas">
-        <svg class="graph-edges" aria-hidden="true">
+        <svg
+          class="graph-edges"
+          ${hasExplainedEdges
+            ? 'role="group" aria-label="Architecture diagram connections"'
+            : 'aria-hidden="true"'}
+        >
           <defs>
             <marker
               id="graph-arrow"
@@ -239,18 +309,8 @@ function renderArchitectureFigure(project: BrowserProject, graph: Architecture) 
           </defs>
           ${graph.edges
             .map(
-              // Render an SVG path placeholder with the correct arrow style.
-              (edge, index) => /* HTML */ `
-                <path
-                  id="graph-edge-${index}"
-                  class="${edge.inferred || edge.kind === 'redirect' ? 'inferred-edge' : ''}"
-                  marker-end="url(#${
-                    edge.inferred || edge.kind === 'redirect'
-                      ? 'graph-arrow-inferred'
-                      : 'graph-arrow'
-                  })"
-                />
-              `,
+              // Preserve the edge index used to position and highlight the routed paths.
+              (edge, index) => renderArchitectureGraphEdge(edge, index, titles),
             )
             .join('')}
         </svg>
@@ -278,6 +338,7 @@ function renderArchitectureFigure(project: BrowserProject, graph: Architecture) 
         <p>
           Hover or focus a component to highlight its connections. Click it to view descriptions,
           sources, and related components in a dialog. Inferred relationships are marked explicitly.
+          ${hasExplainedEdges ? 'Select an arrow to read its explanation.' : ''}
         </p>
       </div>
     </figure>
@@ -285,13 +346,7 @@ function renderArchitectureFigure(project: BrowserProject, graph: Architecture) 
 }
 
 // Render source-backed connection rows using human-readable endpoint titles.
-function renderGraphConnections(graph: Architecture) {
-  const titles = new Map(
-    graph.nodes.map(
-      // Index component titles for readable connection labels.
-      (node) => [node.id, node.title],
-    ),
-  );
+function renderGraphConnections(graph: Architecture, titles: ReadonlyMap<string, string>) {
   return /* HTML */ `
     <section class="graph-connections">
       <div class="section-label">
@@ -323,7 +378,7 @@ function renderGraphConnections(graph: Architecture) {
                   }${renderIcon('chevron')}
                 </summary>
                 <div class="edge-details">
-                  <p>${formatText(edge.description)}</p>
+                  ${edge.description?.trim() ? `<p>${formatText(edge.description)}</p>` : ''}
                   ${renderSourceDisclosure(edge.sources)}
                 </div>
               </details>

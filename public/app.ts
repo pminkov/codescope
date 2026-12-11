@@ -42,7 +42,9 @@ import {
   renderPresentationSlide,
   renderPresentationNotes,
 } from './views/presentations.js';
-import { renderArchitectureView, renderNodeDetails } from './views/architecture.js';
+import {
+  renderArchitectureConnectionDetails, renderArchitectureView, renderNodeDetails,
+} from './views/architecture.js';
 import {
   getClassDiagram, renderClassCodeScan, renderClassConnectionActions,
   renderClassConnectionDetails, renderClassConnectionTitle, renderClassDetails,
@@ -158,6 +160,8 @@ let analysisActionPending = false;
 const analysisDrafts = new Map<string, Map<AnalysisKind, string>>();
 const newAnalysisDialog = requireElement<HTMLDialogElement>('#new-analysis-dialog');
 const newAnalysisForm = requireElement<HTMLFormElement>('#new-analysis-form');
+const architectureConnectionDialog =
+  requireElement<HTMLDialogElement>('#architecture-connection-dialog');
 const projectTabBar = requireElement('.tabs');
 const savedAnalyses = requireElement<HTMLDetailsElement>('#saved-analyses');
 const savedAnalysesTrigger = requireElement('summary', savedAnalyses);
@@ -1418,6 +1422,36 @@ async function editClassDiagram(
   }
 }
 
+// Open the clicked architecture arrow's explanation and source evidence.
+function openArchitectureConnectionDetails(trigger: SVGAElement) {
+  const { tab, id } = currentRoute();
+  if (tab !== 'architecture' || id !== data?.id || architectureConnectionDialog.open) return;
+  const graph = getSelectedArchitecture();
+  const edge = graph?.edges[Number(trigger.dataset.edge)];
+  if (!graph || !edge) return;
+  const details = renderArchitectureConnectionDetails(edge);
+  if (!details) return;
+
+  const from = graph.nodes.find(
+    // Resolve the origin component's display name.
+    (node) => node.id === edge.from,
+  );
+  const to = graph.nodes.find(
+    // Resolve the destination component's display name.
+    (node) => node.id === edge.to,
+  );
+  const body = requireElement('#architecture-connection-body');
+  requireElement('#architecture-connection-title').textContent =
+    `${from?.title ?? edge.from} → ${to?.title ?? edge.to}`;
+  body.innerHTML = details;
+  if (IS_DEMO) updateDemoSourceControls(architectureConnectionDialog);
+  body.scrollTop = 0;
+
+  // Let the native dialog return focus to the arrow when it closes.
+  trigger.focus({ preventScroll: true });
+  architectureConnectionDialog.showModal();
+}
+
 // Open the selected component's details and related connections.
 function openNodeDetails(id?: string) {
   if (deletingNode) return;
@@ -1641,6 +1675,11 @@ function render() {
   ) {
     requireElement<HTMLDialogElement>('#source-dialog').close();
     diskLayoutPathDialog.close();
+  }
+  // The selected arrow belongs to the graph that this render replaces.
+  if (architectureConnectionDialog.open) {
+    requireElement<HTMLDialogElement>('#source-dialog').close();
+    architectureConnectionDialog.close();
   }
   const nodeDialog = requireElement<HTMLDialogElement>('#node-dialog');
   const relationshipDialog = requireElement<HTMLDialogElement>('#class-relationship-dialog');
@@ -2225,7 +2264,8 @@ function clearPreviousProject(id: string) {
   ++sourceRequest;
   for (const dialog of [
     'source', 'action', 'modify-analysis', 'rename-project', 'project-info', 'delete-node',
-    'node', 'noun-details', 'disk-layout-path', 'sequence-details', 'class-connection',
+    'node', 'architecture-connection', 'noun-details', 'disk-layout-path',
+    'sequence-details', 'class-connection',
     'analysis-changes', 'analysis-prompts', 'rename-analysis',
   ]) requireElement<HTMLDialogElement>(`#${dialog}-dialog`).close('cancel');
 
@@ -2806,6 +2846,7 @@ function renderEmptyWorkspace() {
   requireElement<HTMLDetailsElement>('#project-actions').open = false;
   requireElement<HTMLDialogElement>('#project-info-dialog').close();
   requireElement<HTMLDialogElement>('#last-analysis-dialog').close();
+  architectureConnectionDialog.close();
   requireElement('#project-info-title').textContent = '';
   requireElement('#project-actions-name').textContent = '';
   requireElement('#project-path').textContent = '';
@@ -3419,6 +3460,13 @@ document.addEventListener('click', (event) => {
     return;
   }
 
+  const architectureEdge = target.closest<SVGAElement>('[data-architecture-edge]');
+  if (architectureEdge && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    event.preventDefault();
+    openArchitectureConnectionDetails(architectureEdge);
+    return;
+  }
+
   const classEdge = target.closest<SVGElement | HTMLElement>('[data-class-edge]');
   if (classEdge && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
     event.preventDefault();
@@ -3704,6 +3752,9 @@ requireElement<HTMLDialogElement>('#delete-node-dialog')
   .addEventListener('click', (event) => closeOnBackdrop(event, 'no'));
 // Close component details only for clicks outside their bounds.
 requireElement<HTMLDialogElement>('#node-dialog').addEventListener('click', closeOnBackdrop);
+
+// Dismiss connection details when a click falls outside the modal bounds.
+architectureConnectionDialog.addEventListener('click', closeOnBackdrop);
 
 // Close class details from the close button.
 requireElement('#close-class-details').addEventListener('click', () =>

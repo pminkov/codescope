@@ -290,7 +290,7 @@ export const SCHEMAS = {
         from: TEXT,
         to: TEXT,
         label: TEXT,
-        description: TEXT,
+        description: { ...TEXT, description: 'Explain what connects the components and why.' },
         kind: { type: 'string', enum: ['request', 'data', 'event', 'redirect', 'uses'] },
         inferred: { type: 'boolean' },
         sources: arraySchema(SOURCE, 8),

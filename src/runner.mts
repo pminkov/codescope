@@ -458,7 +458,25 @@ export function buildAnalysisTask(stage: AnalysisStage, feature?: string | null)
       'Store evidence in the sources arrays on the root summary, each directory, and each file;',
       'do not embed bracketed citation markers in prose.',
     ].join(' '),
-    architecture: `${feature ? `Answer this user-requested architecture question with a focused component diagram: ${JSON.stringify(feature)}. Show the relevant subsystem and its internal components; include surrounding systems only where they explain a boundary or dependency. Use a concise title describing this view. If the requested subsystem cannot be found, explain where you looked and what is missing, with source evidence, rather than inventing an implementation.` : 'Describe the overall system design as an arbitrary graph of components and their connections.'} Model what this project actually is: a library, CLI, app, collection of scripts, documentation folder, or multiple systems. Do not assume a browser, database, cloud provider, or external API exists. Include source citations for implemented nodes and edges. Mark connections that cannot be verified as inferred. A directory without runnable code can have a simple document/data component with no edges.`,
+    architecture: [
+      ...(feature ? [
+        'Answer this user-requested architecture question with a ' +
+          `focused component diagram: ${JSON.stringify(feature)}.`,
+        'Show the relevant subsystem and its internal components. Include surrounding systems',
+        'only where they explain a boundary or dependency. Give the view a concise title.',
+        'If the subsystem is absent, explain where you looked and what is missing with evidence.',
+      ] : [
+        'Describe the overall system design as a graph of components and their connections.',
+      ]),
+      'Model the project as implemented, whether it is a library, CLI, app, collection of',
+      'scripts, documentation folder, or multiple systems. Include infrastructure only when',
+      'the available evidence supports it.',
+      'Give each edge a short label and a description of one or two sentences. Explain what',
+      'the source component sends, calls, or relies on and why, using the actual behavior.',
+      'Cite implemented nodes and edges. Mark unverifiable connections as inferred and',
+      'explain the basis for the inference in the edge description.',
+      'A directory without runnable code can have a simple document/data node with no edges.',
+    ].join(' '),
     classes: [
       'Inventory the classes defined in this project, including isolated and nested classes.',
       'Search the available implementation files systematically and cite each declaration.',
@@ -651,6 +669,8 @@ function validateStageResult(
     for (const edge of value.edges) {
       if (!ids.has(edge.from) || !ids.has(edge.to))
         throw new Error('Architecture connection points to an unknown component.');
+      if (!edge.description)
+        throw new Error('Architecture connections need a description.');
       if (!edge.inferred && !edge.sources.length)
         throw new Error('Architecture connections need source evidence or an inferred marker.');
     }

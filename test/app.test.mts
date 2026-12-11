@@ -2821,6 +2821,21 @@ process.stdin.on('end', () => {
     () => validateAnalysis('architecture', badEdge, index, snapshot),
     /unknown component/,
   );
+  const connected = createConnectedArchitecture();
+  const connectionPrompt = analysisPrompt('architecture', {
+    id: 'demo', name: 'Demo', root: setup.root,
+  }, index, snapshot, 'Show how the CLI uses storage');
+  assert.match(connectionPrompt, /Give each edge a short label and a description/);
+  assert.equal(
+    validateAnalysis('architecture', connected, index, snapshot).edges[0].description,
+    'Fixture relationship.',
+  );
+  connected.edges[0].description = ' [src/main.ts:1] ';
+  // Reject a generated connection whose description is empty after citation extraction.
+  assert.throws(
+    () => validateAnalysis('architecture', connected, index, snapshot),
+    /Architecture connections need a description/,
+  );
   await assert.rejects(
     runFixtureCodex({
       root: snapshot.root,

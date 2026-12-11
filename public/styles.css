@@ -1091,9 +1091,17 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 .flow-sidebar .sidebar-description { margin-bottom: 20px; }
 .stale-source { border-color: var(--amber); }
 .graph-canvas { position: relative; isolation: isolate; padding: 32px 52px; background-color: var(--input); background-image: radial-gradient(var(--border) .7px, transparent .7px); background-size: 18px 18px; }
-.graph-level { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 48px; row-gap: 80px; }
+.graph-level {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 48px;
+  row-gap: 80px;
+  pointer-events: none;
+}
 .graph-level + .graph-level { margin-top: 96px; }
 .graph-node { flex: 1 1 200px; width: 200px; max-width: 220px; height: 108px; padding: 14px; display: flex; flex-direction: column; gap: 8px; text-align: left; cursor: pointer; }
+.graph-level .graph-node { pointer-events: auto; }
 .graph-node:hover { border-color: var(--accent-line); background: var(--panel-raised); }
 .graph-node-top { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .graph-node .system-node-icon { width: 28px; height: 28px; border-radius: 6px; }
@@ -1105,12 +1113,42 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
 .graph-empty h3 { margin: 0 0 10px; font-size: 1.1rem; font-weight: 550; }
 .graph-empty p { margin: 0; color: var(--muted); font-size: 1rem; line-height: 1.7; }
 .graph-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; }
-.graph-edges > path { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
-.graph-edges > .inferred-edge { stroke: var(--amber); stroke-dasharray: 5 5; }
+.graph-edges > a { cursor: pointer; }
+.graph-edges > a:focus { outline: none; }
+.graph-edges :is(.graph-edge-hit, .class-graph-edge-hit) {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: stroke;
+}
+.graph-edges > a:hover > :is(.graph-edge-hit, .class-graph-edge-hit) {
+  stroke: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.graph-edges > a:focus-visible > :is(.graph-edge-hit, .class-graph-edge-hit) {
+  stroke: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.graph-edges :is(.graph-edge-line, .class-graph-edge-line) {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .75;
+  pointer-events: none;
+}
+.graph-edges .graph-edge-line.inferred-edge { stroke: var(--amber); stroke-dasharray: 5 5; }
+.graph-edges .class-graph-edge-line.class-dependency-edge { stroke-dasharray: 5 4; }
 #graph-arrow path, #graph-arrow-inferred path { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 #graph-arrow-inferred path { stroke: var(--amber); }
-.graph-canvas.is-highlighting .graph-edges > path { opacity: .13; }
-.graph-canvas .graph-edges > path.highlight-edge { stroke-width: 2; opacity: 1; }
+.graph-canvas.is-highlighting .graph-edges :is(.graph-edge-line, .class-graph-edge-line) {
+  opacity: .13;
+}
+.graph-canvas .graph-edges :is(.graph-edge-line, .class-graph-edge-line).highlight-edge {
+  stroke-width: 2;
+  opacity: 1;
+}
 .graph-connections { margin-top: 22px; }
 .edge-row { border: 1px solid var(--border); border-radius: 5px; margin-top: 9px; }
 .edge-row > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 15px; cursor: pointer; }
@@ -1208,36 +1246,6 @@ a.job-status:is(:hover, :focus-visible) { text-decoration: underline; }
   stroke-width: 1.5;
 }
 .class-lines > .class-dependency-edge { stroke-dasharray: 5 4; }
-.class-figure .graph-level { pointer-events: none; }
-.class-figure .graph-node { pointer-events: auto; }
-.class-graph-edge { cursor: pointer; }
-.class-graph-edge:focus { outline: none; }
-.class-graph-edge-hit {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 12;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  pointer-events: stroke;
-}
-.class-graph-edge:hover > .class-graph-edge-hit {
-  stroke: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-.class-graph-edge:focus-visible > .class-graph-edge-hit {
-  stroke: color-mix(in srgb, var(--accent) 26%, transparent);
-}
-.class-graph-edge-line {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: .75;
-  pointer-events: none;
-}
-.class-graph-edge-line.class-dependency-edge { stroke-dasharray: 5 4; }
-.graph-canvas.is-highlighting .class-graph-edge-line { opacity: .13; }
-.graph-canvas .class-graph-edge-line.highlight-edge { stroke-width: 2; opacity: 1; }
 .class-diamond-marker path { fill: var(--accent); }
 .class-arrow-marker path, .class-triangle-marker path {
   fill: none;
@@ -1617,7 +1625,15 @@ button.class-detail-connection-name:hover {
   #class-details-actions, #class-diagram-error { padding-inline: 16px; }
 }
 
-#node-dialog { width: min(680px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 48px); overflow: hidden; }
+#node-dialog, #architecture-connection-dialog {
+  width: min(680px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+}
+#architecture-connection-dialog { overflow-wrap: anywhere; }
+.architecture-connection-label { margin: 0 0 12px; }
+.architecture-connection-label .effect { margin-inline-start: 6px; }
 #sequence-details-dialog { width: min(680px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 48px); overflow: hidden; }
 #sequence-details-dialog .source-heading { align-items: flex-start; flex-shrink: 0; }
 #sequence-details-dialog .source-heading > div { min-width: 0; }
@@ -1629,10 +1645,19 @@ button.class-detail-connection-name:hover {
 #sequence-message-navigation .button { white-space: nowrap; font-size: .875rem; }
 #sequence-message-navigation .button:disabled { cursor: default; }
 #sequence-message-position { flex: 1; text-align: center; color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
-#node-dialog .source-heading { align-items: flex-start; flex-shrink: 0; }
+:is(#node-dialog, #architecture-connection-dialog) .source-heading {
+  align-items: flex-start;
+  flex-shrink: 0;
+}
 #node-dialog .source-heading > div { min-width: 0; }
-#node-title { font: 550 1.4rem/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; letter-spacing: -.4px; }
-#close-node { flex-shrink: 0; font-size: 1.4375rem; }
+#node-title, #architecture-connection-title {
+  font: 550 1.4rem/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  letter-spacing: -.4px;
+}
+:is(#node-dialog, #architecture-connection-dialog) .source-heading .icon-button {
+  flex-shrink: 0;
+  font-size: 1.4375rem;
+}
 .node-dialog-footer { display: flex; align-items: center; justify-content: flex-end; flex-shrink: 0; gap: 16px; padding: 16px 25px; border-top: 1px solid var(--border); }
 #node-delete-error { flex: 1; margin: 0; font-size: .875rem; line-height: 1.6; }
 #delete-node-dialog { width: min(600px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 48px); overflow-y: auto; }

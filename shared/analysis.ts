@@ -108,8 +108,18 @@ export interface AnalysisCollections {
   databaseAnalyses: SavedAnalysis<'database'>[];
 }
 
+type CapturedArchitecture = WithEvidence<GeneratedAnalysis<'architecture'>, CitationReference>;
+
+// Older saved graphs can omit the description required for newly generated edges.
+type SavedArchitecture = Omit<CapturedArchitecture, 'edges'> & {
+  edges: (Omit<CapturedArchitecture['edges'][number], 'description'> & {
+    description?: string | null;
+  })[];
+};
+
 export type SavedAnalysis<K extends Exclude<AnalysisStage, 'directories'>> =
-  WithEvidence<GeneratedAnalysis<K>, CitationReference> & AnalysisMetadata & { id: string } &
+  (K extends 'architecture' ? SavedArchitecture : WithEvidence<GeneratedAnalysis<K>,
+    CitationReference>) & AnalysisMetadata & { id: string } &
   (K extends 'classes' ? { diagram?: ClassDiagramState } : object);
 
 export type SavedResult = AnalysisCollections[keyof AnalysisCollections][number];

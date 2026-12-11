@@ -30,7 +30,9 @@ import { renderAreasView } from '../public/views/areas.js';
 import { renderPresentationsView } from '../public/views/presentations.js';
 import { renderNounsView, renderNounDetails } from '../public/views/nouns.js';
 import { renderSequencesView, renderSequenceDetails } from '../public/views/sequences.js';
-import { renderArchitectureView, renderNodeDetails } from '../public/views/architecture.js';
+import {
+  renderArchitectureConnectionDetails, renderArchitectureView, renderNodeDetails,
+} from '../public/views/architecture.js';
 import {
   findClassSymbols, getClassDiagram, renderClassCodeScan, renderClassConnectionActions,
   renderClassConnectionDetails, renderClassConnectionTitle, renderClassDetails,
@@ -613,19 +615,39 @@ test('architecture templates retain graph controls, related components, and empt
     scope: 'All source.',
     notes: [],
     nodes: [
-      { id: 'a', title: 'Caller', kind: 'module', description: 'Starts.', sources: [] },
+      { id: 'a', title: 'Caller <Core>', kind: 'module', description: 'Starts.', sources: [] },
       { id: 'b', title: 'Store', kind: 'module', description: 'Saves.', sources: [] },
     ],
-    edges: [{
-      from: 'a', to: 'b', label: 'Save', description: 'Writes.',
-      inferred: true, kind: 'uses', sources: [],
-    }],
+    edges: [
+      { from: 'b', to: 'a', label: 'Returns', inferred: false, kind: 'data', sources: [] },
+      {
+        from: 'a', to: 'b', label: 'Save', description: 'Calls `save()` with <data>.',
+        inferred: true, kind: 'uses', sources: [REFERENCE],
+      },
+    ],
   };
   project.architectures = [graph];
   const html = renderArchitectureView(project, graph, createViewOptions());
   assert.match(html, /id="graph-node-a"/);
-  assert.match(html, /id="graph-edge-0"/);
+  assert.match(html, /id="graph-edge-0"[^>]*marker-end="url\(#graph-arrow\)"/);
+  assert.match(html, /id="graph-edge-1"/);
   assert.match(html, /marker-end="url\(#graph-arrow-inferred\)"/);
+  assert.match(
+    html,
+    /data-architecture-edge\s+data-edge="1"[^>]*aria-controls="architecture-connection-dialog"/,
+  );
+  assert.match(html, /aria-label="Caller &lt;Core&gt; to Store, Save\. View connection details\."/);
+  assert.match(html, /id="graph-edge-hit-1"/);
+  assert.doesNotMatch(html, /id="graph-edge-hit-0"/);
+
+  const details = renderArchitectureConnectionDetails(graph.edges[1]);
+  assert.match(details, /Calls <code class="inline-code">save\(\)<\/code> with &lt;data&gt;\./);
+  assert.match(details, /class="effect external">Inferred/);
+  assert.match(details, /class="analysis-disclosure source-disclosure"/);
+  assert.equal(renderArchitectureConnectionDetails(graph.edges[0]), '');
+  assert.equal(renderArchitectureConnectionDetails({ ...graph.edges[0], description: null }), '');
+  assert.equal(renderArchitectureConnectionDetails({ ...graph.edges[0], description: '  ' }), '');
+
   assert.match(renderNodeDetails(graph, graph.nodes[1]), /data-node="a"/);
   assert.match(
     renderArchitectureView(project, { ...graph, nodes: [], edges: [] }, createViewOptions()),
