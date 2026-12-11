@@ -2503,8 +2503,19 @@ button.class-detail-connection-name:hover {
 .endpoint-title > :is(h2, h3) { min-width: 0; overflow-wrap: anywhere; }
 .content-heading .endpoint-title { margin: 10px 0 4px; }
 .content-heading .endpoint-title h2 { margin: 0; }
-.endpoint-info-button { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; }
-.endpoint-info-button .icon { width: 14px; height: 14px; }
+.endpoint-info-button {
+  min-height: 28px;
+  padding: 0 9px;
+  border-color: color-mix(in srgb, var(--border) 80%, var(--muted));
+  background: transparent;
+  color: var(--muted);
+  font-size: .8125rem;
+  line-height: 1.3;
+}
+.endpoint-info-button:hover { color: var(--text); }
+@media (pointer: coarse) {
+  .endpoint-info-button { min-width: 44px; min-height: 44px; }
+}
 .endpoint-count { margin: 0; color: var(--faint); font-size: .875rem; white-space: nowrap; }
 .endpoint-server, .endpoints-empty { margin-top: 24px; }
 .endpoint-server > header {

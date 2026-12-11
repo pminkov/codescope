@@ -100,8 +100,8 @@ export class ProjectSavedAnalyses {
       (candidate) => candidate === action,
     );
     if (!isAnalysisKind(kind) || !validAction) throw fail('Unknown analysis action.');
-    if (kind === 'endpoints' && (validAction === 'modify' || validAction === 'duplicate'))
-      throw fail('Endpoints discovery can only be rerun or deleted.');
+    if (kind === 'endpoints' && validAction === 'duplicate')
+      throw fail('The endpoint inventory cannot be duplicated.');
     if (kind === 'classes' && (validAction === 'rerun' || validAction === 'modify'))
       throw fail('Classes analyses cannot be regenerated.');
 
@@ -234,10 +234,13 @@ export class ProjectSavedAnalyses {
 
   // Build revision context without exposing the saved source inventory to the model.
   revisionForJob(job: AnalysisJob, citations: ProjectCitationStore): AnalysisRevision | undefined {
-    if (!job.analysisId || job.kind === 'endpoints') return undefined;
+    // Rediscovery from the New analysis view also revises the saved endpoint inventory.
+    const analysisId = job.analysisId ?? (job.kind === 'endpoints'
+      ? this.#understanding.endpointAnalyses?.at(-1)?.id : undefined);
+    if (!analysisId) return undefined;
     const kind = collectionKind(job.kind);
     if (!kind) return undefined;
-    const target = this.#locateAnalysis(kind, job.analysisId);
+    const target = this.#locateAnalysis(kind, analysisId);
     if (!target) throw fail('The selected analysis no longer exists.', 404);
     const { baseline, coverage, builtInPrompt, customTitle, modificationPrompts = [], ...content } =
       target.analysis;
@@ -271,8 +274,14 @@ export class ProjectSavedAnalyses {
     if (stage === 'endpoints') {
       const previous = understanding.endpointAnalyses?.at(-1);
       if (previous) metadata.builtInPrompt = previous.builtInPrompt;
+      const prompts = previous?.modificationPrompts;
+      if (job.modificationPrompt)
+        metadata.modificationPrompts = [...(prompts ?? []), job.modificationPrompt];
+      else if (prompts)
+        metadata.modificationPrompts = prompts;
+
       key = previous?.id || 'endpoints';
-      // Rediscovery replaces the project-wide inventory only after validation succeeds.
+      // Publish one project-wide inventory after the discovery or revision passes validation.
       understanding.endpointAnalyses = [{
         ...value, ...metadata,
         id: key, createdAt: previous?.createdAt || timestamp,
@@ -378,11 +387,13 @@ export class ProjectSavedAnalyses {
       return id === 'directories' && understanding.directoryAnalysis
         ? { analysis: understanding.directoryAnalysis } : null;
     const entries: SavedResult[] = understanding[ANALYSIS_TYPES[kind].collection] || [];
-    const index = entries.findIndex(
+    // Endpoint actions target the same single inventory shown in the project view.
+    const index = kind === 'endpoints' ? entries.length - 1 : entries.findIndex(
       // Stable result IDs identify both authored and generated analyses.
       (entry) => entry.id === id,
     );
 
-    return index < 0 ? null : { analysis: entries[index], entries, index };
+    const analysis = entries[index];
+    return analysis?.id === id ? { analysis, entries, index } : null;
   }
 }

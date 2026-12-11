@@ -40,13 +40,12 @@ function renderEndpointInfoButton(serverId = '', label = 'Analysis details') {
   return /* HTML */ `
     <button
       type="button"
-      class="text-button endpoint-info-button"
+      class="button endpoint-info-button"
       data-endpoint-info="${escape(serverId)}"
       aria-haspopup="dialog"
       aria-controls="endpoint-info-dialog"
       aria-label="${escape(label)}"
     >
-      ${renderIcon('info')}
       Details
     </button>
   `;

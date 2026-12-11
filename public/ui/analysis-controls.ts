@@ -138,7 +138,7 @@ export function renderAnalysisMenu(kind: string, id: string, { busy }: { busy: b
           </button>
         `}
         ${
-          !['directories', 'endpoints', 'classes'].includes(kind)
+          !['directories', 'classes'].includes(kind)
             ? /* HTML */ `
                 <button
                   type="button"

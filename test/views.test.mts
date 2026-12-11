@@ -318,11 +318,9 @@ test('shared controls escape saved citations and gate actions', () => {
   }
   const sameLine = renderSourceDisclosure([REFERENCE, { ...REFERENCE, citationId: 'other' }]);
   assert.equal((sameLine.match(/class="line-reference/g) || []).length, 2);
-  for (const kind of ['directories', 'endpoints']) {
-    const menu = renderAnalysisMenu(kind, kind, { busy: false });
-    assert.doesNotMatch(menu, /data-analysis-action="(?:run|duplicate|modify|rename)"/);
-    assert.match(menu, /data-analysis-action="rerun"/);
-  }
+  const directoriesMenu = renderAnalysisMenu('directories', 'directories', { busy: false });
+  assert.doesNotMatch(directoriesMenu, /data-analysis-action="(?:run|duplicate|modify|rename)"/);
+  assert.match(directoriesMenu, /data-analysis-action="rerun"/);
   for (const kind of [
     'architecture', 'classes', 'sequences', 'areas', 'presentations', 'nouns', 'json-schemas',
     'disk-layout', 'database', 'flows',

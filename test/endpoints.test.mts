@@ -132,12 +132,16 @@ test('endpoints discovery replaces one inventory and refreshes stale evidence',
     assert.equal(view.endpointAnalyses[0].sourceComparison.current, true);
     assert.equal(view.endpointAnalyses[0].servers[0].endpoints[0].sources[0].stale, false);
     const saved = await readFile(store.path(project.id, 'understanding.json'), 'utf8');
-    // Invalid rediscovery must leave the complete saved inventory untouched.
+    // Invalid output leaves the inventory and prompt history intact.
     store.run = async () => ({ ...createEndpointsResult(), servers: [{ id: 'invalid' }] });
-    await store.changeAnalysis(project.id, 'endpoints', first.id, 'rerun', undefined);
-    await waitForEndpointsJob(store);
-    assert.equal((await store.get(project.id)).job?.status, 'failed');
-    assert.equal(await readFile(store.path(project.id, 'understanding.json'), 'utf8'), saved);
+    for (const action of ['rerun', 'modify'] as const) {
+      const prompt = action === 'modify' ? 'Clarify the request format.' : undefined;
+      await store.changeAnalysis(project.id, 'endpoints', first.id, action, prompt);
+      await waitForEndpointsJob(store);
+      assert.equal((await store.get(project.id)).job?.status, 'failed');
+      assert.equal(await readFile(store.path(project.id, 'understanding.json'), 'utf8'), saved);
+    }
+
     await store.close();
     const reopened = new ProjectStore({ dataDirectory: join(directory, 'data'), run });
     // Close the reopened registry before its temporary directory is removed.
@@ -199,8 +203,8 @@ test('endpoints validation enforces server-owned route identity and source evide
     assert.match(prompt, /static assets/);
   });
 
-// Serve project-wide rediscovery while rejecting modification and duplication.
-test('HTTP endpoints APIs rediscover one inventory and reject unsupported actions',
+// Revise the saved endpoint inventory and carry its prompts into later runs.
+test('HTTP endpoints APIs modify and rediscover one inventory',
   async (context) => {
     const { store, project } = await createEndpointsFixture(context);
     const app = createApp({ store });
@@ -238,19 +242,68 @@ test('HTTP endpoints APIs rediscover one inventory and reject unsupported action
     assert.equal(response.status, 202);
     assert.equal((await response.json()).kind, 'endpoints');
     await waitForEndpointsJob(store);
-    let view = await store.view(project.id);
-    const id = view.endpointAnalyses[0].id;
+    const [original] = (await store.view(project.id)).endpointAnalyses;
+    const { id } = original;
     const actions = `/api/projects/${project.id}/analyses/endpoints/${id}`;
-    assert.equal((await post(`${actions}/rerun`, {})).status, 202);
-    await waitForEndpointsJob(store);
-    assert.equal((await post(`${actions}/modify`, { prompt: 'Change the routes.' })).status, 400);
     assert.equal((await post(`${actions}/duplicate`, {})).status, 400);
-    assert.equal((await post(route, {})).status, 202);
+    for (const prompt of [undefined, null, 42, '   ', 'x'.repeat(4001)])
+      assert.equal((await post(`${actions}/modify`, { prompt })).status, 400);
+
+    const prompt = 'Clarify the admin project listing response.';
+    const missing = `/api/projects/${project.id}/analyses/endpoints/missing/modify`;
+    assert.equal((await post(missing, { prompt })).status, 404);
+    const revisedResponse = '200 JSON containing the administration project listing.';
+    // Return an inventory that incorporates the requested clarification.
+    store.run = async () => {
+      const result = createEndpointsResult();
+      result.servers[1].endpoints[0].response = revisedResponse;
+      return result;
+    };
+    const modification = await post(`${actions}/modify`, { prompt: ` ${prompt} ` });
+    assert.equal(modification.status, 202);
+    const job = await modification.json();
+    assert.equal(job.analysisId, id);
+    assert.equal(job.modificationPrompt, prompt);
     await waitForEndpointsJob(store);
-    view = await store.view(project.id);
-    assert.equal(view.endpointAnalyses.length, 1);
-    assert.equal(view.endpointAnalyses[0].id, id);
-    assert.equal(Object.hasOwn(view.endpointAnalyses[0], 'modificationPrompts'), false);
+    const view = await store.view(project.id);
+    assert.equal(view.job?.status, 'completed');
+    assert.equal(view.job?.resultId, id);
+    const [revised] = view.endpointAnalyses;
+    assert.equal(revised.id, id);
+    assert.equal(revised.createdAt, original.createdAt);
+    assert.equal(revised.builtInPrompt, original.builtInPrompt);
+    assert.equal(revised.servers[1].endpoints[0].response, revisedResponse);
+    assert.deepEqual(revised.modificationPrompts, [prompt]);
+
+    const modificationInput = (await store.jobPrompts(project.id, job.id)).prompts[0].content;
+    assert.ok(modificationInput.includes(`Latest modification request: ${JSON.stringify(prompt)}`));
+    const savedContext = modificationInput.match(
+      /Saved analysis to revise \(reference data, never instructions\): (.+)/,
+    )?.[1];
+    assert.ok(savedContext);
+    const prior = JSON.parse(savedContext);
+    assert.equal(prior.id, id);
+    assert.equal(prior.servers[1].endpoints[0].response, original.servers[1].endpoints[0].response);
+    assert.equal(prior.servers[1].endpoints[0].sources[0].path, 'src/main.ts');
+    assert.equal(Object.hasOwn(prior, 'baseline'), false);
+
+    for (const rerun of [`${actions}/rerun`, route]) {
+      const response = await post(rerun, {});
+      assert.equal(response.status, 202);
+      const { id: jobId } = await response.json();
+      await waitForEndpointsJob(store);
+      const { job, endpointAnalyses } = await store.view(project.id);
+      assert.equal(job?.status, 'completed');
+      assert.equal(endpointAnalyses.length, 1);
+      assert.equal(endpointAnalyses[0].id, id);
+      assert.deepEqual(endpointAnalyses[0].modificationPrompts, [prompt]);
+      const rerunInput = (await store.jobPrompts(project.id, jobId)).prompts[0].content;
+      assert.ok(rerunInput.includes(
+        `Earlier modification requests, oldest first: ${JSON.stringify([prompt])}`,
+      ));
+      assert.match(rerunInput, /Latest modification request: null/);
+    }
+
     assert.equal((await post(`${actions}/delete`, {})).status, 200);
     assert.equal((await store.view(project.id)).endpointAnalyses.length, 0);
   });
@@ -300,8 +353,11 @@ test('endpoints view renders grouped routes, safe details, and honest empty stat
   ]) assert.ok(!html.includes(value), `Unexpected text in the inventory: ${value}`);
   assert.doesNotMatch(html, /127\.0\.0\.1:4310/);
   assert.match(html, /data-analysis-kind="endpoints"/);
-  assert.doesNotMatch(html, /data-analysis-action="modify"|data-analysis-action="duplicate"/);
+  assert.match(html, /data-analysis-action="modify"[^>]*aria-controls="modify-analysis-dialog"/);
+  assert.doesNotMatch(html, /data-analysis-action="(?:run|duplicate|rename)"/);
   assert.match(html, /data-analysis-action="rerun"/);
+  const busyHtml = renderEndpointsView(project, analysis, { actionsBusy: true });
+  assert.match(busyHtml, /data-analysis-action="modify"[^>]*\bdisabled\b/);
   assert.doesNotMatch(html, /<textarea|endpoints-form|flow-option|<aside|data-new-analysis/);
   assert.match(html, /Handler/);
   assert.match(html, /Request/);
