@@ -18,7 +18,8 @@ import {
 } from './ui/analysis-controls.js';
 import { sourcePreviewTitle } from './ui/source-links.js';
 import { renderNewAnalysisFormContent } from './ui/new-analysis.js';
-import { renderSavedAnalysisLabel, renderSavedAnalysisLinks } from './ui/saved-analyses.js';
+import { renderPickerLabel, renderProjectLinks } from './ui/picker.js';
+import { renderSavedAnalysisLinks } from './ui/saved-analyses.js';
 import { renderSourcePreview } from './ui/source-preview.js';
 import {
   renderEmptyProjectWorkspace, renderProjectLoadError, renderScanProgress,
@@ -121,6 +122,7 @@ let demoSourceFiles = new Map<string, string>();
 let data: BrowserProject | undefined;
 let directoryNavigation: DirectoryState = { expanded: new Set(['']), query: '' };
 let scanNavigation: DirectoryState = { expanded: new Set(['']), query: '' };
+let folderLayout = 'grid';
 const hiddenScanLanguages = new Set<string>();
 let sourceRequest = 0;
 let classCodeScanRequest = 0;
@@ -164,13 +166,10 @@ const newAnalysisForm = requireElement<HTMLFormElement>('#new-analysis-form');
 const architectureConnectionDialog =
   requireElement<HTMLDialogElement>('#architecture-connection-dialog');
 const projectTabBar = requireElement('.tabs');
-const savedAnalyses = requireElement<HTMLDetailsElement>('#saved-analyses');
-const savedAnalysesTrigger = requireElement('summary', savedAnalyses);
-const savedAnalysesSearch = requireElement<HTMLInputElement>('#saved-analyses-search');
-const savedAnalysesResults = requireElement('#saved-analyses-results');
-const savedAnalysesEmpty = requireElement('#saved-analyses-empty');
-let highlightedSavedAnalysis: HTMLAnchorElement | null = null;
-savedAnalysesResults.insertAdjacentHTML('afterbegin', renderSavedAnalysisLinks());
+const scanLink = requireElement<HTMLAnchorElement>('#scan-link');
+const projectPicker = bindPicker('project-picker', 'No matching projects');
+const savedPicker = bindPicker('saved-analyses', 'No matching types');
+savedPicker.results.insertAdjacentHTML('afterbegin', renderSavedAnalysisLinks());
 const projectTabLinks = PROJECT_TABS.map(
   // Keep each destination's link in place when counts or routes change.
   (tab) => [tab, requireElement<HTMLAnchorElement>(`#tab-${tab}`)] as const,
@@ -294,7 +293,7 @@ async function navigate(url: string, replace = false) {
   if (replace) history.replaceState(null, '', url);
   else if (url !== currentRouteLocation()) history.pushState(null, '', url);
   await loadCurrentProject({ showCachedRoute: true });
-  if (currentRoute().tab === 'areas' && document.activeElement !== savedAnalysesTrigger)
+  if (currentRoute().tab === 'areas' && document.activeElement !== savedPicker.trigger)
     findElement('.area-breadcrumb [aria-current="page"]')?.focus({ preventScroll: true });
 }
 
@@ -453,6 +452,24 @@ function bindDirectoryNavigation(
 ) {
   const container = requireElement('#tree-container');
 
+  // Preserve the chosen layout across directory selections and language updates.
+  const layoutButtons = document.querySelectorAll<HTMLButtonElement>('.folder-layout button');
+
+  // Update the existing buttons in place so keyboard focus stays on the control.
+  function reflectFolderLayout() {
+    for (const button of layoutButtons)
+      button.setAttribute('aria-pressed', String(button.dataset.layout === folderLayout));
+  }
+
+  reflectFolderLayout();
+  for (const button of layoutButtons) {
+    // Use this preference in both directory browsers for the session.
+    button.addEventListener('click', () => {
+      folderLayout = button.dataset.layout ?? 'grid';
+      reflectFolderLayout();
+    });
+  }
+
   // Update only the list so typing or toggling a folder keeps its place in the view.
   function refreshTree() {
     const tree = renderDirectoryTree(root, selected, {
@@ -516,9 +533,13 @@ function renderCodeScanView(project: BrowserProject, { refreshLanguageRows = tru
   // Link tree rows and subdirectory cards to the same bookmarkable Code Scan route.
   const scanUrl = (path: string) => projectUrl('code-scan', path);
   const workspace = requireElement('#view');
+  const keepSidebarOpen = scanLanguagesDialog.open &&
+    findElement('.sidebar-toggle', workspace)?.getAttribute('aria-expanded') === 'true';
   workspace.innerHTML = renderCodeScan(view, {
     ...scanNavigation, projectName: project.name, directoryUrl: scanUrl,
   });
+  if (keepSidebarOpen)
+    requireElement('.sidebar-toggle', workspace).setAttribute('aria-expanded', 'true');
   bindDirectoryNavigation(root, selected.path, scanNavigation, scanUrl, project.name);
   if (IS_DEMO) updateDemoSourceControls(workspace);
 
@@ -1577,46 +1598,132 @@ function renderAllAnalyses(project: BrowserProject) {
   requireElement('#view').innerHTML = renderAllAnalysesView(project, projectUrl);
 }
 
-// Highlight and reveal a result while the search field keeps keyboard focus.
-function highlightSavedAnalysis(link: HTMLAnchorElement | null) {
-  if (highlightedSavedAnalysis === link) return;
-  highlightedSavedAnalysis?.setAttribute('aria-selected', 'false');
-  highlightedSavedAnalysis = link;
+// Share focus, filtering and keyboard navigation between the two header pickers.
+function bindPicker(id: string, noMatches: string) {
+  const menu = requireElement<HTMLDetailsElement>(`#${id}`);
+  const trigger = requireElement('summary', menu);
+  const search = requireElement<HTMLInputElement>('input[type="search"]', menu);
+  const results = requireElement('[role="listbox"]', menu);
+  const status = requireElement('[role="status"]', menu);
+  let highlighted: HTMLAnchorElement | null = null;
+  let emptyMessage = '';
 
-  if (!link) {
-    savedAnalysesSearch.removeAttribute('aria-activedescendant');
-    return;
+  // Show the keyboard target without moving focus out of the search field.
+  function highlightOption(link: HTMLAnchorElement | null) {
+    if (highlighted === link) return;
+    highlighted?.setAttribute('aria-selected', 'false');
+    highlighted = link;
+
+    if (!link) {
+      search.removeAttribute('aria-activedescendant');
+      return;
+    }
+
+    link.setAttribute('aria-selected', 'true');
+    search.setAttribute('aria-activedescendant', link.id);
+    link.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
-  link.setAttribute('aria-selected', 'true');
-  savedAnalysesSearch.setAttribute('aria-activedescendant', link.id);
-  link.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-}
+  // Retain the current query and focus when background updates refresh the available links.
+  function filterOptions() {
+    const query = search.value.trim();
+    let hasMatch = false;
+    for (const link of results.querySelectorAll<HTMLAnchorElement>('a')) {
+      const label = requireElement('[data-picker-label]', link);
+      const match = link.hasAttribute('data-unavailable')
+        ? null : renderPickerLabel(label.textContent ?? '', query);
+      if (match === null && link === document.activeElement) trigger.focus({ preventScroll: true });
+      if (match !== null && label.innerHTML !== match) label.innerHTML = match;
+      link.hidden = match === null;
+      hasMatch ||= !link.hidden;
+    }
 
-// Filter available Saved destinations and highlight the matching word prefixes.
-function filterSavedAnalyses(counts = data && getProjectTabCounts(data)) {
-  if (!counts) return;
-  const query = savedAnalysesSearch.value.trim();
-  let hasMatch = false;
-  for (const [name, link] of projectTabLinks) {
-    if (name === 'new-analysis') continue;
-    const label = requireElement('[data-saved-label]', link);
-    const matchingLabel = renderSavedAnalysisLabel(label.dataset.savedLabel ?? '', query);
-    const visible = Object.hasOwn(counts, name) && matchingLabel !== null;
-    if (!visible && link === document.activeElement)
-      savedAnalysesTrigger.focus({ preventScroll: true });
-    if (visible && label.innerHTML !== matchingLabel) label.innerHTML = matchingLabel;
-    link.hidden = !visible;
-    hasMatch ||= visible;
+    if (highlighted && (highlighted.hidden || !highlighted.isConnected)) highlightOption(null);
+    results.hidden = !hasMatch;
+    const message = query ? (hasMatch ? '' : noMatches) : emptyMessage;
+    if (status.textContent !== message) status.textContent = message;
+    status.hidden = !message;
   }
 
-  if (highlightedSavedAnalysis?.hidden) highlightSavedAnalysis(null);
-  savedAnalysesResults.hidden = !hasMatch;
-  const emptyMessage = query ? 'No matching types' : 'No saved analyses yet';
-  if (savedAnalysesEmpty.textContent !== emptyMessage)
-    savedAnalysesEmpty.textContent = emptyMessage;
-  savedAnalysesEmpty.hidden = query ? hasMatch : Boolean(counts.all);
+  // An empty Saved collection can still offer the permanent Code Scan link.
+  function refreshOptions(message = '') {
+    emptyMessage = message;
+    filterOptions();
+  }
+
+  // Start each query at the top of the matching results.
+  function resetMatches() {
+    highlightOption(null);
+    filterOptions();
+    results.scrollTop = 0;
+  }
+
+  // Reopen with every available option and focus ready for typing.
+  menu.addEventListener('toggle', () => {
+    if (!menu.open) return highlightOption(null);
+    search.value = '';
+    resetMatches();
+    search.focus({ preventScroll: true });
+  });
+
+  search.addEventListener('input', resetMatches);
+
+  // Cycle through the visible links, using the first match by default on Enter.
+  search.addEventListener('keydown', (event) => {
+    const { key } = event;
+    if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(key) || event.isComposing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+    event.preventDefault();
+    const matches = Array.from(results.querySelectorAll<HTMLAnchorElement>('a:not([hidden])'));
+    if (!matches.length) return;
+
+    const index = highlighted ? matches.indexOf(highlighted) : -1;
+    if (key === 'Enter') {
+      (matches[index] ?? matches[0]).click();
+      return;
+    }
+
+    const next = key === 'ArrowDown'
+      ? (index + 1) % matches.length
+      : index > 0 ? index - 1 : matches.length - 1;
+    highlightOption(matches[next]);
+  });
+
+  // Tab or a pointer can move focus from the field to a result.
+  search.addEventListener('blur', () => highlightOption(null));
+
+  // Dismiss the list once keyboard focus leaves the disclosure.
+  menu.addEventListener('focusout', (event) => {
+    if (event.relatedTarget instanceof Node && !menu.contains(event.relatedTarget))
+      menu.open = false;
+  });
+
+  return { menu, trigger, results, refreshOptions };
 }
+
+// Search visible titles, types, and descriptions without changing the saved order.
+function filterAnalysisCollection(query: string) {
+  const items = document.querySelectorAll<HTMLElement>(
+    '.analysis-list > li, .analysis-choice-list > li',
+  );
+  const term = query.trim().toLowerCase();
+  let matches = 0;
+  for (const item of items) {
+    const text = Array.from(item.querySelectorAll('.analysis-type, h3, p'),
+      // Exclude button actions and timestamps from the searchable text.
+      (part) => part.textContent).join(' ');
+    item.hidden = !text.toLowerCase().includes(term);
+    if (!item.hidden) matches++;
+  }
+  requireElement('#collection-empty').hidden = !items.length || matches > 0;
+}
+
+// Filter either collection directly in the current workspace.
+requireElement('#view').addEventListener('input', (event) => {
+  if (event.target instanceof HTMLInputElement && event.target.id === 'collection-search')
+    filterAnalysisCollection(event.target.value);
+});
 
 // Keep project links, saved counts, and the active route in sync as results appear or disappear.
 function updateProjectTabs(counts: TabCounts) {
@@ -1629,26 +1736,30 @@ function updateProjectTabs(counts: TabCounts) {
 
   for (const [name, link] of projectTabLinks) {
     link.href = projectUrl(name);
+    link.toggleAttribute('data-unavailable', !Object.hasOwn(counts, name));
     link.classList.toggle('active', tab === name);
     if (tab === name) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
     const counter = link.querySelector('.count');
     if (counter) counter.textContent = String(counts[name] ?? 0);
   }
-  filterSavedAnalyses(counts);
 
   const total = counts.all ?? 0;
+  savedPicker.refreshOptions(total ? '' : 'No saved analyses yet');
+  scanLink.href = projectUrl('code-scan');
+  if (tab === 'code-scan') scanLink.setAttribute('aria-current', 'page');
+  else scanLink.removeAttribute('aria-current');
   requireElement('#saved-analyses-count').textContent = String(total);
   const currentLabel = isAnalysisKind(tab) ? ANALYSIS_TYPES[tab].label : {
-    'code-scan': 'Code Scan', 'new-analysis': '', all: 'All analyses',
+    'code-scan': '', 'new-analysis': '', all: 'All analyses',
   }[tab];
   const countLabel = `${total} ${total === 1 ? 'analysis' : 'analyses'}`;
   const currentView = currentLabel ? `, current view: ${currentLabel}` : '';
-  savedAnalysesTrigger.classList.toggle('active', Boolean(currentLabel));
-  savedAnalysesTrigger.setAttribute('aria-label', `Saved, ${countLabel}${currentView}`);
+  savedPicker.trigger.classList.toggle('active', Boolean(currentLabel));
+  savedPicker.trigger.setAttribute('aria-label', `Saved, ${countLabel}${currentView}`);
 
   projectTabBar.hidden = false;
-  if (missingTab) savedAnalysesTrigger.focus({ preventScroll: true });
+  if (missingTab) savedPicker.trigger.focus({ preventScroll: true });
   return tab;
 }
 
@@ -2070,7 +2181,7 @@ async function loadProjects() {
 
   const sameOptions = projects.length > 0 && projects.length === result.projects.length &&
     result.projects.every(
-      // Keep the native picker open when only job metadata changes.
+      // Preserve search and keyboard selection when only job metadata changes.
       (project, index) =>
         project.id === projects[index].id && project.name === projects[index].name,
     );
@@ -2213,25 +2324,43 @@ async function deliverDesktopNotification(
   return true;
 }
 
-// Populate the project picker from the current registry or the exported project.
-function renderProjectPicker() {
-  requireElement<HTMLSelectElement>('#project-picker').innerHTML = projects.length
-    ? projects
-        .map(
-          // Render a registered project as a picker option.
-          (project) => /* HTML */ `
-            <option value="${project.id}">${escape(project.name)}</option>
-          `,
-        )
-        .join('')
-    : /* HTML */ `
-        <option value="">No projects yet</option>
-      `;
-  requireElement<HTMLSelectElement>('#project-picker').disabled =
-    projects.length < (IS_DEMO ? 2 : 1);
-  requireElement<HTMLDetailsElement>('#project-actions').hidden = !projects.length;
+// Preserve the default snapshot's short URL when switching between exported projects.
+function projectPickerHref(id: string) {
+  const route = projectUrl(DEFAULT_PROJECT_TAB, '', id);
+  if (!IS_DEMO) return route;
+
+  const url = new URL(location.href);
+  if (id === projects[0].id) url.searchParams.delete('project');
+  else url.searchParams.set('project', id);
+  url.hash = route;
+  return url.href;
+}
+
+// Show the route's project immediately, even while its initial scan is still loading.
+function syncProjectPicker() {
   const { id } = currentRoute();
-  if (projects.length && id) requireElement<HTMLSelectElement>('#project-picker').value = id;
+  // Follow the selected ID across renames and browser history changes.
+  const project = projects.find((entry) => entry.id === id);
+  const name = project?.name ?? id ?? 'Choose project';
+  requireElement('#project-picker-name').textContent = name;
+  projectPicker.trigger.setAttribute('aria-label', `Choose project, ${name}`);
+  projectPicker.trigger.title = name;
+  projectPicker.menu.inert = deletingProject || !projects.length ||
+    (IS_DEMO && projects.length === 1);
+  if (projectPicker.menu.inert) projectPicker.menu.open = false;
+
+  for (const link of projectPicker.results.querySelectorAll('a')) {
+    if (link.dataset.projectId === id) link.setAttribute('aria-current', 'true');
+    else link.removeAttribute('aria-current');
+  }
+}
+
+// Rebuild choices only when a project is added, removed or renamed.
+function renderProjectPicker() {
+  projectPicker.results.innerHTML = renderProjectLinks(projects, projectPickerHref);
+  projectPicker.refreshOptions();
+  requireElement<HTMLDetailsElement>('#project-actions').hidden = !projects.length;
+  syncProjectPicker();
 }
 
 // Open a newly finished analysis and keep the chooser reachable through browser Back.
@@ -2413,7 +2542,10 @@ async function loadCurrentProject({
   quiet = false, initial = false, showCachedRoute = false,
 } = {}) {
   if (deletingProject) return;
-  if (!quiet) savedAnalyses.open = false;
+  if (!quiet) {
+    savedPicker.menu.open = false;
+    projectPicker.menu.open = false;
+  }
   if (analysisPromptsDialog.open && analysisPromptsDialog.dataset.route !== currentRouteLocation())
     analysisPromptsDialog.close();
   if (scanLanguagesDialog.open && scanLanguagesDialog.dataset.route !== currentRouteLocation())
@@ -2439,7 +2571,7 @@ async function loadCurrentProject({
     scheduleScanProgress(id, initial, request.signal);
   if (cachedRoute) render();
   if (!quiet) {
-    requireElement<HTMLSelectElement>('#project-picker').value = id;
+    syncProjectPicker();
     renderJob();
   }
   // Refresh picker metadata independently so a slow scan cannot hold up the progress card.
@@ -2830,7 +2962,7 @@ async function deleteCurrentProject(id: string) {
   requireElement<HTMLButtonElement>('#delete-project').disabled = true;
   requireElement('#delete-project-label').textContent = 'Deleting…';
   requireElement<HTMLButtonElement>('#rename-project').disabled = true;
-  requireElement<HTMLSelectElement>('#project-picker').disabled = true;
+  syncProjectPicker();
 
   try {
     await postJson(`/api/projects/${id}/delete`);
@@ -2856,7 +2988,7 @@ async function deleteCurrentProject(id: string) {
     deletingProject = false;
     requireElement('#delete-project-label').textContent = 'Delete';
     requireElement<HTMLButtonElement>('#delete-project').disabled = !data;
-    requireElement<HTMLSelectElement>('#project-picker').disabled = !projects.length;
+    syncProjectPicker();
     if (projects.length) await loadCurrentProject();
     else renderEmptyWorkspace();
   }
@@ -2888,7 +3020,7 @@ function renderEmptyWorkspace() {
   requireElement('#notice').innerHTML = '';
   requireElement('#job-panel').innerHTML = '';
   requireElement<HTMLAnchorElement>('.brand').href = '/';
-  savedAnalyses.open = false;
+  savedPicker.menu.open = false;
   projectTabBar.hidden = true;
   for (const button of ['project-info', 'last-analysis', 'rename-project', 'delete-project'])
     requireElement<HTMLButtonElement>(`#${button}`).disabled = true;
@@ -3271,13 +3403,6 @@ async function initializeApp() {
       );
     }
 
-    // Select the registered project before its slower source scan finishes.
-    const project = projects.find(
-      // Match direct links and restored project selections against the registry.
-      (entry) => entry.id === currentRoute().id,
-    );
-    if (project) requireElement<HTMLSelectElement>('#project-picker').value = project.id;
-
     await loadCurrentProject();
   } catch (error) {
     showError(errorMessage(error));
@@ -3414,6 +3539,13 @@ document.addEventListener('click', (event) => {
     if (!menu.contains(target)) menu.open = false;
   });
 
+  const sidebarToggle = target.closest<HTMLButtonElement>('.sidebar-toggle');
+  if (sidebarToggle) {
+    const open = sidebarToggle.getAttribute('aria-expanded') === 'true';
+    sidebarToggle.setAttribute('aria-expanded', String(!open));
+    return;
+  }
+
   const schemaToggle = target.closest<HTMLButtonElement>('[data-schema-field-toggle]');
   if (schemaToggle) {
     const children = document.getElementById(schemaToggle.getAttribute('aria-controls') || '');
@@ -3528,13 +3660,22 @@ document.addEventListener('click', (event) => {
     !link.hasAttribute('download')
   ) {
     link.closest('.job-actions')?.removeAttribute('open');
+    if (projectPicker.menu.contains(link)) {
+      projectPicker.menu.open = false;
+      projectPicker.trigger.focus({ preventScroll: true });
+      // Selecting the open project keeps its current analysis and scroll position.
+      if (link.hasAttribute('aria-current')) return event.preventDefault();
+      // A demo project switch loads another snapshot, including its URL query.
+      if (IS_DEMO) return;
+    }
+
     const url = new URL(link.href, location.href);
     const internal = IS_DEMO
       ? url.pathname === location.pathname && url.hash.startsWith('#/')
       : isProjectViewUrl(url.pathname);
     if (url.origin === location.origin && internal) {
       event.preventDefault();
-      if (savedAnalyses.contains(link)) savedAnalysesTrigger.focus({ preventScroll: true });
+      if (savedPicker.menu.contains(link)) savedPicker.trigger.focus({ preventScroll: true });
       const destination = IS_DEMO ? url.hash : url.pathname;
       if (link.matches('#job-panel .job-status')) openCompletedAnalysis(destination);
       else navigate(destination);
@@ -3963,22 +4104,6 @@ requireElement<HTMLDialogElement>('#project-dialog').addEventListener('click', (
   const dialog = event.currentTarget;
   if (dialog instanceof HTMLDialogElement && event.target === dialog) dialog.close();
 });
-// Open the selected source inventory, retaining its project in shareable demo links.
-requireElement<HTMLSelectElement>('#project-picker').addEventListener('change', (event) => {
-  const picker = event.currentTarget;
-  if (!(picker instanceof HTMLSelectElement)) return;
-  const id = picker.value;
-  const route = projectUrl(DEFAULT_PROJECT_TAB, '', id);
-  if (!IS_DEMO) return navigate(route);
-
-  const url = new URL(location.href);
-  if (id === projects[0].id) url.searchParams.delete('project');
-  else url.searchParams.set('project', id);
-  url.hash = route;
-  // Back/forward cache restores this document and its form controls together.
-  picker.value = data?.id ?? '';
-  location.assign(url);
-});
 // Register the project and open Code Scan without requiring an assistant.
 requireElement<HTMLFormElement>('#project-form').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -4079,63 +4204,13 @@ analysisPromptsDialog.addEventListener('close', () => {
 // Restore the current project view after browser history navigation.
 window.addEventListener('popstate', () => loadCurrentProject({ showCachedRoute: true }));
 
-// Start each opening with the full list and focus ready for typing.
-savedAnalyses.addEventListener('toggle', () => {
-  highlightSavedAnalysis(null);
-  if (!savedAnalyses.open) return;
-  savedAnalysesSearch.value = '';
-  filterSavedAnalyses();
-  savedAnalysesResults.scrollTop = 0;
-  savedAnalysesSearch.focus({ preventScroll: true });
-});
-
-// Update the visible destinations as the query changes.
-savedAnalysesSearch.addEventListener('input', () => {
-  highlightSavedAnalysis(null);
-  filterSavedAnalyses();
-  savedAnalysesResults.scrollTop = 0;
-});
-
-// Cycle through visible results in display order and open the highlighted link on Enter.
-savedAnalysesSearch.addEventListener('keydown', (event) => {
-  const { key } = event;
-  if ((key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Enter') || event.isComposing ||
-      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-
-  event.preventDefault();
-  const matches = Array.from(savedAnalysesResults.querySelectorAll<HTMLAnchorElement>(
-    'a:not([hidden])',
-  ));
-  if (!matches.length) return;
-
-  const currentIndex = highlightedSavedAnalysis ? matches.indexOf(highlightedSavedAnalysis) : -1;
-  if (key === 'Enter') {
-    const match = matches[currentIndex] ?? matches[0];
-    match.click();
-    return;
-  }
-
-  const nextIndex = key === 'ArrowDown'
-    ? (currentIndex + 1) % matches.length
-    : currentIndex > 0 ? currentIndex - 1 : matches.length - 1;
-  highlightSavedAnalysis(matches[nextIndex]);
-});
-
-// Clear the highlight when Tab or a click moves focus to a result or another control.
-savedAnalysesSearch.addEventListener('blur', () => highlightSavedAnalysis(null));
-
-// Close Saved when keyboard navigation leaves the dropdown.
-savedAnalyses.addEventListener('focusout', (event) => {
-  if (event.relatedTarget instanceof Node && !savedAnalyses.contains(event.relatedTarget))
-    savedAnalyses.open = false;
-});
-
 // Navigate slides only when a presentation is visible and no text field or dialog owns input.
 document.addEventListener('keydown', (event) => {
   const focusOwner = (event.target as Element | null)
     ?.closest('input, textarea, select, [contenteditable="true"], dialog');
   if (currentRoute().tab !== 'presentations' || !findElement('.presentation-stage') ||
-    savedAnalyses.open || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+    savedPicker.menu.open || projectPicker.menu.open ||
+    event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
     focusOwner ||
     document.querySelector('dialog[open]') || !requireElement('#ask-panel').hidden) return;
   const deck = getSelectedPresentation();
@@ -4175,6 +4250,7 @@ document.addEventListener('keydown', (event) => {
     findElement<HTMLInputElement>('#directory-search')
   ) {
     event.preventDefault();
+    findElement('.sidebar-toggle')?.setAttribute('aria-expanded', 'true');
     requireElement<HTMLInputElement>('#directory-search').focus();
   }
 });

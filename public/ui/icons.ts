@@ -1,4 +1,30 @@
 const ICONS = {
+  layers: /* HTML */ `
+    <path d="m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5" />
+  `,
+  repository: /* HTML */ `
+    <path d="M20 17H6a2.5 2.5 0 0 0 0 5h14V3H6a2.5 2.5 0 0 0-2.5 2.5v14" />
+    <path d="M8 7h7m-7 4h4" />
+  `,
+  bookmark: /* HTML */ `
+    <path d="M5 21V5q0-2 2-2h10q2 0 2 2v16l-7-4-7 4Z" />
+  `,
+  explorer: /* HTML */ `
+    <rect x="3" y="3" width="7" height="6" rx="1.5" />
+    <rect x="12" y="14" width="9" height="7" rx="1.5" />
+    <path d="M6 9v6.5q0 2 2 2h4M14 6h7" />
+  `,
+  sliders: /* HTML */ `
+    <path d="M3 7h3m5 0h10M3 17h10m5 0h3" />
+    <circle cx="8.5" cy="7" r="2.5" />
+    <circle cx="15.5" cy="17" r="2.5" />
+  `,
+  list: /* HTML */ `
+    <path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5" />
+  `,
+  'arrow-up-right': /* HTML */ `
+    <path d="M6 18 18 6M7 6h11v11" />
+  `,
   areas: /* HTML */ `
     <rect x="3" y="3" width="18" height="18" rx="2" />
     <path d="M3 10h18M11 10v11M11 15h10" />

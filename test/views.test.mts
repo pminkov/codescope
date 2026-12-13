@@ -7,7 +7,8 @@ import {
 import {
   renderAnalysisSidebarHeading, renderNewAnalysisFormContent,
 } from '../public/ui/new-analysis.js';
-import { renderSavedAnalysisLabel, renderSavedAnalysisLinks } from '../public/ui/saved-analyses.js';
+import { renderPickerLabel, renderProjectLinks } from '../public/ui/picker.js';
+import { renderSavedAnalysisLinks } from '../public/ui/saved-analyses.js';
 import { renderNewAnalysisView } from '../public/views/new-analysis.js';
 import {
   ANALYSIS_TYPES, getNewAnalysisAction, getProjectTabCounts, type AnalysisKind, type ProjectTab,
@@ -212,22 +213,40 @@ test('Saved lists Code Scan and analysis destinations in alphabetical order', ()
   ]);
 });
 
+// Project menus use stable IDs and protect user-entered names when sorted or highlighted.
+test('project choices sort by name without changing the default project', () => {
+  const projects = [
+    { id: 'first', name: 'Zebra' },
+    { id: 'second', name: 'Alpha & <Beta>' },
+  ];
+  // Include query parameters used when navigating between demo snapshots.
+  const links = renderProjectLinks(projects, (id) => `?project=${id}&mode=demo#/code-scan`);
+  assert.equal(projects[0].id, 'first');
+  assert.deepEqual(Array.from(links.matchAll(/data-project-id="([^"]+)"/g),
+    // Verify that display order is independent of the project IDs.
+    ([, id]) => id), ['second', 'first']);
+  assert.match(links, /href="\?project=second&amp;mode=demo#\/code-scan"/);
+  assert.match(links, /<span data-picker-label>Alpha &amp; &lt;Beta&gt;<\/span>/);
+  assert.equal(renderPickerLabel(projects[1].name, 'be'),
+    'Alpha &amp; &lt;<mark class="picker-match">Be</mark>ta&gt;');
+});
+
 // Cover later words, literal input, and the original label casing in highlights.
-test('Saved search highlights prefixes at word starts', () => {
+test('Project and Saved searches highlight prefixes at word starts', () => {
   assert.equal(
-    renderSavedAnalysisLabel('Code flows', 'F'),
-    'Code <mark class="saved-analysis-match">f</mark>lows',
+    renderPickerLabel('Code flows', 'F'),
+    'Code <mark class="picker-match">f</mark>lows',
   );
   assert.equal(
-    renderSavedAnalysisLabel('Code flows', 'code fl'),
-    '<mark class="saved-analysis-match">Code fl</mark>ows',
+    renderPickerLabel('Code flows', 'code fl'),
+    '<mark class="picker-match">Code fl</mark>ows',
   );
-  assert.equal(renderSavedAnalysisLabel('Code flows', 'low'), null);
-  assert.equal(renderSavedAnalysisLabel('Code flows', 'f.*'), null);
-  assert.equal(renderSavedAnalysisLabel('Code flows', ''), 'Code flows');
-  const highlightedPrefix = '<mark class="saved-analysis-match">Fi</mark>';
+  assert.equal(renderPickerLabel('Code flows', 'low'), null);
+  assert.equal(renderPickerLabel('Code flows', 'f.*'), null);
+  assert.equal(renderPickerLabel('Code flows', ''), 'Code flows');
+  const highlightedPrefix = '<mark class="picker-match">Fi</mark>';
   assert.equal(
-    renderSavedAnalysisLabel('Find & Fix', 'fi'),
+    renderPickerLabel('Find & Fix', 'fi'),
     `${highlightedPrefix}nd &amp; ${highlightedPrefix}x`,
   );
 });

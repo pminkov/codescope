@@ -2,23 +2,27 @@ import { ANALYSIS_TYPES } from '../analysis-types.js';
 import { escapeHtml } from '../content.js';
 import { renderIcon } from './icons.js';
 
-const REGEXP_METACHARACTERS = /[.*+?^${}()|[\]\\]/g;
-
-// Highlight case-insensitive prefixes at word starts in a Saved type label.
-export function renderSavedAnalysisLabel(label: string, query: string) {
-  if (!query) return escapeHtml(label);
-
-  const prefix = query.replace(REGEXP_METACHARACTERS, '\\$&');
-  const wordPrefix = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(${prefix})`, 'iu');
-  const parts = label.split(wordPrefix);
-  if (parts.length === 1) return null;
-
-  return parts.map(
-    // Captured prefixes alternate with the surrounding label text.
-    (part, index) => index % 2
-      ? `<mark class="saved-analysis-match">${escapeHtml(part)}</mark>`
-      : escapeHtml(part),
-  ).join('');
+// Give both analysis collections the same title and local search controls.
+export function renderAnalysisCollectionHeader(title: string, description: string, hint: string) {
+  return /* HTML */ `
+    <header class="collection-heading">
+      <div>
+        <h2 id="collection-title">${escapeHtml(title)}</h2>
+        <p>${escapeHtml(description)}</p>
+      </div>
+      <label class="search-field">
+        ${renderIcon('search')}
+        <input
+          type="search"
+          id="collection-search"
+          aria-label="${escapeHtml(hint)}"
+          placeholder="${escapeHtml(hint)}…"
+          autocomplete="off"
+        />
+      </label>
+    </header>
+    <p id="collection-empty" role="status" hidden>No matches. Try another search.</p>
+  `;
 }
 
 // Build the Saved menu links in display-label order.
@@ -46,7 +50,7 @@ export function renderSavedAnalysisLinks() {
         hidden
       >
         ${renderIcon(icon)}
-        <span data-saved-label="${escapeHtml(label)}">${escapeHtml(label)}</span>
+        <span data-picker-label>${escapeHtml(label)}</span>
         ${showCount ? '<span class="count">0</span>' : ''}
       </a>
     `,

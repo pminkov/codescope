@@ -146,7 +146,7 @@ function renderDirectoryContent(
     <section class="files-section">
       <div class="section-label">
         <h3>Files in this directory</h3>
-        <span>${files.length} ${files.length === 1 ? 'file' : 'files'}</span>
+        <span class="section-count">${files.length.toLocaleString()}</span>
       </div>
       ${
         files.length

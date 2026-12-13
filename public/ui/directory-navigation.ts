@@ -123,12 +123,12 @@ export function renderDirectoryTree(
 
 // Format the file total for a directory in the project browser.
 function formatFileCount({ fileCount }: DirectoryNavigationNode) {
-  return fileCount + (fileCount === 1 ? ' file' : ' files');
+  return [fileCount + (fileCount === 1 ? ' file' : ' files')];
 }
 
 // Render a subdirectory card with its description and file count.
 function renderDirectoryCard<T extends DirectoryNavigationNode>(
-  child: T, directoryUrl: DirectoryUrl, formatCounts: (child: T) => string,
+  child: T, directoryUrl: DirectoryUrl, formatCounts: (child: T) => string[],
 ) {
   const SLASH = '<span class="slash">/</span>';
 
@@ -138,11 +138,14 @@ function renderDirectoryCard<T extends DirectoryNavigationNode>(
         ${renderIcon('folder')}
         <strong>${escape(child.name)}${SLASH}</strong>
         ${child.kind ? `<span class="kind">${escape(child.kind)}</span>` : ''}
-        ${renderIcon('arrow')}
+        ${renderIcon('arrow-up-right')}
       </div>
       ${child.description ? `<p>${formatText(child.description)}</p>` : ''}
       <span class="file-count">
-        ${escape(formatCounts(child))}
+        ${formatCounts(child).map(
+          // Let narrow cards stack complete counts without separating numbers from units.
+          (count) => `<span>${escape(count)}</span>`,
+        ).join('')}
       </span>
     </a>
   `;
@@ -186,14 +189,22 @@ export function renderDirectoryNavigation(
 
 // Link immediate child folders to their view and show their recursive file counts.
 export function renderSubdirectories<T extends DirectoryNavigationNode>(
-  folders: T[], directoryUrl: DirectoryUrl, formatCounts: (child: T) => string = formatFileCount,
+  folders: T[], directoryUrl: DirectoryUrl, formatCounts: (child: T) => string[] = formatFileCount,
 ) {
   if (!folders.length) return '';
   return /* HTML */ `
     <section class="subdirectories">
       <div class="section-label">
         <h3>Subdirectories</h3>
-        <span>${folders.length} ${folders.length === 1 ? 'directory' : 'directories'}</span>
+        <span class="section-count">${folders.length.toLocaleString()}</span>
+        <div class="folder-layout" role="group" aria-label="Directory layout">
+          <button type="button" data-layout="grid" aria-pressed="true" title="Grid view">
+            ${renderIcon('all')}
+          </button>
+          <button type="button" data-layout="list" aria-pressed="false" title="List view">
+            ${renderIcon('list')}
+          </button>
+        </div>
       </div>
       <div class="folder-cards">
         ${folders.map(

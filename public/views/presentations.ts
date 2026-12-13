@@ -136,7 +136,7 @@ export function renderPresentationsView(
   return /* HTML */ `
     <div class="workspace presentation-workspace">
       ${navigation}
-      <section class="presentation-content">
+      <article class="presentation-content">
         <div class="content-heading">
           <div>
             ${renderAnalysisLabel('PRESENTATION', project.presentations, selected.id)}
@@ -191,7 +191,7 @@ export function renderPresentationsView(
         <div class="presentation-notes">
           ${renderPresentationNotes(slide)}
         </div>
-      </section>
+      </article>
     </div>
   `;
 }

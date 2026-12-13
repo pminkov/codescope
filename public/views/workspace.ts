@@ -1,14 +1,23 @@
 import { escapeHtml } from '../content.js';
+import { PROJECT_BLUEPRINT } from '../ui/blueprint.js';
+import { renderIcon } from '../ui/icons.js';
 
 // Explain how to start using an empty workspace.
 export function renderEmptyProjectWorkspace() {
   return /* HTML */ `
-    <article class="empty-analysis">
-      <h2>Understand a local project</h2>
-      <p>Add a repository or directory to explore its structure, architecture, and code flows.</p>
-      <button class="button primary" data-action="add">
-        <span class="project-add-mark" aria-hidden="true">+</span> Add project
-      </button>
+    <article class="empty-analysis blueprint-banner">
+      <div>
+        <h2>Explore your codebase</h2>
+        <p>
+          Add a local repository or folder to browse its files, jump to functions,
+          and map how the pieces fit together.
+        </p>
+        <button class="button primary" data-action="add">
+          ${renderIcon('plus')} Add project
+        </button>
+        <small>Code Scan runs locally without AI.</small>
+      </div>
+      ${PROJECT_BLUEPRINT}
     </article>
   `;
 }

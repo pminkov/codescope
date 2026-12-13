@@ -3,7 +3,10 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Understand local projects with directory explanations, source-linked code flows, and system architecture.">
+    <meta
+      name="description"
+      content="Explore local projects with directory guides, code flows, and system architecture."
+    >
     <meta name="color-scheme" content="dark light">
     <title>CodeScope · Understand your projects</title>
     <link rel="icon" type="image/svg+xml"
@@ -61,6 +64,137 @@
             CodeScope
           </a>
         </h1>
+        <div class="project-bar" role="group" aria-label="Project controls">
+          <div class="project-selection">
+            <details id="project-picker" class="actions-dropdown" inert>
+              <summary aria-controls="project-picker-menu" aria-label="Choose project">
+                <span data-icon="repository"></span>
+                <span id="project-picker-name">Loading projects…</span>
+                <span data-icon="down"></span>
+              </summary>
+              <div class="picker-menu" id="project-picker-menu">
+                <input
+                  type="search"
+                  id="project-picker-search"
+                  aria-label="Search projects"
+                  aria-controls="project-picker-results"
+                  aria-autocomplete="list"
+                  placeholder="Search projects…"
+                  autocomplete="off"
+                />
+                <div
+                  id="project-picker-results"
+                  role="listbox"
+                  aria-label="Projects"
+                  hidden
+                ></div>
+                <p id="project-picker-empty" role="status" hidden></p>
+              </div>
+            </details>
+            <details id="project-actions" class="project-actions actions-dropdown" hidden>
+              <summary
+                class="overflow-trigger"
+                aria-label="Project actions"
+                title="Project actions"
+              >
+                <span data-icon="more"></span>
+              </summary>
+              <div class="actions-menu" role="group" aria-label="Project actions">
+                <button
+                  type="button"
+                  id="add-project"
+                  aria-haspopup="dialog"
+                  aria-controls="project-dialog"
+                >
+                  <span data-icon="plus"></span>
+                  <span><strong>Add new project</strong></span>
+                </button>
+                <div class="actions-divider" role="separator"></div>
+                <h3 class="project-actions-heading">
+                  Actions for <span id="project-actions-name"></span>
+                </h3>
+                <button
+                  type="button"
+                  id="project-info"
+                  aria-label="Project info"
+                  aria-haspopup="dialog"
+                  aria-controls="project-info-dialog"
+                  disabled
+                >
+                  <span data-icon="info"></span>
+                  <span><strong>Info</strong><small>Project information</small></span>
+                </button>
+                <button
+                  type="button"
+                  id="last-analysis"
+                  aria-label="Last analysis"
+                  aria-haspopup="dialog"
+                  aria-controls="last-analysis-dialog"
+                  disabled
+                >
+                  <span data-icon="clock"></span>
+                  <span>
+                    <strong>Last analysis</strong>
+                    <small>Run status and diagnostics</small>
+                  </span>
+                </button>
+                <button type="button" id="rename-project" aria-label="Rename project" disabled>
+                  <span data-icon="rename"></span>
+                  <span><strong>Rename</strong><small>Change the project name</small></span>
+                </button>
+                <button
+                  type="button"
+                  id="delete-project"
+                  class="action-delete"
+                  aria-label="Delete project"
+                  disabled
+                >
+                  <span data-icon="delete"></span>
+                  <span>
+                    <strong id="delete-project-label">Delete</strong>
+                    <small>Remove this project</small>
+                  </span>
+                </button>
+              </div>
+            </details>
+          </div>
+          <span class="demo-label" hidden>Read-only demo</span>
+        </div>
+        <nav class="tabs" aria-label="Project views" hidden>
+          <a href="/code-scan" id="scan-link">
+            <span data-icon="scan"></span>
+            Code Scan
+          </a>
+          <details id="saved-analyses" class="actions-dropdown">
+            <summary aria-controls="saved-analyses-menu">
+              <span data-icon="bookmark"></span>
+              Saved <span class="count" id="saved-analyses-count">0</span>
+              <span data-icon="down"></span>
+            </summary>
+            <div class="picker-menu" id="saved-analyses-menu">
+              <input
+                type="search"
+                id="saved-analyses-search"
+                aria-label="Search saved analysis types"
+                aria-controls="saved-analyses-results"
+                aria-autocomplete="list"
+                placeholder="Search types…"
+                autocomplete="off"
+              />
+              <div
+                id="saved-analyses-results"
+                role="listbox"
+                aria-label="Saved analysis types"
+                hidden
+              ></div>
+              <p id="saved-analyses-empty" role="status" hidden>No saved analyses yet</p>
+            </div>
+          </details>
+          <a href="/new-analysis" id="tab-new-analysis" class="button">
+            <span data-icon="plus"></span>
+            Add Analysis
+          </a>
+        </nav>
         <div class="topbar-actions">
           <button
             id="theme-toggle"
@@ -83,113 +217,8 @@
       </div>
     </header>
     <main>
-      <div class="project-bar" role="group" aria-label="Project controls">
-        <div class="project-selection">
-          <div class="project-picker-field">
-            <span class="project-picker-icon" data-icon="folder" aria-hidden="true"></span>
-            <select id="project-picker" aria-label="Choose project">
-              <option>Loading projects…</option>
-            </select>
-            <svg class="project-picker-chevron" aria-hidden="true" viewBox="0 0 16 16">
-              <path d="m4 6 4 4 4-4"/>
-            </svg>
-          </div>
-          <details id="project-actions" class="project-actions actions-dropdown" hidden>
-            <summary
-              class="overflow-trigger"
-              aria-label="Project actions"
-              title="Project actions"
-            >
-              <span data-icon="more"></span>
-            </summary>
-            <div class="actions-menu" role="group" aria-label="Project actions">
-              <button
-                type="button"
-                id="add-project"
-                aria-haspopup="dialog"
-                aria-controls="project-dialog"
-              >
-                <span data-icon="plus"></span>
-                <span><strong>Add new project</strong></span>
-              </button>
-              <div class="actions-divider" role="separator"></div>
-              <h3 class="project-actions-heading">
-                Actions for <span id="project-actions-name"></span>
-              </h3>
-              <button
-                type="button"
-                id="project-info"
-                aria-label="Project info"
-                aria-haspopup="dialog"
-                aria-controls="project-info-dialog"
-                disabled
-              >
-                <span data-icon="info"></span>
-                <span><strong>Info</strong><small>Project information</small></span>
-              </button>
-              <button
-                type="button"
-                id="last-analysis"
-                aria-label="Last analysis"
-                aria-haspopup="dialog"
-                aria-controls="last-analysis-dialog"
-                disabled
-              >
-                <span data-icon="clock"></span>
-                <span><strong>Last analysis</strong><small>Run status and diagnostics</small></span>
-              </button>
-              <button type="button" id="rename-project" aria-label="Rename project" disabled>
-                <span data-icon="rename"></span>
-                <span><strong>Rename</strong><small>Change the project name</small></span>
-              </button>
-              <button
-                type="button"
-                id="delete-project"
-                class="action-delete"
-                aria-label="Delete project"
-                disabled
-              >
-                <span data-icon="delete"></span>
-                <span>
-                  <strong id="delete-project-label">Delete</strong>
-                  <small>Remove this project</small>
-                </span>
-              </button>
-            </div>
-          </details>
-        </div>
-        <span class="demo-label" hidden>Read-only demo</span>
-      </div>
-      <nav class="tabs" aria-label="Project views" hidden>
-        <a href="/new-analysis" id="tab-new-analysis" class="button">
-          <span class="project-add-mark" aria-hidden="true">+</span> Add Analysis
-        </a>
-        <details id="saved-analyses" class="actions-dropdown">
-          <summary aria-controls="saved-analyses-menu">
-            Saved <span class="count" id="saved-analyses-count">0</span>
-            <span data-icon="down"></span>
-          </summary>
-          <div id="saved-analyses-menu">
-            <input
-              type="search"
-              id="saved-analyses-search"
-              aria-label="Search saved analysis types"
-              aria-controls="saved-analyses-results"
-              aria-autocomplete="list"
-              placeholder="Search types…"
-              autocomplete="off"
-            />
-            <div
-              id="saved-analyses-results"
-              role="listbox"
-              aria-label="Saved analysis types"
-              hidden
-            ></div>
-            <p id="saved-analyses-empty" role="status" hidden>No saved analyses yet</p>
-          </div>
-        </details>
-      </nav>
-      <div id="job-panel" aria-live="polite"></div><div id="notice" role="status" aria-live="polite"></div>
+      <div id="job-panel" aria-live="polite"></div>
+      <div id="notice" role="status" aria-live="polite"></div>
       <div id="scan-panel"></div>
       <section id="view">
         <div class="loading"><span class="loading-dot"></span>Loading local projects…</div>

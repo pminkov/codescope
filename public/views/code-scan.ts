@@ -2,22 +2,12 @@ import type { FileNode, FileScan, ScannedFile, SourceSymbol } from '../../shared
 import type { CodeScanView, ScanDirectoryView } from '../code-scan.js';
 import { escapeHtml as escape } from '../content.js';
 import { renderIcon } from '../ui/icons.js';
+import { renderSidebarToggle } from '../ui/new-analysis.js';
+import { renderLanguageBreakdown } from './scan-languages.js';
 import {
   renderDirectoryBreadcrumb, renderDirectoryNavigation, renderSubdirectories,
   type DirectoryNavigationOptions,
 } from '../ui/directory-navigation.js';
-
-const CODE_SCAN_LABEL = /* HTML */ `
-  <div class="scan-heading-label">
-    <span class="eyebrow">CODE SCAN</span>
-    <button
-      type="button"
-      class="scan-note"
-      aria-haspopup="dialog"
-      aria-controls="scan-help-dialog"
-    >Runs locally without AI</button>
-  </div>
-`;
 
 // Link a symbol to its current source line using the shared source preview dialog.
 export function renderSymbolLink(
@@ -205,10 +195,75 @@ function renderDirectoryFiles({ files, hasHiddenFiles }: ScanDirectoryView) {
 // Format recursive source counts, identifying totals that omit unreadable files.
 function formatScanCounts({ fileCount, lines, missing }: ScanDirectoryView) {
   const files = fileCount.toLocaleString() + (fileCount === 1 ? ' source file' : ' source files');
-  if (missing && missing === fileCount) return files + ' · line count unavailable';
+  if (missing && missing === fileCount) return [files, 'line count unavailable'];
 
   const unit = lines === 1 ? 'line' : 'lines';
-  return files + ' · ' + lines.toLocaleString() + (missing ? ' known ' : ' ') + unit;
+  return [files, lines.toLocaleString() + (missing ? ' known ' : ' ') + unit];
+}
+
+// Keep project totals in the sidebar when a folder has its own counts.
+function renderScanTotals(totals: CodeScanView['totals']) {
+  const missingAll = totals.missing > 0 && totals.files === totals.missing;
+  const lines = missingAll ? '—' : totals.lines.toLocaleString();
+  const linesLabel = totals.missing ? 'Known lines' : totals.lines === 1 ? 'Line' : 'Lines';
+
+  return /* HTML */ `
+    <dl class="scan-metrics" aria-label="Project source totals">
+      <div>
+        ${renderIcon('file')}
+        <dt>${totals.files === 1 ? 'Source file' : 'Source files'}</dt>
+        <dd>${totals.files.toLocaleString()}</dd>
+      </div>
+      <div>
+        ${renderIcon('code')}
+        <dt>${linesLabel}</dt>
+        <dd>${lines}</dd>
+      </div>
+      <div>
+        ${renderIcon('layers')}
+        <dt>${totals.visibleLanguages.length === 1 ? 'Language' : 'Languages'}</dt>
+        <dd>${totals.visibleLanguages.length.toLocaleString()}</dd>
+      </div>
+    </dl>
+  `;
+}
+
+// Show line shares for visible languages, with the full selection available to screen readers.
+function renderLanguageFilter(totals: CodeScanView['totals']) {
+  if (!totals.languages.length) return '<p>No source code found.</p>';
+  const languageList = totals.visibleLanguages.map(
+    // Keep the complete accessible list alphabetical regardless of rank.
+    (row) => row.language,
+  ).join(', ') || 'No languages selected';
+  const hiddenCount = totals.languages.length - totals.visibleLanguages.length;
+  const breakdown = renderLanguageBreakdown(totals);
+
+  return /* HTML */ `
+    <button
+      type="button"
+      class="scan-languages"
+      aria-labelledby="scan-languages-label"
+      aria-describedby="scan-language-selection"
+      aria-haspopup="dialog"
+      aria-controls="scan-languages-dialog"
+      title="Filter project languages"
+    >
+      <span id="scan-languages-label">
+        Languages
+        ${breakdown ? '<small>By lines</small>' : ''}
+        ${renderIcon('sliders')}
+      </span>
+      <span id="scan-language-selection">
+        ${breakdown}
+        <span id="scan-language-names">${escape(languageList)}</span>
+        ${hiddenCount ? /* HTML */ `
+          <span class="scan-language-hidden-count">
+            + ${hiddenCount.toLocaleString()} hidden
+          </span>
+        ` : ''}
+      </span>
+    </button>
+  `;
 }
 
 // Render the selected folder's contents and project-wide source totals.
@@ -216,67 +271,49 @@ export function renderCodeScan(
   { root, selected, totals }: CodeScanView, treeOptions: DirectoryNavigationOptions,
 ) {
   const { projectName, directoryUrl } = treeOptions;
-  const languageList = totals.visibleLanguages.map(
-    // Show the alphabetical language list in the sidebar.
-    (row) => row.language,
-  ).join(', ') || 'No languages selected';
-  const hiddenCount = totals.languages.length - totals.visibleLanguages.length;
+  const isRoot = root === selected;
 
   return /* HTML */ `
     <div class="workspace scan-workspace">
-      <aside class="sidebar" aria-label="Code Scan directories">
+      <aside class="sidebar" aria-label="Code scan directories">
         <div class="sidebar-heading">
-          <h2>Code Scan</h2>
+          ${renderSidebarToggle('Code scan')}
+          ${renderIcon('explorer')}
+          <h2>Code scan</h2>
         </div>
-        <div class="scan-summary" aria-label="Project source totals">
-          <span class="eyebrow">PROJECT TOTALS</span>
-          <dl>
-            <div><dt>Source files</dt><dd>${totals.files.toLocaleString()}</dd></div>
-            <div><dt>Lines</dt><dd>${totals.lines.toLocaleString()}</dd></div>
-          </dl>
-          ${totals.languages.length ? /* HTML */ `
-            <button
-              type="button"
-              class="scan-languages"
-              aria-labelledby="scan-languages-label"
-              aria-describedby="scan-language-selection"
-              aria-haspopup="dialog"
-              aria-controls="scan-languages-dialog"
-            >
-              <span id="scan-languages-label">Languages ${renderIcon('chevron')}</span>
-              <span id="scan-language-selection">
-                <span id="scan-language-names">${escape(languageList)}</span>
-                ${hiddenCount ? /* HTML */ `
-                  <span class="scan-language-hidden-count">
-                    + ${hiddenCount.toLocaleString()} hidden
-                  </span>
-                ` : ''}
-              </span>
-            </button>
-          ` : '<p>No source code found.</p>'}
+        ${renderDirectoryNavigation(root, selected.path, treeOptions)}
+        <p class="sidebar-description">Counts include source files in subdirectories.</p>
+        <div class="scan-summary">
+          ${isRoot ? '' : /* HTML */ `
+            <h3>Project totals</h3>
+            ${renderScanTotals(totals)}
+          `}
+          ${renderLanguageFilter(totals)}
           ${totals.missing ? /* HTML */ `
             <p>${totals.missing.toLocaleString()} ${totals.missing === 1 ? 'file' : 'files'}
               without line counts</p>
           ` : ''}
         </div>
-        <p class="sidebar-description">
-          Folder counts include source files in subdirectories.
-        </p>
-        ${renderDirectoryNavigation(root, selected.path, treeOptions)}
       </aside>
       <article class="scan-content">
-        <div class="content-heading">
-          <div>
-            ${CODE_SCAN_LABEL}
+        <header class="scan-overview">
+          <div class="scan-heading">
             ${renderDirectoryBreadcrumb(selected.path, projectName, directoryUrl)}
-            <p class="lead">${formatScanCounts(selected)}</p>
+            <button
+              type="button"
+              class="scan-note"
+              aria-haspopup="dialog"
+              aria-controls="scan-help-dialog"
+            >Runs locally without AI</button>
           </div>
-        </div>
+          ${isRoot ? renderScanTotals(totals)
+            : `<p class="lead">${formatScanCounts(selected).join(' · ')}</p>`}
+        </header>
         ${renderSubdirectories(selected.children, directoryUrl, formatScanCounts)}
         <section class="files-section">
           <div class="section-label">
             <h3>Files in this directory</h3>
-            <span>${selected.files.length} ${selected.files.length === 1 ? 'file' : 'files'}</span>
+            <span class="section-count">${selected.files.length.toLocaleString()}</span>
           </div>
           ${renderDirectoryFiles(selected)}
         </section>

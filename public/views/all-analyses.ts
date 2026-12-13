@@ -2,6 +2,7 @@ import type { BrowserProject, ProjectUrl } from '../browser-types.js';
 import { escapeHtml as escape, formatText } from '../content.js';
 import { formatAnalysisDate } from '../ui/analysis-controls.js';
 import { renderIcon } from '../ui/icons.js';
+import { renderAnalysisCollectionHeader } from '../ui/saved-analyses.js';
 import { getAnalysisEntries, type AnalysisEntry } from '../analysis-list.js';
 
 // Render a saved result with its type, last analysis date, and original detail link.
@@ -19,7 +20,9 @@ function renderAnalysisEntry(entry: AnalysisEntry, projectUrl: ProjectUrl) {
   return /* HTML */ `
     <li>
       <a class="analysis-list-entry" href="${projectUrl(entry.tab, entry.id)}">
-        <span class="analysis-list-icon">${renderIcon(entry.icon)}</span>
+        <span class="analysis-list-icon" data-kind="${entry.tab}">
+          ${renderIcon(entry.icon)}
+        </span>
         <div class="analysis-list-content">
           <div class="analysis-list-meta">
             <span class="analysis-type">${escape(entry.label)}</span>
@@ -39,12 +42,12 @@ export function renderAllAnalysesView(project: BrowserProject, projectUrl: Proje
   const entries = getAnalysisEntries(project);
 
   return /* HTML */ `
-    <article class="all-analyses">
-      <div class="all-analyses-heading">
-        <span class="eyebrow">ALL</span>
-        <h2>All analyses</h2>
-        <p>Diagrams and analyses, most recently analyzed first.</p>
-      </div>
+    <article class="all-analyses" aria-labelledby="collection-title">
+      ${renderAnalysisCollectionHeader(
+        'All analyses',
+        `${entries.length} saved ${entries.length === 1 ? 'result' : 'results'}, newest first.`,
+        'Search saved analyses',
+      )}
       ${
         entries.length
           ? /* HTML */ `

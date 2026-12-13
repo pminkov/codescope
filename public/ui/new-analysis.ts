@@ -1,5 +1,18 @@
 import { escapeHtml as escape } from '../content.js';
 import { ANALYSIS_TYPES, type AnalysisKind, type AnalysisType } from '../analysis-types.js';
+import { renderIcon } from './icons.js';
+
+// Let narrow screens keep the navigation within reach above the current result.
+export function renderSidebarToggle(title: string) {
+  return /* HTML */ `
+    <button
+      class="sidebar-toggle"
+      type="button"
+      aria-expanded="false"
+      aria-label="Toggle ${escape(title)} navigation"
+    >${renderIcon('chevron')}</button>
+  `;
+}
 
 // Offer New beside the sidebar title for types with independent saved results.
 export function renderAnalysisSidebarHeading(
@@ -12,6 +25,8 @@ export function renderAnalysisSidebarHeading(
 
   return /* HTML */ `
     <div class="sidebar-heading analysis-sidebar-heading">
+      ${renderSidebarToggle(title)}
+      ${renderIcon(type.icon)}
       <h2>${escape(title)}</h2>
       ${type.rerunTitle ? '' : /* HTML */ `
         <button

@@ -2,6 +2,7 @@ import {
   ANALYSIS_TYPES, getNewAnalysisAction, type AnalysisKind, type AnalysisType, type TabCounts,
 } from '../analysis-types.js';
 import { renderIcon } from '../ui/icons.js';
+import { renderAnalysisCollectionHeader } from '../ui/saved-analyses.js';
 
 // Align each type's creation, discovery, or rerun action beside its name.
 function renderAnalysisChoice(
@@ -14,7 +15,7 @@ function renderAnalysisChoice(
 
   return /* HTML */ `
     <li class="analysis-choice">
-      <span class="analysis-list-icon">${renderIcon(type.icon)}</span>
+      <span class="analysis-list-icon" data-kind="${kind}">${renderIcon(type.icon)}</span>
       <h3>${type.label}</h3>
       <button
         type="button"
@@ -35,8 +36,10 @@ function renderAnalysisChoice(
 // List every available analysis, including types that already have saved results.
 export function renderNewAnalysisView(counts: TabCounts, busy: boolean) {
   return /* HTML */ `
-    <article class="analysis-catalog" aria-labelledby="analysis-catalog-title">
-      <h2 id="analysis-catalog-title">Add Analysis</h2>
+    <article class="analysis-catalog" aria-labelledby="collection-title">
+      ${renderAnalysisCollectionHeader(
+        'Add Analysis', 'Choose what to explore in this project.', 'Find an analysis type',
+      )}
       <ul class="analysis-choice-list">
         ${(Object.keys(ANALYSIS_TYPES) as AnalysisKind[]).map(
           // Keep creation choices in their configured order.

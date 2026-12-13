@@ -85,9 +85,11 @@ test('static export selects one project, preserves the registry, and replaces op
     assert.doesNotMatch(html, /(?:src|href)="\//);
     assert.match(html, /href="#\/new-analysis"/);
     assert.match(html, /<details id="saved-analyses"/);
-    const menuModule = new URL('../public/ui/saved-analyses.js', import.meta.url);
-    assert.equal(await readFile(join(site, 'ui/saved-analyses.js'), 'utf8'),
-      await readFile(menuModule, 'utf8'));
+    assert.match(html, /<details id="project-picker"/);
+    for (const file of ['ui/saved-analyses.js', 'ui/picker.js']) {
+      const menuModule = new URL(`../public/${file}`, import.meta.url);
+      assert.equal(await readFile(join(site, file), 'utf8'), await readFile(menuModule, 'utf8'));
+    }
     assert.equal(await readFile(registryPath, 'utf8'), registry);
     assert.equal(await readFile(join(saved, 'citations.json'), 'utf8'), citations);
 
@@ -233,7 +235,9 @@ test('full-source export links uncited symbols to complete files and respects pr
     await symlink(join(root, 'excluded.js'), join(root, 'linked.js'));
 
     await runExport('--full-source');
-    for (const module of ['code-scan.js', 'views/code-scan.js', 'views/scan-languages.js']) {
+    for (const module of [
+      'code-scan.js', 'views/code-scan.js', 'views/scan-languages.js', 'ui/blueprint.js',
+    ]) {
       const served = new URL(`../public/${module}`, import.meta.url);
       assert.equal(await readFile(join(site, module), 'utf8'), await readFile(served, 'utf8'));
     }

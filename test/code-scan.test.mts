@@ -10,7 +10,9 @@ import { ProjectStore } from '../src/storage.mjs';
 import { CodeScanCache } from '../src/code-scan-cache.mjs';
 import { buildScanDirectoryView } from '../public/code-scan.js';
 import { renderCodeScan } from '../public/views/code-scan.js';
-import { renderScanLanguageRows, summarizeScanLanguages } from '../public/views/scan-languages.js';
+import {
+  renderLanguageBreakdown, renderScanLanguageRows, summarizeScanLanguages,
+} from '../public/views/scan-languages.js';
 import type {
   CodeScanInventory, CodeScanProject, DirectoryNode, FileNode, ScanProgress,
 } from '../shared/code-scan.js';
@@ -25,6 +27,27 @@ function folder(path: string, children: DirectoryNode['children']): DirectoryNod
   );
   return { path, name: path.split('/').at(-1) || 'Demo', type: 'directory', children, fileCount };
 }
+
+// Keep small language shares visible while limiting the project legend to five rows.
+test('the language bar ranks visible lines, escapes labels and groups the smallest shares', () => {
+  const languages = [
+    { language: 'C', lines: 1 }, { language: 'Java', lines: 10 },
+    { language: 'Python', lines: 20 }, { language: 'Ruby', lines: 5 },
+    { language: 'Elixir', lines: 2 }, { language: 'A<&>', lines: 9962 },
+  ].map(
+    // Give each language one fully measured file.
+    (row) => ({ ...row, files: 1, missing: 0 }),
+  );
+  const html = renderLanguageBreakdown({
+    languages, visibleLanguages: languages, lines: 10000, files: languages.length, missing: 0,
+  });
+
+  assert.equal(html.match(/class="language-row"/g)?.length, 5);
+  assert.match(html, /<span>A&lt;&amp;&gt;<\/span>\s*<span>99.6%<\/span>/);
+  assert.match(html, /<span>Other<\/span>\s*<span>&lt;0.1%<\/span>/);
+  assert.match(html, /<rect x="9997" width="3" height="1"/);
+  assert.doesNotMatch(html, /<span>Elixir<\/span>/);
+});
 
 // Read the scan attached to the first file of a single-file fixture.
 function firstFileScan(tree: DirectoryNode) {
@@ -321,8 +344,11 @@ test('Code Scan shows subtree counts, child folders, and direct files with their
   const content = (path: string) =>
     renderFolder(project, path).split('<article class="scan-content">')[1];
 
-  assert.match(content(''), /<p class="lead">5 source files · 10 lines<\/p>/);
-  assert.match(content('src'), /class="file-count">\s*3 source files · 6 lines/);
+  assert.match(content(''), /<dt>Source files<\/dt>\s*<dd>5<\/dd>/);
+  assert.match(content(''), /<dt>Lines<\/dt>\s*<dd>10<\/dd>/);
+  assert.match(content(''), /data-layout="grid" aria-pressed="true"/);
+  assert.match(content(''), /data-layout="list" aria-pressed="false"/);
+  assert.match(content('src'), /class="file-count">\s*<span>3 source files<\/span><span>6 lines/);
   assert.match(content('empty'), /0 source files · 0 lines/);
   assert.match(content('removed'), /<h2>Demo<\/h2>/);
   assert.match(content(''), /data-symbol="main"/);
@@ -379,8 +405,11 @@ test('Code Scan counts files and physical lines per language across directories'
     assert.match(html, /aria-controls="scan-languages-dialog"/);
     assert.match(html, /id="scan-language-names">C, Elixir, TypeScript</);
     assert.doesNotMatch(html, /scan-language-hidden-count/);
-    assert.match(html, /<dt>Source files<\/dt><dd>5<\/dd>/);
-    assert.match(html, /<dt>Lines<\/dt><dd>4<\/dd>/);
+    assert.match(html, /<dt>Source files<\/dt>\s*<dd>5<\/dd>/);
+    assert.match(html, /<dt>Known lines<\/dt>\s*<dd>4<\/dd>/);
+    assert.match(html, /class="language-bar"\s*viewBox="0 0 4 1"/);
+    assert.match(html, /<span>TypeScript<\/span>\s*<span>100.0%<\/span>/);
+    assert.match(html, /<span>C<\/span>\s*<span>—<\/span>/);
   }
   const totals = summarizeScanLanguages(scan.directories);
   assert.deepEqual(totals.languages, [
@@ -444,6 +473,7 @@ test('Code Scan can restore hidden languages after clearing every selection', ()
   const emptyHtml = renderCodeScan(empty, options);
   assert.match(emptyHtml, /aria-controls="scan-languages-dialog"/);
   assert.match(emptyHtml, /id="scan-language-names">No languages selected</);
+  assert.doesNotMatch(emptyHtml, /class="language-bar"/);
   assert.match(emptyHtml, /class="scan-language-hidden-count">\s*\+ 2 hidden/);
 
   hiddenLanguages.delete('JavaScript');
@@ -492,7 +522,8 @@ test('Code Scan renderer escapes content and exposes accessible directory and so
   assert.doesNotMatch(empty, /aria-controls="scan-languages-dialog"/);
   assert.match(html.trimStart(), /^<div class="workspace scan-workspace">/);
   for (const view of [html, empty]) {
-    assert.match(view, /<h2>Code Scan<\/h2>/);
+    assert.match(view, /aria-label="Toggle Code scan navigation"/);
+    assert.match(view, /<aside\b[^>]*>[\s\S]*?<h2>Code scan<\/h2>/);
     const article = requireValue(view.match(/<article\b[^>]*>([\s\S]*?)<\/article>/))[1];
     assert.doesNotMatch(article, />\s*Rescan\s*</);
     assert.match(

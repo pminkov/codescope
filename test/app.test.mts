@@ -3376,13 +3376,17 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
     assert.equal(page.status, 200, path);
     const pageText = await page.text();
     assert.match(pageText, /CodeScope/);
+    assert.match(pageText, /<details id="project-picker"/);
+    assert.match(pageText, /aria-controls="project-picker-results"/);
+    assert.match(pageText, /id="project-picker-results"\s+role="listbox"/);
     const nav = requireValue(pageText.match(/<nav class="tabs"[^>]*>([\s\S]*?)<\/nav>/))[1];
-    const controls = Array.from(nav.matchAll(/id="(tab-[a-z-]+|saved-analyses)"/g),
-      // Keep Saved immediately after the creation link on every route.
+    const controls = Array.from(nav.matchAll(/id="(scan-link|tab-[a-z-]+|saved-analyses)"/g),
+      // Keep project navigation before the creation action on every route.
       ([, id]) => id);
-    assert.deepEqual(controls, ['tab-new-analysis', 'saved-analyses']);
+    assert.deepEqual(controls, ['scan-link', 'saved-analyses', 'tab-new-analysis']);
+    assert.match(nav, /Code Scan\s*<\/a>/);
     assert.match(nav, /Add Analysis\s*<\/a>/);
-    assert.match(nav, /<summary aria-controls="saved-analyses-menu">\s*Saved/);
+    assert.match(nav, /<summary aria-controls="saved-analyses-menu">[\s\S]*?Saved/);
     assert.match(nav, /class="count" id="saved-analyses-count">0<\/span>/);
     assert.doesNotMatch(pageText, /Refresh index|Analyze project|id="refresh"|id="analyze-project"/);
     assert.equal((await fetch(`${base}${path}`, { method: 'HEAD' })).status, 200);

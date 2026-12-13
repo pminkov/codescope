@@ -78,17 +78,66 @@ function renderScanLanguageRow(
 }
 
 // Rank languages by measured lines, keeping unavailable counts below measured zeroes.
-export function renderScanLanguageRows(
-  languages: ScanLanguageRow[],
-  hiddenLanguages?: ReadonlySet<string>,
-) {
+function rankScanLanguages(languages: ScanLanguageRow[]) {
   // Stable sorting preserves alphabetical order for equal line counts.
-  const ranked = [...languages].sort((left, right) => {
+  return [...languages].sort((left, right) => {
     const leftLines = left.missing === left.files ? -1 : left.lines;
     const rightLines = right.missing === right.files ? -1 : right.lines;
     return rightLines - leftLines;
   });
-  return ranked.map(
+}
+
+// Limit the legend in large repositories and keep the full breakdown in the filter dialog.
+export function renderLanguageBreakdown(totals: ReturnType<typeof summarizeScanLanguages>) {
+  const { visibleLanguages, lines } = totals;
+  if (!lines) return '';
+  const MAX_ROWS = 5;
+  const ranked = rankScanLanguages(visibleLanguages);
+  const rows = ranked.slice(0, MAX_ROWS);
+  if (ranked.length > MAX_ROWS) {
+    const other = { language: 'Other', lines: 0, files: 0, missing: 0 };
+    for (const row of ranked.slice(MAX_ROWS - 1)) {
+      other.lines += row.lines;
+      other.files += row.files;
+      other.missing += row.missing;
+    }
+    rows[MAX_ROWS - 1] = other;
+  }
+
+  let start = 0;
+  const segments = [];
+  const legend = [];
+  for (const row of rows) {
+    const share = row.lines / lines * 100;
+    const value = row.missing === row.files ? '—' :
+      share > 0 && share < 0.1 ? '&lt;0.1%' : share.toFixed(1) + '%';
+    segments.push(`<rect x="${start}" width="${row.lines}" height="1"/>`);
+    legend.push(/* HTML */ `
+      <span class="language-row">
+        <span>${escapeHtml(row.language)}</span>
+        <span>${value}</span>
+      </span>
+    `);
+    start += row.lines;
+  }
+
+  return /* HTML */ `
+    <svg
+      class="language-bar"
+      viewBox="0 0 ${lines} 1"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >${segments.join('')}</svg>
+    <span class="language-legend">${legend.join('')}</span>
+  `;
+}
+
+// Keep the filter dialog ordered like the project breakdown, including hidden languages.
+export function renderScanLanguageRows(
+  languages: ScanLanguageRow[],
+  hiddenLanguages?: ReadonlySet<string>,
+) {
+  return rankScanLanguages(languages).map(
     // Mirror the current selection when opening or refreshing the dialog.
     (row) => renderScanLanguageRow(row, !hiddenLanguages?.has(row.language)),
   ).join('');
