@@ -1906,20 +1906,8 @@ body:has(.empty-analysis) #ask-widget { display: none; }
   font-size: .9375rem;
   scroll-margin-top: 20px;
 }
-.drill-trail:has(.drill-up) { flex-basis: 100%; }
 .drill-trail > a:first-child { margin-inline-start: -8px; }
 .drill-step { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
-.drill-trail .drill-up {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-inline-start: auto;
-  margin-inline-end: -8px;
-  color: var(--accent);
-  font-size: .875rem;
-  font-weight: 550;
-}
-.drill-trail .drill-up .icon { transform: rotate(-90deg); }
 .drill-workspace .diagram-legend { margin-inline-start: auto; }
 .drill-workspace .diagram-legend .oauth-dot {
   width: 20px;

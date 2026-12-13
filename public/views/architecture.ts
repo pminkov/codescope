@@ -167,12 +167,10 @@ export function renderArchitectureView(
   `;
 }
 
-// Keep every ancestor addressable, with a direct route up even on a bookmarked deep view.
+// Link the overview and every ancestor, even when opening a deep bookmark.
 function renderDrillTrail(level: ArchitectureDrillLevel, projectUrl: ProjectUrl) {
   const { id, trail, current } = level;
   const overview = projectUrl('architecture-drill', id);
-  const parent = current?.parentId ? projectUrl('architecture-drill', `${id}/${current.parentId}`)
-    : overview;
   return /* HTML */ `
     <nav class="area-breadcrumb drill-trail" aria-label="Architecture hierarchy">
       <a href="${overview}" ${current ? '' : 'aria-current="page"'}>Overview</a>
@@ -188,9 +186,6 @@ function renderDrillTrail(level: ArchitectureDrillLevel, projectUrl: ProjectUrl)
           </span>
         `,
       ).join('')}
-      ${current ? /* HTML */ `
-        <a class="drill-up" href="${parent}">${renderIcon('arrow')} Up one level</a>
-      ` : ''}
     </nav>
   `;
 }

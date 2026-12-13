@@ -57,7 +57,7 @@ test('Architecture Drill isolates each diagram and links every ancestor', () => 
     assert.equal(html.match(/aria-label="Architecture hierarchy"/g)?.length, 1);
     const caption = html.match(/<figcaption[^>]*>([\s\S]*?)<\/figcaption>/)?.[1] ?? '';
     assert.match(caption, /aria-label="Architecture hierarchy"/);
-    assert.doesNotMatch(caption, /\d+ components?\b|Select an arrow for details/);
+    assert.doesNotMatch(caption, /\d+ components?\b|Select an arrow for details|Up one level/);
     return caption;
   };
 
@@ -68,9 +68,11 @@ test('Architecture Drill isolates each diagram and links every ancestor', () => 
   assert.match(overview, /href="#\/architecture-drill\/saved\/server"/);
   assert.match(overview, /Explore 2 components inside Local server/);
   assert.match(overview, /View details for Command line/);
-  assert.doesNotMatch(overview, /Analysis jobs|Saves results|Up one level/);
+  assert.doesNotMatch(overview, /Analysis jobs|Saves results/);
   assert.equal(renderLevel('missing'), overview);
-  assert.match(renderLevel('server'), /class="drill-up" href="#\/architecture-drill\/saved"/);
+  assert.match(
+    diagramHeader(renderLevel('server')), /href="#\/architecture-drill\/saved"\s*>Overview/,
+  );
 
   const deep = renderLevel('snapshot');
   const header = diagramHeader(deep);
@@ -79,7 +81,6 @@ test('Architecture Drill isolates each diagram and links every ancestor', () => 
   for (const id of ['server', 'jobs', 'worker', 'snapshot'])
     assert.ok(header.includes(`href="#/architecture-drill/saved/${id}"`));
   assert.match(header, /aria-current="page"\s*>Source snapshot/);
-  assert.match(header, /class="drill-up" href="#\/architecture-drill\/saved\/worker"/);
   assert.match(deep, /Collects files for the assistant/);
   assert.match(deep, /data-citation-id="main"/);
   assert.match(deep, /data-analysis-kind="architecture-drill"/);
@@ -92,7 +93,7 @@ test('Architecture Drill isolates each diagram and links every ancestor', () => 
 
   const leaf = renderLevel('scanner');
   assert.match(
-    diagramHeader(leaf), /class="drill-up" href="#\/architecture-drill\/saved\/snapshot"/,
+    diagramHeader(leaf), /href="#\/architecture-drill\/saved\/snapshot"\s*>Source snapshot/,
   );
   assert.doesNotMatch(leaf, /graph-canvas|Select an arrow/);
 
