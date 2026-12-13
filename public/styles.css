@@ -1920,8 +1920,7 @@ body:has(.empty-analysis) #ask-widget { display: none; }
   font-weight: 550;
 }
 .drill-trail .drill-up .icon { transform: rotate(-90deg); }
-.drill-count { margin-inline-end: auto; font-weight: 550; }
-.drill-workspace .diagram-legend { row-gap: 6px; }
+.drill-workspace .diagram-legend { margin-inline-start: auto; }
 .drill-workspace .diagram-legend .oauth-dot {
   width: 20px;
   height: 0;

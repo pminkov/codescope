@@ -57,11 +57,12 @@ test('Architecture Drill isolates each diagram and links every ancestor', () => 
     assert.equal(html.match(/aria-label="Architecture hierarchy"/g)?.length, 1);
     const caption = html.match(/<figcaption[^>]*>([\s\S]*?)<\/figcaption>/)?.[1] ?? '';
     assert.match(caption, /aria-label="Architecture hierarchy"/);
+    assert.doesNotMatch(caption, /\d+ components?\b|Select an arrow for details/);
     return caption;
   };
 
   const overview = renderLevel();
-  assert.match(diagramHeader(overview), /Overview[\s\S]*3 components/);
+  assert.match(diagramHeader(overview), /aria-current="page">Overview/);
   assert.equal(overview.match(/id="graph-node-/g)?.length, 3);
   assert.equal(overview.match(/data-architecture-edge/g)?.length, 2);
   assert.match(overview, /href="#\/architecture-drill\/saved\/server"/);
@@ -74,7 +75,7 @@ test('Architecture Drill isolates each diagram and links every ancestor', () => 
   const deep = renderLevel('snapshot');
   const header = diagramHeader(deep);
   assert.match(header, /Overview[\s\S]*Local server[\s\S]*Analysis jobs[\s\S]*Worker/);
-  assert.match(header, /2 components[\s\S]*Select an arrow for details/);
+  assert.doesNotMatch(header, /diagram-legend/);
   for (const id of ['server', 'jobs', 'worker', 'snapshot'])
     assert.ok(header.includes(`href="#/architecture-drill/saved/${id}"`));
   assert.match(header, /aria-current="page"\s*>Source snapshot/);
@@ -95,6 +96,8 @@ test('Architecture Drill isolates each diagram and links every ancestor', () => 
   );
   assert.doesNotMatch(leaf, /graph-canvas|Select an arrow/);
 
+  drill.edges[0].inferred = true;
+  assert.match(diagramHeader(renderLevel()), /Redirect or inferred connection/);
   drill.nodes[0].title = '<img src=x>';
   assert.match(renderLevel('snapshot'), /&lt;img src=x&gt;/);
   assert.doesNotMatch(renderLevel('snapshot'), /<img/);

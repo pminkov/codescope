@@ -361,12 +361,11 @@ function renderArchitectureGraphEdge(
   `;
 }
 
-// Keep navigation, component count and arrow guidance together in the diagram header.
+// Show the diagram title or drill navigation alongside the relevant connection legend.
 function renderDiagramCaption(
   project: BrowserProject, graph: Architecture | ArchitectureDrillLevel, projectUrl: ProjectUrl,
 ) {
   if ('trail' in graph) {
-    const count = graph.nodes.length;
     const dashed = graph.edges.some(
       // Redirects and inferred connections use the same dashed path.
       (edge) => edge.inferred || edge.kind === 'redirect',
@@ -374,13 +373,9 @@ function renderDiagramCaption(
     return /* HTML */ `
       <figcaption id="system-caption">
         ${renderDrillTrail(graph, projectUrl)}
-        <span class="drill-count">${count} ${count === 1 ? 'component' : 'components'}</span>
-        ${graph.edges.length ? /* HTML */ `
+        ${dashed ? /* HTML */ `
           <span class="diagram-legend">
-            ${dashed ? /* HTML */ `
-              <span><i class="oauth-dot"></i>Redirect or inferred connection</span>
-            ` : ''}
-            <span>Select an arrow for details</span>
+            <span><i class="oauth-dot"></i>Redirect or inferred connection</span>
           </span>
         ` : ''}
       </figcaption>
