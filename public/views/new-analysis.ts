@@ -1,5 +1,5 @@
 import {
-  ANALYSIS_TYPES, type AnalysisKind, type AnalysisType, type TabCounts,
+  ANALYSIS_TYPES, getNewAnalysisAction, type AnalysisKind, type AnalysisType, type TabCounts,
 } from '../analysis-types.js';
 import { renderIcon } from '../ui/icons.js';
 
@@ -7,7 +7,8 @@ import { renderIcon } from '../ui/icons.js';
 function renderAnalysisChoice(
   kind: AnalysisKind, type: AnalysisType, count: number | undefined, busy: boolean,
 ) {
-  const rerun = Boolean(count && type.rerunTitle);
+  const action = getNewAnalysisAction(type, 'new-analysis', count);
+  const rerun = action === 'rerun';
   const actionLabel = rerun ? `Rerun ${type.savedName}` : type.title;
   const buttonText = rerun ? 'Rerun' : type.shortAction || 'New';
 
@@ -21,7 +22,7 @@ function renderAnalysisChoice(
         data-new-analysis="${kind}"
         aria-label="${actionLabel}"
         aria-describedby="choice-description-${kind}"
-        ${type.field || rerun ? 'aria-haspopup="dialog" aria-controls="new-analysis-dialog"' : ''}
+        ${action === 'run' ? '' : 'aria-haspopup="dialog" aria-controls="new-analysis-dialog"'}
         ${busy ? 'disabled' : ''}
       >
         ${buttonText}

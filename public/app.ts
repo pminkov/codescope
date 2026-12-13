@@ -68,7 +68,8 @@ import { setupSequenceZoom, type SequenceZoomPreference } from './sequence-diagr
 import { routeGraphEdges, type RoutedGraph } from './graph-routing.js';
 import {
   ANALYSIS_TYPES, DEFAULT_PROJECT_TAB, MAX_ANALYSIS_TITLE_LENGTH, PROJECT_TABS, getProjectTabCounts,
-  isAnalysisKind, isProjectTab, type AnalysisKind, type ProjectTab, type TabCounts,
+  getNewAnalysisAction, isAnalysisKind, isProjectTab, type AnalysisKind, type ProjectTab,
+  type TabCounts,
 } from './analysis-types.js';
 import { buildScanDirectoryView } from './code-scan.js';
 import { renderCodeScan } from './views/code-scan.js';
@@ -2586,7 +2587,7 @@ function restoreAnalysisDraft(input: HTMLTextAreaElement, id: string, kind: Anal
   });
 }
 
-// Start the first inventory directly or open its confirmation or the scoped prompt.
+// Open the configured prompt or confirmation before starting an analysis.
 function chooseNewAnalysis(kind?: string) {
   const { id, tab } = currentRoute();
   if (!id || !isAnalysisKind(kind) || (tab !== 'new-analysis' && tab !== kind)) return;
@@ -2594,7 +2595,7 @@ function chooseNewAnalysis(kind?: string) {
     id !== data.id) return;
 
   const type = ANALYSIS_TYPES[kind];
-  if (!type.field && (!type.rerunTitle || !getProjectTabCounts(data)[kind])) {
+  if (getNewAnalysisAction(type, tab, getProjectTabCounts(data)[kind]) === 'run') {
     runAnalysisAction('run', kind);
     return;
   }

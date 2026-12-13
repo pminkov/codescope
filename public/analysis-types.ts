@@ -18,7 +18,8 @@ export interface AnalysisType {
   placeholder?: string;
   optionalHint?: string;
   submit?: string;
-  shortAction?: string;
+  confirmation?: string;
+  shortAction?: 'Discover' | 'Run';
   savedName?: string;
   rerunTitle?: string;
 }
@@ -72,6 +73,8 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     label: 'Classes', icon: 'classes', collection: 'classAnalyses',
     description: 'Discover classes and pin the ones you want to explore in a UML diagram.',
     title: 'Discover classes',
+    confirmation: 'CodeScope will find classes and their relationships across the ' +
+      'whole project. Your saved catalogs and diagrams will stay unchanged.',
     shortAction: 'Discover',
   },
   endpoints: {
@@ -104,6 +107,8 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     label: 'Database', icon: 'database', collection: 'databaseAnalyses',
     description: 'Find databases and tables in the code, with types and explanations for fields.',
     title: 'Discover databases',
+    confirmation: 'CodeScope will look for databases, tables, and collections across the ' +
+      'whole project. Your saved database analyses will stay unchanged.',
     shortAction: 'Discover',
   },
   flows: {
@@ -133,6 +138,14 @@ export const MAX_ANALYSIS_TITLE_LENGTH = 120;
 export const PROJECT_TABS: ProjectTab[] = [
   'new-analysis', DEFAULT_PROJECT_TAB, ...Object.keys(ANALYSIS_TYPES) as AnalysisKind[], 'all',
 ];
+
+// Only explicit Discover and Run buttons on Add Analysis can skip the dialog.
+export function getNewAnalysisAction(type: AnalysisType, tab: ProjectTab, count = 0) {
+  if (type.field) return 'prompt';
+  if (type.rerunTitle && count) return 'rerun';
+  if (tab === 'new-analysis' && type.shortAction) return 'run';
+  return 'confirm';
+}
 
 // Narrow dynamic route or form values to configured analysis kinds.
 export function isAnalysisKind(kind: string | undefined): kind is AnalysisKind {

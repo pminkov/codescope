@@ -19,7 +19,8 @@ export function renderAnalysisSidebarHeading(
           class="button primary"
           data-new-analysis="${kind}"
           aria-label="${escape(label)}"
-          ${type.field ? 'aria-haspopup="dialog" aria-controls="new-analysis-dialog"' : ''}
+          aria-haspopup="dialog"
+          aria-controls="new-analysis-dialog"
           ${busy ? 'disabled' : ''}
         >
           New
@@ -60,16 +61,17 @@ function renderSavedAnalysisChoice(name?: string, url?: string) {
   `;
 }
 
-// Share the dialog shell between scoped prompts and project-wide rerun confirmations.
+// Share the dialog shell between scoped prompts, new catalogs, and inventory reruns.
 export function renderNewAnalysisFormContent(
   kind: AnalysisKind, projectName: string, savedUrl?: string,
 ) {
   const type = ANALYSIS_TYPES[kind];
-  const title = type.field ? type.title : `Run the ${type.savedName} again?`;
-  const body = type.field ? renderAnalysisPrompt(type) : renderSavedAnalysisChoice(
-    type.savedName, savedUrl,
-  );
-  const submit = type.field ? type.submit : 'Yes, run again';
+  const rerun = Boolean(type.rerunTitle);
+  const title = rerun ? `Run the ${type.savedName} again?` : type.title;
+  const body = type.field ? renderAnalysisPrompt(type)
+    : rerun ? renderSavedAnalysisChoice(type.savedName, savedUrl)
+    : `<p>${escape(type.confirmation ?? type.description)}</p>`;
+  const submit = rerun ? 'Yes, run again' : type.submit ?? 'Start analysis';
 
   return /* HTML */ `
     <div class="source-heading">
@@ -90,7 +92,7 @@ export function renderNewAnalysisFormContent(
     </div>
     <div class="action-dialog-buttons">
       <button type="button" class="button" data-close-new-analysis ${type.field ? '' : 'autofocus'}>
-        ${type.field ? 'Cancel' : 'No'}
+        ${rerun ? 'No' : 'Cancel'}
       </button>
       <button type="submit" class="button primary">${submit}</button>
     </div>

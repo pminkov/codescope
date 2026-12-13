@@ -10,7 +10,7 @@ import {
 import { renderSavedAnalysisLabel, renderSavedAnalysisLinks } from '../public/ui/saved-analyses.js';
 import { renderNewAnalysisView } from '../public/views/new-analysis.js';
 import {
-  ANALYSIS_TYPES, getProjectTabCounts, type AnalysisKind, type ProjectTab,
+  ANALYSIS_TYPES, getNewAnalysisAction, getProjectTabCounts, type AnalysisKind, type ProjectTab,
 } from '../public/analysis-types.js';
 import type { Architecture, ClassAnalysis, DirectoryProject, Flow, Sequence }
   from '../public/browser-types.js';
@@ -139,14 +139,14 @@ test('Add Analysis lists aligned actions with plain New buttons for scoped resul
   }
 });
 
-// Keep New beside the sidebar title for analyses that save independent results.
-test('analysis sidebars offer New for types that can save another result', () => {
+// Every sidebar New must open a dialog, even for analyses without a prompt field.
+test('New always opens a dialog for analyses that can save another result', () => {
   for (const kind of Object.keys(ANALYSIS_TYPES) as AnalysisKind[]) {
-    const { field, rerunTitle, label } = ANALYSIS_TYPES[kind];
+    const type = ANALYSIS_TYPES[kind];
     for (const busy of [false, true]) {
-      const html = renderAnalysisSidebarHeading(kind, label, { busy });
+      const html = renderAnalysisSidebarHeading(kind, type.label, { busy });
       assert.doesNotMatch(renderAnalysisControls(kind, 'saved', { busy }), /data-new-analysis/);
-      if (rerunTitle) {
+      if (type.rerunTitle) {
         assert.doesNotMatch(html, /data-new-analysis/);
         continue;
       }
@@ -156,9 +156,45 @@ test('analysis sidebars offer New for types that can save another result', () =>
       );
       assert.match(html, /<\/h2>\s*<button/);
       assert.ok(button.includes(`data-new-analysis="${kind}"`));
-      assert.equal(button.includes('aria-controls="new-analysis-dialog"'), Boolean(field));
+      assert.match(button, /aria-haspopup="dialog"/);
+      assert.match(button, /aria-controls="new-analysis-dialog"/);
       assert.equal(/\bdisabled\b/.test(button), busy);
     }
+
+    if (type.rerunTitle) continue;
+    for (const count of [0, 1]) {
+      const expected = type.field ? 'prompt' : 'confirm';
+      assert.equal(getNewAnalysisAction(type, kind, count), expected, kind);
+      if (!type.shortAction)
+        assert.equal(getNewAnalysisAction(type, 'new-analysis', count), expected, kind);
+    }
+  }
+});
+
+// A missing input field or custom message must never opt a new type into one-click jobs.
+test('analysis types default to confirmation when New has no prompt', () => {
+  const type = { label: 'Example', icon: 'file', description: 'Inspect files.', title: 'Example' };
+  assert.equal(getNewAnalysisAction(type, 'new-analysis'), 'confirm');
+  assert.equal(getNewAnalysisAction(type, 'database', 1), 'confirm');
+});
+
+// Discovery from New creates a separate result only after confirmation.
+test('Classes and Database confirm discovery without replacing saved results', () => {
+  for (const [kind, title, saved] of [
+    ['classes', 'Discover classes', 'saved catalogs and diagrams'],
+    ['database', 'Discover databases', 'saved database analyses'],
+  ] as const) {
+    for (const count of [0, 1])
+      assert.equal(getNewAnalysisAction(ANALYSIS_TYPES[kind], 'new-analysis', count), 'run');
+
+    const form = renderNewAnalysisFormContent(kind, 'Demo <&>');
+    assert.match(form, /Demo &lt;&amp;&gt;/);
+    assert.ok(form.includes(`id="new-analysis-title">${title}</h2>`));
+    assert.match(form, /whole project/);
+    assert.ok(form.includes(saved));
+    assert.doesNotMatch(form, /<textarea|replace|run again|undefined/);
+    assert.match(form, /type="button"[^>]*data-close-new-analysis autofocus>\s*Cancel\s*</);
+    assert.match(form, /type="submit"[^>]*>Start analysis</);
   }
 });
 
