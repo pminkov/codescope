@@ -13,6 +13,7 @@ interface JobAnalysisTarget {
 
 const RESULT_TABS = {
   architecture: ['architectures', 'architecture'],
+  'architecture-drill': ['architectureDrills', 'architecture-drill'],
   classes: ['classAnalyses', 'classes'],
   flow: ['flows', 'flows'],
   nouns: ['nounAnalyses', 'nouns'],

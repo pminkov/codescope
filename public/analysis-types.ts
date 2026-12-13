@@ -3,7 +3,7 @@ import type { ProjectView } from '../shared/project.js';
 
 export type AnalysisKind =
   'areas' | 'presentations' | 'nouns' | 'sequences' | 'architecture' | 'endpoints' | 'flows' |
-  'json-schemas' | 'disk-layout' | 'database' | 'classes' | 'directories';
+  'architecture-drill' | 'json-schemas' | 'disk-layout' | 'database' | 'classes' | 'directories';
 export type ProjectTab = AnalysisKind | 'new-analysis' | 'code-scan' | 'all';
 export type TabCounts = Partial<Record<ProjectTab, number>>;
 
@@ -70,6 +70,16 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     optionalHint: 'Leave blank to diagram the whole project.',
     submit: 'Generate diagram',
   },
+  'architecture-drill': {
+    label: 'Architecture Drill', icon: 'layers', collection: 'architectureDrills',
+    description: 'Open a component to explore its parts and their connections one level at a time.',
+    title: 'New architecture drill',
+    field: 'question',
+    promptLabel: 'Architecture question',
+    placeholder: 'Describe the system or component you want to explore.',
+    optionalHint: 'Leave blank to diagram the whole project.',
+    submit: 'Generate drill',
+  },
   classes: {
     label: 'Classes', icon: 'classes', collection: 'classAnalyses',
     description: 'Discover classes and pin the ones you want to explore in a UML diagram.',
@@ -132,7 +142,7 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
 
 export const DEFAULT_PROJECT_TAB = 'code-scan';
 export const RENAMABLE_ANALYSIS_KINDS = new Set<string>([
-  'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'classes',
+  'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'architecture-drill', 'classes',
   'json-schemas', 'disk-layout', 'database', 'flows',
 ]);
 export const MAX_ANALYSIS_TITLE_LENGTH = 120;

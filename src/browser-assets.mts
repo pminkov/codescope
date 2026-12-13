@@ -12,6 +12,7 @@ export const ASSETS = {
   '/job-progress.js': ['job-progress.js', 'text/javascript'],
   '/sequence-diagram.js': ['sequence-diagram.js', 'text/javascript'],
   '/graph-routing.js': ['graph-routing.js', 'text/javascript'],
+  '/hierarchy.js': ['hierarchy.js', 'text/javascript'],
   '/analysis-list.js': ['analysis-list.js', 'text/javascript'],
   '/analysis-types.js': ['analysis-types.js', 'text/javascript'],
   '/code-scan.js': ['code-scan.js', 'text/javascript'],

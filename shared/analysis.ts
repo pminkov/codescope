@@ -96,6 +96,7 @@ export type ClassDiagramAction = 'pin' | 'remove-class' | 'remove-relationship' 
 
 export interface AnalysisCollections {
   architectures: SavedAnalysis<'architecture'>[];
+  architectureDrills: SavedAnalysis<'architecture-drill'>[];
   classAnalyses: SavedAnalysis<'classes'>[];
   flows: SavedAnalysis<'flow'>[];
   nounAnalyses: SavedAnalysis<'nouns'>[];

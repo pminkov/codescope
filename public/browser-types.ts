@@ -50,6 +50,7 @@ export type Flow = Omit<FlowResult, 'phases'> & {
   phases: (Omit<FlowResult['phases'][number], 'steps'> & { steps: FlowStep[] })[];
 };
 export type AreaAnalysis = ProjectView['areaAnalyses'][number];
+export type ArchitectureDrill = ProjectView['architectureDrills'][number];
 export type NounAnalysis = ProjectView['nounAnalyses'][number];
 export type Sequence = ProjectView['sequences'][number];
 export type Endpoints = ProjectView['endpointAnalyses'][number];

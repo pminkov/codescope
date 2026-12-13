@@ -60,6 +60,8 @@ const SNAPSHOT_MANIFEST_PATH = new RegExp(
 const DATABASE_SCHEMA_EXTENSION = /\.(?:sql|cql|prisma)$/i;
 const DATABASE_DEFINITION_PATH = /(^|\/)(db|database|migrations?|schemas?|models?|entities)[./_-]/i;
 const DATABASE_LITERAL_FIELDS = new Set(['name', 'type']);
+const MAX_DRILL_COMPONENTS_PER_VIEW = 8;
+const MAX_DRILL_CONNECTIONS_PER_VIEW = 12;
 export const DEFAULT_CODEX = process.env.CODESCOPE_CODEX_BIN || 'codex';
 
 export const DEFAULT_CLAUDE = process.env.CODESCOPE_CLAUDE_BIN || 'claude';
@@ -265,6 +267,7 @@ export async function createSnapshot(
 function analysisHistory(understanding: Partial<ProjectUnderstanding>) {
   const groups: Record<string, SavedResult[]> = {
     architecture: understanding.architectures || [],
+    'architecture-drill': understanding.architectureDrills || [],
     classes: understanding.classAnalyses || [],
     nouns: understanding.nounAnalyses || [],
     areas: understanding.areaAnalyses || [],
@@ -481,6 +484,30 @@ export function buildAnalysisTask(stage: AnalysisStage, feature?: string | null)
       'explain the basis for the inference in the edge description.',
       'A directory without runnable code can have a simple document/data node with no edges.',
     ].join(' '),
+    'architecture-drill': [
+      feature
+        ? `Build a hierarchical architecture diagram for this question: ${JSON.stringify(feature)}.`
+        : 'Build a hierarchical architecture diagram for the whole project.',
+      'Start with a few major components and their most important interactions. Opening a',
+      'component replaces the diagram with just its immediate children and their connections.',
+      'Break substantial components into smaller cooperating parts. Aim for 2–5 boxes per',
+      'view and usually 2–4 levels. Go deeper only when it clarifies a complex component.',
+      'Stop at cohesive units. Avoid single-child wrappers and artificial subdivisions.',
+      'Use a flat nodes array with globally unique IDs. Set parentId to null for top-level',
+      'components and to the enclosing node ID for each child. No cycles or missing parents.',
+      `Limit each view, including the overview, to ${MAX_DRILL_COMPONENTS_PER_VIEW} boxes`,
+      `and ${MAX_DRILL_CONNECTIONS_PER_VIEW} arrows. Use at most 100 nodes in total.`,
+      'Connect distinct siblings only (same parentId). For interactions across branches,',
+      'draw a single arrow between the enclosing siblings at their shared level. For example,',
+      'if a web client calls a handler inside the API, connect the client to the API.',
+      'Use parentId alone for containment. Combine repeated calls into one directed edge.',
+      'Give each node a short title, a kind and a concise description of its responsibility.',
+      'Give each edge a short label and explain what passes between the components and why.',
+      'Cite implementation evidence for every component and connection. Mark uncertain',
+      'connections inferred and explain the basis. Exclude unit tests, mocks and fixtures',
+      'unless explicitly requested. If the requested system is absent, return empty nodes',
+      'and edges and describe what you inspected and any limits on coverage.',
+    ].join(' '),
     classes: [
       'Inventory the classes defined in this project, including isolated and nested classes.',
       'Search the available implementation files systematically and cite each declaration.',
@@ -607,6 +634,75 @@ function validateDatabaseNames(entries: readonly { name: string }[], scope: stri
   }
 }
 
+// Check parent chains independently of result order, including cycles detached from any root.
+function validateHierarchy(
+  entries: { id: string; parentId: string | null }[], kind: 'areas' | 'architecture-drill',
+) {
+  const parents = new Map<string, string | null>();
+  const siblings = new Map<string | null, number>();
+  const label = kind === 'areas' ? 'Area' : 'Architecture component';
+  for (const { id, parentId } of entries) {
+    if (parents.has(id)) throw new Error(`${label} IDs must be unique.`);
+    parents.set(id, parentId);
+    siblings.set(parentId, (siblings.get(parentId) || 0) + 1);
+  }
+
+  for (const { id } of entries) {
+    const visited = new Set<string>();
+    let current: string | null = id;
+    while (current !== null) {
+      if (visited.has(current)) throw new Error(`${label}s cannot contain cycles.`);
+      visited.add(current);
+      if (kind === 'areas' && visited.size > 3)
+        throw new Error('Areas support at most three levels.');
+      const parent = parents.get(current);
+      if (parent === undefined) throw new Error(`${label} points to an unknown parent.`);
+      current = parent;
+    }
+  }
+
+  for (const [parent, count] of siblings) {
+    if (kind === 'areas' && (count > 10 || parent !== null && count < 2))
+      throw new Error('Area breakdowns need 2–10 boxes, or one root for a tiny project.');
+    if (kind === 'architecture-drill' && count > MAX_DRILL_COMPONENTS_PER_VIEW)
+      throw new Error(`A drill view can contain at most ${MAX_DRILL_COMPONENTS_PER_VIEW} boxes.`);
+  }
+
+  return parents;
+}
+
+// Validate ordinary diagrams and each group of siblings in a drill.
+function validateArchitecture(
+  { stage, value }: Extract<NormalizedResult, { stage: 'architecture' | 'architecture-drill' }>,
+) {
+  const parents = stage === 'architecture-drill' ? validateHierarchy(value.nodes, stage) : null;
+  const ids = parents ?? new Set(value.nodes.map(
+    // Ordinary architecture diagrams have a single set of component IDs.
+    (node) => node.id,
+  ));
+  if (ids.size !== value.nodes.length) throw new Error('Architecture node IDs must be unique.');
+
+  const counts = new Map<string | null, number>();
+  for (const edge of value.edges) {
+    if (!ids.has(edge.from) || !ids.has(edge.to))
+      throw new Error('Architecture connection points to an unknown component.');
+    if (!edge.description)
+      throw new Error('Architecture connections need a description.');
+    if (!edge.inferred && !edge.sources.length)
+      throw new Error('Architecture connections need source evidence or an inferred marker.');
+
+    // Every drill arrow must have two endpoints on the same visible diagram.
+    if (!parents) continue;
+    const parent = parents.get(edge.from) ?? null;
+    if (edge.from === edge.to || parent !== parents.get(edge.to))
+      throw new Error('Architecture Drill connections must join distinct siblings.');
+    const count = (counts.get(parent) || 0) + 1;
+    if (count > MAX_DRILL_CONNECTIONS_PER_VIEW)
+      throw new Error(`A drill view can have at most ${MAX_DRILL_CONNECTIONS_PER_VIEW} arrows.`);
+    counts.set(parent, count);
+  }
+}
+
 // Validate generated shapes, graph references, and source citations.
 function validateStageResult(
   kind: AnalysisStage, input: unknown, index: ProjectIndex,
@@ -677,24 +773,7 @@ function validateStageResult(
       if (!index.files[file.path]) throw new Error('Analysis returned an unknown source file.');
   }
 
-  if (stage === 'architecture') {
-    const ids = new Set(
-      value.nodes.map(
-        // Collect component IDs before checking connections.
-        (node) => node.id,
-      ),
-    );
-    if (ids.size !== value.nodes.length) throw new Error('Architecture node IDs must be unique.');
-
-    for (const edge of value.edges) {
-      if (!ids.has(edge.from) || !ids.has(edge.to))
-        throw new Error('Architecture connection points to an unknown component.');
-      if (!edge.description)
-        throw new Error('Architecture connections need a description.');
-      if (!edge.inferred && !edge.sources.length)
-        throw new Error('Architecture connections need source evidence or an inferred marker.');
-    }
-  }
+  if (stage === 'architecture' || stage === 'architecture-drill') validateArchitecture(result);
 
   if (stage === 'classes') {
     const ids = new Set<string>();
@@ -745,34 +824,7 @@ function validateStageResult(
     }
   }
 
-  if (stage === 'areas') {
-    const nodes = new Map(value.areas.map(
-      // Parent references use global IDs so every box has one unambiguous location.
-      (area) => [area.id, area],
-    ));
-    if (nodes.size !== value.areas.length) throw new Error('Area IDs must be unique.');
-    const siblings = new Map<string | null, number>();
-
-    for (const area of value.areas) {
-      if (area.parentId !== null && !nodes.has(area.parentId))
-        throw new Error('Area points to an unknown parent.');
-      siblings.set(area.parentId, (siblings.get(area.parentId) || 0) + 1);
-      const visited = new Set();
-      let current: typeof area | undefined = area;
-
-      // Walking every ancestry also rejects detached cycles with no root node.
-      while (current) {
-        if (visited.has(current.id)) throw new Error('Areas cannot contain cycles.');
-        visited.add(current.id);
-        if (visited.size > 3) throw new Error('Areas support at most three levels.');
-        current = current.parentId === null ? undefined : nodes.get(current.parentId);
-      }
-    }
-
-    for (const [parent, count] of siblings)
-      if (count > 10 || parent !== null && count < 2)
-        throw new Error('Area breakdowns need 2–10 boxes, or one root for a tiny project.');
-  }
+  if (stage === 'areas') validateHierarchy(value.areas, stage);
 
   if (stage === 'nouns') {
     const ids = new Set(

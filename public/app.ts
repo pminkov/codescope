@@ -44,8 +44,10 @@ import {
   renderPresentationNotes,
 } from './views/presentations.js';
 import {
-  renderArchitectureConnectionDetails, renderArchitectureView, renderNodeDetails,
+  renderArchitectureConnectionDetails, renderArchitectureDrillView, renderArchitectureView,
+  renderNodeDetails,
 } from './views/architecture.js';
+import { getArchitectureDrillLevel } from './hierarchy.js';
 import {
   getClassDiagram, renderClassCodeScan, renderClassConnectionActions,
   renderClassConnectionDetails, renderClassConnectionTitle, renderClassDetails,
@@ -186,6 +188,7 @@ const modificationDrafts = new Map<string, string>();
 const JOB_TYPE_LABELS: Partial<Record<BrowserJob['stage'], string>> = {
   directories: 'Directories',
   architecture: 'Architecture',
+  'architecture-drill': 'Architecture Drill',
   classes: 'Classes',
   flow: 'Code flow',
   nouns: 'Nouns',
@@ -207,7 +210,8 @@ const dialogStack = setupDialogStack();
 function currentAskContext() {
   if (!data || currentRoute().id !== data.id || deletingProject) return null;
   const { tab, selection } = currentRoute();
-  const selected = getSelectedAnalysis();
+  const drill = tab === 'architecture-drill' ? getSelectedArchitectureDrill() : undefined;
+  const selected = drill ?? getSelectedAnalysis();
   let selectedPath: string | undefined;
   let selectedTitle = selected?.title;
   if (tab === 'directories' || tab === 'code-scan') {
@@ -228,17 +232,19 @@ function currentAskContext() {
     // Keep Ask focused on the same responsibility as the visible drill-down level.
     (entry) => entry.id === selection.split('/')[1],
   ) : null;
+  const box = area ?? drill?.current;
+  if (box && selected) selectedPath = `${selected.id}/${box.id}`;
   const title = selectedTitle || selectedPath || viewLabel;
 
   const contextLabel = `${data.name} · ${viewLabel}`;
   const selectionLabel = title !== viewLabel ? ` · ${title}` : '';
-  const activeDetail = detail || area?.name;
+  const activeDetail = detail || area?.name || drill?.current?.title;
   const detailLabel = activeDetail ? ` · ${activeDetail}` : '';
 
   return {
     projectId: data.id,
     view: tab,
-    selection: area && selected ? `${selected.id}/${area.id}` : selectedPath ?? selected?.id ?? '',
+    selection: selectedPath ?? selected?.id ?? '',
     label: `${contextLabel}${selectionLabel}${detailLabel}`.slice(0, 500),
   };
 }
@@ -293,8 +299,12 @@ async function navigate(url: string, replace = false) {
   if (replace) history.replaceState(null, '', url);
   else if (url !== currentRouteLocation()) history.pushState(null, '', url);
   await loadCurrentProject({ showCachedRoute: true });
-  if (currentRoute().tab === 'areas' && document.activeElement !== savedPicker.trigger)
-    findElement('.area-breadcrumb [aria-current="page"]')?.focus({ preventScroll: true });
+  if (url !== currentRouteLocation() || document.activeElement === savedPicker.trigger) return;
+  const trail = findElement('.area-breadcrumb');
+  if (trail) {
+    findElement('[aria-current="page"]', trail)?.focus({ preventScroll: true });
+    if (currentRoute().tab === 'architecture-drill') trail.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 // Apply the chosen theme and remember the browser preference.
@@ -336,6 +346,7 @@ function getSelectedAnalysis(): SelectedAnalysis | undefined {
     builtInPrompt: data.directoryBuiltInPrompt,
   };
   if (tab === 'areas') return getSelectedAreasAnalysis();
+  if (tab === 'architecture-drill') return getSelectedArchitectureDrill();
   if (tab === 'endpoints') return getSelectedEndpointsAnalysis();
   const collection = isAnalysisKind(tab) ? ANALYSIS_TYPES[tab].collection : undefined;
   const analyses = collection ? data?.[collection] : undefined;
@@ -1035,20 +1046,34 @@ function setupSequenceParticipantHighlighting(figure: HTMLElement, messages: Seq
   }
 }
 
-// Read the single ordered list of saved architecture diagrams.
-function getArchitectureViews() {
-  return data?.architectures || [];
-}
-
 // Find the selected architecture view or fall back to the first.
 function getSelectedArchitecture(): Architecture | undefined {
-  const views = getArchitectureViews();
+  const views = data?.architectures || [];
   return (
     views.find(
       // Match a saved diagram to the URL selection.
       (graph) => graph.id === currentRoute().selection,
     ) || views[0]
   );
+}
+
+// Only honor a nested component ID within the saved drill named by the URL.
+function getSelectedArchitectureDrill() {
+  const [id, componentId] = currentRoute().selection.split('/');
+  const views = data?.architectureDrills || [];
+  const drill = views.find(
+    // A deleted drill falls back to the first available overview.
+    (entry) => entry.id === id,
+  ) ?? views[0];
+  return drill && getArchitectureDrillLevel(drill, drill.id === id ? componentId : undefined);
+}
+
+// Resolve card and arrow actions against exactly the components drawn on screen.
+function getVisibleArchitecture() {
+  const { id, tab } = currentRoute();
+  if (id !== data?.id) return;
+  if (tab === 'architecture-drill') return getSelectedArchitectureDrill();
+  if (tab === 'architecture') return getSelectedArchitecture();
 }
 
 // Measure diagram cards and update SVG connection paths.
@@ -1080,12 +1105,12 @@ function drawGraphEdges(canvas: HTMLElement, graph: RoutedGraph) {
 
 // Render the selected graph and attach measurement and highlighting behavior.
 function renderArchitecture(project: BrowserProject) {
-  const graph = getSelectedArchitecture();
-  requireElement('#view').innerHTML = renderArchitectureView(project, graph, {
-    projectUrl,
-    actionsBusy: isAnalysisBusy(),
-  });
-  if (graph) observeGraph(graph);
+  const graph = getVisibleArchitecture();
+  const options = { projectUrl, actionsBusy: isAnalysisBusy() };
+  requireElement('#view').innerHTML = graph && 'trail' in graph
+    ? renderArchitectureDrillView(project, graph, options)
+    : renderArchitectureView(project, graph, options);
+  if (graph?.nodes.length) observeGraph(graph);
 }
 
 // Measure and highlight graph connections within the active view.
@@ -1469,9 +1494,8 @@ async function editClassDiagram(
 
 // Open the clicked architecture arrow's explanation and source evidence.
 function openArchitectureConnectionDetails(trigger: SVGAElement) {
-  const { tab, id } = currentRoute();
-  if (tab !== 'architecture' || id !== data?.id || architectureConnectionDialog.open) return;
-  const graph = getSelectedArchitecture();
+  if (architectureConnectionDialog.open) return;
+  const graph = getVisibleArchitecture();
   const edge = graph?.edges[Number(trigger.dataset.edge)];
   if (!graph || !edge) return;
   const details = renderArchitectureConnectionDetails(edge);
@@ -1500,7 +1524,7 @@ function openArchitectureConnectionDetails(trigger: SVGAElement) {
 // Open the selected component's details and related connections.
 function openNodeDetails(id?: string) {
   if (deletingNode) return;
-  const graph = getSelectedArchitecture();
+  const graph = getVisibleArchitecture();
   const node = graph?.nodes.find(
     // Find the component requested by the card or connection control.
     (entry) => entry.id === id,
@@ -1509,8 +1533,10 @@ function openNodeDetails(id?: string) {
   const dialog = requireElement<HTMLDialogElement>('#node-dialog');
   if (dialog.open) dialog.close();
   dialog.dataset.project = data.id;
+  dialog.dataset.route = currentRouteLocation();
   dialog.dataset.graph = graph.id;
   dialog.dataset.nodeId = node.id;
+  requireElement('.node-dialog-footer', dialog).hidden = 'trail' in graph;
   requireElement('#node-delete-error').textContent = '';
   requireElement<HTMLButtonElement>('#delete-node').disabled = isActiveJob(data.job);
   requireElement<HTMLButtonElement>('#delete-node').textContent = 'Delete node';
@@ -1526,7 +1552,8 @@ function openNodeDetails(id?: string) {
 async function deleteCurrentNode() {
   const details = requireElement<HTMLDialogElement>('#node-dialog'),
     confirmation = requireElement<HTMLDialogElement>('#delete-node-dialog');
-  if (deletingNode || confirmation.open || !details.open) return;
+  if (deletingNode || confirmation.open || !details.open || currentRoute().tab !== 'architecture')
+    return;
   const graph = getSelectedArchitecture();
   const node = graph?.nodes.find(
     // Find the component still selected in the details dialog.
@@ -1865,9 +1892,9 @@ function render() {
     modificationDialog.close('cancel');
   if (
     nodeDialog.open &&
-    (tab !== 'architecture' ||
+    (nodeDialog.dataset.route !== currentRouteLocation() ||
       nodeDialog.dataset.project !== data.id ||
-      nodeDialog.dataset.graph !== getSelectedArchitecture()?.id)
+      nodeDialog.dataset.graph !== getVisibleArchitecture()?.id)
   ) {
     requireElement<HTMLDialogElement>('#delete-node-dialog').close('no');
     requireElement<HTMLDialogElement>('#source-dialog').close();
@@ -1877,7 +1904,7 @@ function render() {
   if (tab === 'new-analysis')
     requireElement('#view').innerHTML = renderNewAnalysisView(counts, isAnalysisBusy());
   else if (tab === 'flows') renderFlows(data);
-  else if (tab === 'architecture') renderArchitecture(data);
+  else if (tab === 'architecture' || tab === 'architecture-drill') renderArchitecture(data);
   else if (tab === 'classes') renderClasses(data);
   else if (tab === 'areas') renderAreas(data);
   else if (tab === 'nouns') renderNouns(data);
@@ -2555,14 +2582,22 @@ async function loadCurrentProject({
   if (renameAnalysisDialog.open && renameAnalysisDialog.dataset.route !== currentRouteLocation())
     renameAnalysisDialog.close('cancel');
   if (IS_DEMO) return render();
+  const { id, tab, selection } = currentRoute();
+  if (!id) return;
+
+  // Each drill is already loaded in full. Keep the ongoing file check and job poll alive
+  // when moving between its levels, including through browser Back and Forward.
+  if (showCachedRoute && tab === 'architecture-drill' && id === data?.id) {
+    const displayed = findElement('.drill-content')?.dataset.drillId;
+    const requested = selection.split('/')[0] || data.architectureDrills[0]?.id;
+    if (displayed && displayed === requested) return render();
+  }
+
   clearTimeout(pollTimer);
   projectRequest?.abort();
   const request = new AbortController();
   projectRequest = request;
   const sequence = ++loadSequence;
-  const { id, tab } = currentRoute();
-  if (!id) return;
-
   const opening = id !== data?.id;
   const cachedRoute = showCachedRoute && !opening && canRenderProjectTab(data, tab);
   if (opening) clearPreviousProject(id);

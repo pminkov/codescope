@@ -7,7 +7,7 @@ the CodeScope installation. Set `CODESCOPE_DATA_DIR` to choose another location.
 | File relative to the data directory | `schemaVersion` | Contents |
 | --- | --- | --- |
 | `projects.json` | `1` | Registered source directories and the latest job for each project |
-| `projects/<id>/understanding.json` | `3` | Saved analyses, source fingerprints, and suggested next requests |
+| `projects/<id>/understanding.json` | `3` | Saved analyses and source fingerprints |
 | `projects/<id>/citations.json` | `1` | Source excerpts keyed by the citation IDs used in that project's analyses |
 
 To follow a citation, use the registry's project `id` to locate both project files.
@@ -47,7 +47,7 @@ marks a previously queued or running job as `interrupted`. Fields marked with
 | Field | Stored value |
 | --- | --- |
 | `id` | UUID string for this job |
-| `kind` | `directories`, `architecture`, `classes`, `flow`, `nouns`, `areas`, `sequence`, `endpoints`, `json-schemas`, `disk-layout`, or `presentation` |
+| `kind` | `directories`, `architecture`, `architecture-drill`, `classes`, `flow`, `nouns`, `areas`, `sequence`, `endpoints`, `json-schemas`, `disk-layout`, `database`, or `presentation` |
 | `feature` | Request text, or `null` for an unscoped job |
 | `status` | `queued`, `running`, `completed`, `failed`, `cancelled`, or `interrupted` |
 | `stage` | `queued`, `indexing`, the requested analysis kind, or `ready`. |
@@ -61,20 +61,14 @@ marks a previously queued or running job as `interrupted`. Fields marked with
 
 ## `understanding.json`
 
-Every new project starts with `updatedAt: null`, `nextPrompts: {}`,
-`directoryAnalysis: null`, and nine empty arrays. Here is the same project after
+Every new project starts with `updatedAt: null`, `directoryAnalysis: null`,
+and empty analysis collections. Here is the same project after
 a directory analysis. Its summary cites the return statement in `main.js`.
 
 ```json
 {
   "schemaVersion": 3,
   "updatedAt": "2026-01-01T12:01:00.000Z",
-  "nextPrompts": {
-    "architecture": "How is the greeting module organized?",
-    "nouns": "What represents a greeting?",
-    "flows": "Trace a call to greet().",
-    "sequences": "Show how a caller receives the greeting."
-  },
   "directoryAnalysis": {
     "summary": "The module exports a function that returns a greeting.",
     "sources": [
@@ -102,6 +96,7 @@ a directory analysis. Its summary cites the return statement in `main.js`.
     "coverage": { "included": 1, "total": 1, "bytes": 46, "limited": false }
   },
   "architectures": [],
+  "architectureDrills": [],
   "classAnalyses": [],
   "flows": [],
   "nounAnalyses": [],
@@ -117,9 +112,7 @@ a directory analysis. Its summary cites the return statement in `main.js`.
 
 ### Shared fields
 
-- `updatedAt` records the last saved analysis or edit. Each successful stage
-  replaces the project-wide `nextPrompts` with four nonblank strings, one each for
-  `architecture`, `nouns`, `flows`, and `sequences` (up to 600 characters each).
+- `updatedAt` records the last saved analysis or edit.
 - Every newly generated analysis has its own `baseline`. Its `analyzedAt` is the
   analysis timestamp. Its `files` object maps every indexed file's project-relative
   path to a SHA-256 hex digest, or `null` if hashing failed. For files supplied to
@@ -174,6 +167,20 @@ CodeScope displays it in place of the generated `title` and retains it on reruns
   (`request`, `data`, `event`, `redirect`, or `uses`), boolean `inferred`, and
   `sources[]`. An edge with `inferred: false` needs source evidence.
 - Each note is an object with `title` and `description`.
+
+#### `architectureDrills[]`
+
+Each drill has `title`, `description`, `scope`, `sources[]`, `nodes[]`, and `edges[]`.
+`requestedQuestion` is the original question or `null` for the whole project.
+Older projects without this collection start with an empty list.
+
+- Each node has the Architecture fields plus `parentId`. Top-level nodes have
+  `parentId: null`. Every other node points to its enclosing component. IDs are
+  unique throughout the drill, and each component cites at least one source.
+- Edges use the Architecture format and connect distinct nodes with the same
+  parent. Each diagram contains up to eight components and twelve arrows.
+- The saved hierarchy has no fixed depth. A drill can contain up to 100 nodes
+  and 150 edges across all levels.
 
 #### `classAnalyses[]`
 

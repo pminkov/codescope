@@ -51,6 +51,7 @@ class ProjectViewBuilder {
     const directoryData = understanding.directoryAnalysis
       ? presentAnalysis(understanding.directoryAnalysis) : null;
     const architectures = (understanding.architectures || []).map(presentAnalysis);
+    const architectureDrills = (understanding.architectureDrills || []).map(presentAnalysis);
     const classAnalyses = (understanding.classAnalyses || []).map(presentAnalysis);
     const flows = (understanding.flows || []).map(presentAnalysis);
     const areaAnalyses = (understanding.areaAnalyses || []).map(presentAnalysis);
@@ -74,6 +75,7 @@ class ProjectViewBuilder {
       hasDirectoryAnalysis: Boolean(understanding.directoryAnalysis),
       flows,
       architectures,
+      architectureDrills,
       classAnalyses,
       nounAnalyses,
       areaAnalyses,
@@ -116,6 +118,7 @@ class ProjectViewBuilder {
         ).length,
         flows: flows.length,
         architectures: architectures.length,
+        architectureDrills: architectureDrills.length,
         classAnalyses: classAnalyses.length,
         nounAnalyses: nounAnalyses.length,
         areaAnalyses: areaAnalyses.length,

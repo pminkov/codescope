@@ -11,6 +11,7 @@ import { hasOwnKey, isRecord } from './json-record.mjs';
 import { validateSchema } from './schemas.mjs';
 import type { ProjectStore } from './storage.mjs';
 import { isProjectTab } from '../public/analysis-types.js';
+import { getArchitectureDrillLevel } from '../public/hierarchy.js';
 
 export const ANSWER_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['answer', 'references'],
@@ -90,6 +91,31 @@ export function validateQuestion(body: Record<string, unknown>): QuestionRequest
 
 // Resolve the displayed result using server-owned data instead of supplied analysis text.
 export function selectedAskContext(view: ProjectView, context: AskContext) {
+  if (context.view === 'architecture-drill') {
+    const [analysisId, componentId] = context.selection.split('/');
+    const drills = view.architectureDrills || [];
+    const analysis = analysisId ? drills.find(
+      // A nested selection belongs to exactly one saved diagram.
+      (entry) => entry.id === analysisId,
+    ) : drills[0];
+    if (!analysis && context.selection) throw fail('The selected analysis no longer exists.', 404);
+    if (!analysis) return null;
+
+    const level = getArchitectureDrillLevel(analysis, componentId);
+    if (componentId && !level.current) throw fail('The selected component no longer exists.', 404);
+
+    // Keep the visible nodes and arrows in context even for large saved hierarchies.
+    const { id, title, description, scope, sources, nodes, edges } = level;
+    const trail = level.trail.map(
+      // Ancestor names locate the selected component without repeating their full evidence.
+      (box) => box.title,
+    );
+    return {
+      id, title, description, scope, sources, trail, selectedComponent: level.current ?? null,
+      nodes, edges,
+    };
+  }
+
   if (context.view === 'areas') {
     const [analysisId, areaId] = context.selection.split('/');
     const analyses = view.areaAnalyses || [];

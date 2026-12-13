@@ -63,6 +63,15 @@ const NODE = objectSchema({
   description: TEXT,
   sources: arraySchema(SOURCE, 12),
 });
+const ARCHITECTURE_EDGE = objectSchema({
+  from: TEXT,
+  to: TEXT,
+  label: TEXT,
+  description: { ...TEXT, description: 'Explain what connects the components and why.' },
+  kind: { type: 'string', enum: ['request', 'data', 'event', 'redirect', 'uses'] },
+  inferred: { type: 'boolean' },
+  sources: arraySchema(SOURCE, 8),
+});
 const CLASS_DIAGRAM_ID = { ...TEXT, pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 };
 const MAX_CATALOG_CLASSES = 1000;
 const MAX_CATALOG_RELATIONSHIPS = 3000;
@@ -285,19 +294,23 @@ export const SCHEMAS = {
     description: TEXT,
     scope: TEXT,
     nodes: { ...arraySchema(NODE, 24), minItems: 1 },
-    edges: arraySchema(
-      objectSchema({
-        from: TEXT,
-        to: TEXT,
-        label: TEXT,
-        description: { ...TEXT, description: 'Explain what connects the components and why.' },
-        kind: { type: 'string', enum: ['request', 'data', 'event', 'redirect', 'uses'] },
-        inferred: { type: 'boolean' },
-        sources: arraySchema(SOURCE, 8),
-      }),
-      60,
-    ),
+    edges: arraySchema(ARCHITECTURE_EDGE, 60),
     notes: arraySchema(objectSchema({ title: TEXT, description: TEXT }), 8),
+  }),
+  'architecture-drill': objectSchema({
+    title: { ...TEXT, maxLength: 120 },
+    description: { ...TEXT, maxLength: 1200 },
+    scope: { ...TEXT, maxLength: 600 },
+    sources: arraySchema(SOURCE, 16),
+    nodes: arraySchema(objectSchema({
+      id: NODE.properties.id,
+      parentId: nullableSchema(NODE.properties.id),
+      title: { ...TEXT, maxLength: 80 },
+      kind: { ...TEXT, maxLength: 40 },
+      description: { ...TEXT, maxLength: 800 },
+      sources: { ...arraySchema(SOURCE, 12), minItems: 1 },
+    }), 100),
+    edges: arraySchema(ARCHITECTURE_EDGE, 150),
   }),
   classes: objectSchema({
     title: { ...TEXT, maxLength: 120 },

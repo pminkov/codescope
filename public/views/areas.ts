@@ -4,6 +4,7 @@ type Area = AreaAnalysis['areas'][number];
 type AreaOptions = ViewActions & { areaId?: string };
 
 import { escapeHtml as escape, formatText } from '../content.js';
+import { getHierarchyLevel } from '../hierarchy.js';
 import { renderIcon } from '../ui/icons.js';
 import { renderSourceDisclosure } from '../ui/source-links.js';
 import {
@@ -12,25 +13,6 @@ import {
   renderAnalysisLabel,
 } from '../ui/analysis-controls.js';
 import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
-
-// Recover the selected box's ancestry for a bounded, source-independent breadcrumb.
-function getAreaTrail(areas: Area[], areaId?: string) {
-  const nodes = new Map(areas.map(
-    // Index boxes once so parent lookups do not depend on result ordering.
-    (area) => [area.id, area],
-  ));
-  const trail = [];
-  const seen = new Set();
-  let current = areaId ? nodes.get(areaId) : undefined;
-
-  while (current && !seen.has(current.id)) {
-    seen.add(current.id);
-    trail.unshift(current);
-    current = nodes.get(current.parentId ?? '');
-  }
-
-  return trail;
-}
 
 // Show the current level as equal-weight boxes with descriptions and drill-down links.
 function renderAreaCard(
@@ -121,16 +103,7 @@ function renderAreasContent(
     </p>
   `;
 
-  const trail = getAreaTrail(selected.areas, areaId);
-  const current = trail.at(-1);
-  const children = [];
-  const childCounts = new Map<string, number>();
-
-  for (const area of selected.areas) {
-    if (area.parentId !== null)
-      childCounts.set(area.parentId, (childCounts.get(area.parentId) || 0) + 1);
-    if (area.parentId === (current?.id || null)) children.push(area);
-  }
+  const { trail, current, children, childCounts } = getHierarchyLevel(selected.areas, areaId);
 
   return /* HTML */ `
     <div class="content-heading">

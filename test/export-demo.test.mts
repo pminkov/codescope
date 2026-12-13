@@ -59,6 +59,11 @@ test('static export selects one project, preserves the registry, and replaces op
         requestedQuestion: 'PRIVATE QUESTION', modificationPrompts: ['PRIVATE REVISION'],
         baseline: { files: {}, analyzedAt: '2026-01-01' },
       }],
+      architectureDrills: [{
+        id: 'drill', title: 'Components', requestedQuestion: 'PRIVATE DRILL',
+        nodes: [{ id: 'app', parentId: null }, { id: 'entry', parentId: 'app' }],
+        edges: [],
+      }],
     }));
     const citations = JSON.stringify({ schemaVersion: 1, citations: {
       readme: { path: 'README.md', line: 2, endLine: 3, symbol: '', excerptStartLine: 2,
@@ -72,6 +77,7 @@ test('static export selects one project, preserves the registry, and replaces op
     const { project, citations: publishedCitations } = JSON.parse(first);
     assert.equal(project.directorySourceComparison.available, false);
     assert.equal(project.architectures[0].sourceComparison.available, true);
+    assert.equal(project.architectureDrills[0].nodes[1].parentId, 'app');
     assert.deepEqual(publishedCitations, {
       readme: { excerptStartLine: 2, hasMoreAfter: true, lines: ['public one', 'public two'] },
     });
@@ -86,7 +92,7 @@ test('static export selects one project, preserves the registry, and replaces op
     assert.match(html, /href="#\/new-analysis"/);
     assert.match(html, /<details id="saved-analyses"/);
     assert.match(html, /<details id="project-picker"/);
-    for (const file of ['ui/saved-analyses.js', 'ui/picker.js']) {
+    for (const file of ['ui/saved-analyses.js', 'ui/picker.js', 'hierarchy.js']) {
       const menuModule = new URL(`../public/${file}`, import.meta.url);
       assert.equal(await readFile(join(site, file), 'utf8'), await readFile(menuModule, 'utf8'));
     }

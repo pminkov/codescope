@@ -16,7 +16,8 @@ import { readRegistry, readAnalysisFiles } from '../src/storage-format.mjs';
 
 const DATA_DIRECTORY = process.env.CODESCOPE_DATA_DIR || DEFAULT_DATA_DIRECTORY;
 const COLLECTIONS = {
-  architectures: 'architecture', flows: 'flow', areaAnalyses: 'areas', nounAnalyses: 'nouns',
+  architectures: 'architecture', architectureDrills: 'architecture-drill',
+  flows: 'flow', areaAnalyses: 'areas', nounAnalyses: 'nouns',
   sequences: 'sequence', endpointAnalyses: 'endpoints', presentations: 'presentation',
   jsonSchemaAnalyses: 'json-schemas', diskLayoutAnalyses: 'disk-layout',
   databaseAnalyses: 'database', classAnalyses: 'classes',

@@ -32,7 +32,8 @@ import { renderPresentationsView } from '../public/views/presentations.js';
 import { renderNounsView, renderNounDetails } from '../public/views/nouns.js';
 import { renderSequencesView, renderSequenceDetails } from '../public/views/sequences.js';
 import {
-  renderArchitectureConnectionDetails, renderArchitectureView, renderNodeDetails,
+  renderArchitectureConnectionDetails, renderArchitectureDrillView, renderArchitectureView,
+  renderNodeDetails,
 } from '../public/views/architecture.js';
 import {
   findClassSymbols, getClassDiagram, renderClassCodeScan, renderClassConnectionActions,
@@ -101,8 +102,8 @@ function createViewOptions() {
 // Keep actions in reading order, including direct inventory discovery.
 test('Add Analysis lists aligned actions with plain New buttons for scoped results', () => {
   const expected = [
-    'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'classes', 'endpoints',
-    'json-schemas', 'disk-layout', 'database', 'flows', 'directories',
+    'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'architecture-drill',
+    'classes', 'endpoints', 'json-schemas', 'disk-layout', 'database', 'flows', 'directories',
   ];
   for (const busy of [false, true]) {
     const html = renderNewAnalysisView(getProjectTabCounts({ hasDirectoryAnalysis: false }), busy);
@@ -208,8 +209,9 @@ test('Saved lists Code Scan and analysis destinations in alphabetical order', ()
     // Compare the routes in display order.
     ([, tab]) => tab);
   assert.deepEqual(links, [
-    'all', 'architecture', 'areas', 'classes', 'flows', 'code-scan', 'database', 'directories',
-    'disk-layout', 'endpoints', 'json-schemas', 'nouns', 'presentations', 'sequences',
+    'all', 'architecture', 'architecture-drill', 'areas', 'classes', 'flows', 'code-scan',
+    'database', 'directories', 'disk-layout', 'endpoints', 'json-schemas', 'nouns',
+    'presentations', 'sequences',
   ]);
 });
 
@@ -300,6 +302,7 @@ test('analysis forms retain their own request fields and scope rules', () => {
   const project = createViewProject();
   for (const [kind, renderView, field] of [
     ['architecture', renderArchitectureView, 'question'],
+    ['architecture-drill', renderArchitectureDrillView, 'question'],
     ['areas', renderAreasView, 'scope'],
     ['flows', renderFlowsView, 'feature'],
     ['nouns', renderNounsView, 'scope'],
@@ -318,7 +321,7 @@ test('analysis forms retain their own request fields and scope rules', () => {
     assert.ok(input.includes(`name="${field}"`));
     assert.match(input, /maxlength="4000"/);
     assert.match(input, /placeholder="[A-Z][^".!?]+\."/);
-    const optional = field === 'scope' || kind === 'architecture';
+    const optional = field === 'scope' || kind === 'architecture' || kind === 'architecture-drill';
     assert.equal(/\brequired\b/.test(input), !optional);
     assert.equal(input.includes('aria-describedby="new-analysis-hint"'), optional);
     assert.equal(/Leave blank to (analyze|diagram) the whole project\./.test(form), optional);
@@ -379,8 +382,8 @@ test('shared controls escape saved citations and gate actions', () => {
   assert.doesNotMatch(directoriesMenu, /data-analysis-action="(?:run|duplicate|modify|rename)"/);
   assert.match(directoriesMenu, /data-analysis-action="rerun"/);
   for (const kind of [
-    'architecture', 'classes', 'sequences', 'areas', 'presentations', 'nouns', 'json-schemas',
-    'disk-layout', 'database', 'flows',
+    'architecture', 'architecture-drill', 'classes', 'sequences', 'areas', 'presentations',
+    'nouns', 'json-schemas', 'disk-layout', 'database', 'flows',
   ]) {
     const menu = renderAnalysisMenu(kind, 'saved', { busy: false });
     const busyMenu = renderAnalysisMenu(kind, 'saved', { busy: true });
@@ -398,7 +401,7 @@ test('analysis prompt history expands the original and collapses the newest-firs
   const REQUEST_FIELDS: Partial<Record<string, keyof AnalysisMetadata>> = {
     areas: 'requestedScope', nouns: 'requestedScope', presentations: 'requestedTopic',
     architecture: 'requestedQuestion', sequences: 'requestedQuestion', flows: 'requestedFeature',
-    'disk-layout': 'requestedQuestion',
+    'disk-layout': 'requestedQuestion', 'architecture-drill': 'requestedQuestion',
   };
   for (const kind of Object.keys(ANALYSIS_TYPES)) {
     const menu = renderAnalysisMenu(kind, 'selected', { busy: true });

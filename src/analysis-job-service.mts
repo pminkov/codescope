@@ -54,7 +54,8 @@ function validateAnalysisRequest(kind: AnalysisStage, feature: unknown) {
   const requiredError = REQUIRED_REQUEST_ERRORS[kind];
   if (requiredError && (invalidText || !feature.trim())) throw fail(requiredError);
 
-  if (kind === 'architecture' && feature !== undefined && invalidText)
+  if ((kind === 'architecture' || kind === 'architecture-drill') &&
+      feature !== undefined && invalidText)
     throw fail('Enter an architecture question of up to 4,000 characters, or leave it blank.');
 
   if ((kind === 'nouns' || kind === 'areas') && feature !== undefined && invalidText)

@@ -47,6 +47,7 @@ See how CodeScope analyzes the open-source [Typesense search engine][typesense-r
 | [Code Scan][code-scan] | Browse indexed folders and files, see source file counts by folder, and jump to functions and methods in supported languages. |
 | [Directories][directories] | Browse the folder tree to learn what each directory contains and which file to read first. |
 | [Architecture][architecture] | Map the components of a system or subsystem and select one to inspect its dependencies and source. |
+| Architecture Drill | Open a component to diagram its parts and their connections. Use the trail to return to any earlier level. |
 | [Areas][areas] | Break a feature or service into smaller responsibilities and find the source files that implement each one. |
 | [Code flows][flows] | Trace a single action from its entry point through function calls, branches, and side effects. |
 | [Nouns][nouns] | Look up the project's domain concepts to see what each one means, what it does, and how it relates to the others. |
@@ -56,6 +57,11 @@ See how CodeScope analyzes the open-source [Typesense search engine][typesense-r
 | [Disk Layout][disk-layout] | Explore where the code writes files and objects, grouped by the query and labeled by storage backend. Leave the query blank to look for all writes. |
 | [Database][database] | Discover databases, tables, and collections from source and look up field types, explanations, and citations. |
 | [Presentation][presentations] | Turn a topic into a slide deck with diagrams, speaker notes, and references to the code. |
+
+Choose **Add Analysis → Architecture Drill** and leave the question blank for the whole
+project, or name a subsystem. Boxes with a component count open another diagram.
+**View details** opens a component's description and sources. Each level has its own
+URL, so you can bookmark it or use your browser's Back and Forward buttons.
 
 Open **Saved** for Code Scan and the project's saved analysis views in alphabetical
 order. The badge shows the total number of saved results. Choose [All analyses][all]

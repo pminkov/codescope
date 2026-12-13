@@ -16,6 +16,7 @@ const ANALYSIS_MESSAGES: Record<AnalysisStage, string> = {
   presentation: 'Creating slides and custom diagrams for your topic…',
   directories: 'Analyzing directory responsibilities…',
   architecture: 'Diagramming the requested architecture…',
+  'architecture-drill': 'Mapping components and connections at each level…',
   classes: 'Finding classes and their relationships…',
   sequence: 'Tracing interactions for the sequence diagram…',
   areas: 'Mapping responsibilities into nested areas…',
@@ -70,8 +71,10 @@ export class AnalysisJobExecutor {
         index,
         directory,
         signal,
-        ['nouns', 'areas', 'sequence', 'presentation', 'json-schemas', 'disk-layout']
-          .includes(job.kind) ? job.feature || '' : '',
+        [
+          'nouns', 'areas', 'architecture-drill', 'sequence', 'presentation', 'json-schemas',
+          'disk-layout',
+        ].includes(job.kind) ? job.feature || '' : '',
         job.kind,
       );
       await updateJob(job, { coverage: snapshot.coverage });

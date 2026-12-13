@@ -13,6 +13,9 @@ import { buildAnalysisTask } from './runner.mjs';
 export const ANALYSIS_TYPES = {
   directories: { collection: null, stage: 'directories', request: null },
   architecture: { collection: 'architectures', stage: 'architecture', request: 'requestedQuestion' },
+  'architecture-drill': {
+    collection: 'architectureDrills', stage: 'architecture-drill', request: 'requestedQuestion',
+  },
   classes: { collection: 'classAnalyses', stage: 'classes', request: null },
   flows: { collection: 'flows', stage: 'flow', request: 'requestedFeature' },
   nouns: { collection: 'nounAnalyses', stage: 'nouns', request: 'requestedScope' },
@@ -60,7 +63,8 @@ function originalAnalysisRequest(
   if (!field || !('id' in analysis) ||
     ['nouns', 'areas'].includes(kind) && !analysis.requestedScope)
     return null;
-  if (kind === 'disk-layout' && !analysis.requestedQuestion) return null;
+  if (['disk-layout', 'architecture-drill'].includes(kind) && !analysis.requestedQuestion)
+    return null;
   if (kind === 'architecture' && (analysis.id === 'overview' || analysis.requestedQuestion === null))
     return null;
   const request = analysis[field] || analysis.title;
@@ -310,6 +314,11 @@ export class ProjectSavedAnalyses {
         id: key,
         requestedQuestion: job.feature,
         createdAt: timestamp,
+      });
+    } else if (stage === 'architecture-drill') {
+      key = randomUUID();
+      (understanding.architectureDrills ||= []).push({
+        ...value, ...metadata, id: key, requestedQuestion: job.feature, createdAt: timestamp,
       });
     } else if (stage === 'classes') {
       key = randomUUID();

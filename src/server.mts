@@ -37,6 +37,7 @@ const MAX_REQUEST_BODY_BYTES = 65536;
 const ANALYSIS_INPUT_FIELDS = {
   directories: 'feature',
   architecture: 'question',
+  'architecture-drill': 'question',
   classes: 'scope',
   flows: 'feature',
   nouns: 'scope',

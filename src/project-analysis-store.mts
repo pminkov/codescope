@@ -19,6 +19,7 @@ function createEmptyUnderstanding(): ProjectUnderstanding {
     schemaVersion: UNDERSTANDING_SCHEMA_VERSION,
     directoryAnalysis: null,
     architectures: [],
+    architectureDrills: [],
     classAnalyses: [],
     flows: [],
     nounAnalyses: [],
