@@ -13,8 +13,8 @@ import { ProjectStore, writeJson } from '../src/storage.mjs';
 import { ProjectCitationStore } from '../src/citation-store.mjs';
 import { scanDirectory, flattenTree, readSource, indexProject, fingerprint, projectView } from '../src/analysis.mjs';
 import {
-  runCodex, createSnapshot, validateAnalysis, analysisPrompt, type AssistantRunner,
-  type AssistantRunOptions,
+  runCodex, createSnapshot, validateAnalysis, analysisPrompt, buildAnalysisTask,
+  type AssistantRunner, type AssistantRunOptions,
 } from '../src/runner.mjs';
 import { SCHEMAS } from '../src/schemas.mjs';
 import { createEndpointsResult } from './endpoint-fixtures.mjs';
@@ -1531,8 +1531,18 @@ test('project IDs use source directory names and avoid normalized and on-disk co
   assert.equal(requireValue((await reopened.view(first.id)).stats).files, 2);
 });
 
-// Verify focused diagrams preserve previous views and their own source versions.
-test('architecture questions save separate diagrams, preserve old results, and retain their own source versions', async (context) => {
+// Keep the same default for overviews and focused diagrams while preserving explicit requests.
+test('architecture prompts exclude unit test code unless explicitly requested', () => {
+  for (const question of [undefined, 'Show the CLI', 'Include the CLI unit tests']) {
+    const task = buildAnalysisTask('architecture', question);
+    assert.match(task, /Exclude unit test code from the diagram and its citations/);
+    assert.match(task, /unless the user explicitly asks/);
+    if (question) assert.ok(task.includes(JSON.stringify(question)));
+  }
+});
+
+// Verify focused diagrams preserve the system overview and their own source versions.
+test('architecture overviews and focused diagrams keep their source versions', async (context) => {
   const setup = await createProjectFixture(context);
   const questions = [
     'How does the CLI entrypoint work?',
@@ -1561,8 +1571,8 @@ test('architecture questions save separate diagrams, preserve old results, and r
   context.after(() => store.close());
   const project = await store.add({ path: setup.root });
   await runFixtureAnalysis(store, project.id, 'directories');
-  const firstDiagram = await runFixtureAnalysis(store, project.id, 'architecture',
-    'Explain the CLI design');
+  const firstDiagram = await runFixtureAnalysis(store, project.id, 'architecture');
+  assert.equal(firstDiagram.feature, null);
 
   // Wait for the current project job to complete.
   const waitForCompletion = () =>
@@ -1575,11 +1585,17 @@ test('architecture questions save separate diagrams, preserve old results, and r
     await readFile(store.path(project.id, 'understanding.json'), 'utf8'),
   );
   assert.equal(Object.hasOwn(firstSaved, 'architecture'), false);
-  assert.equal(firstSaved.architectures[0].id, firstDiagram.resultId);
+  const overview = firstSaved.architectures[0];
+  assert.equal(overview.id, firstDiagram.resultId);
+  assert.equal(overview.requestedQuestion, null);
+  assert.match(overview.builtInPrompt, /Cover the whole project/);
+  const [prompt] = (await store.jobPrompts(project.id, firstDiagram.id)).prompts;
+  assert.ok(prompt.content.includes(overview.builtInPrompt));
+
   await store.enqueue(project.id, 'flow', 'Run main');
   await waitForCompletion();
 
-  for (const question of [undefined, '', '   ', {}, 'a'.repeat(4001)])
+  for (const question of [null, {}, 'a'.repeat(4001)])
     await assert.rejects(store.enqueue(project.id, 'architecture', question), { status: 400 });
 
   calls.length = 0;
@@ -1642,10 +1658,20 @@ test('architecture questions save separate diagrams, preserve old results, and r
   );
   await waitForCompletion();
   view = await store.view(project.id);
+  assert.equal(view.job?.feature, null);
   assert.equal(view.architectures.length, 3);
   assert.equal(view.architectures[0].nodes[0].sources[0].stale, false);
   assert.equal(view.architectures[1].nodes[0].sources[0].stale, true);
   assert.equal(requireValue(view.flows[0].phases[0].steps[0].source).stale, true);
+
+  // A new blank request saves another overview alongside the existing diagrams.
+  const nextOverview = await runFixtureAnalysis(store, project.id, 'architecture', '   ');
+  assert.equal(nextOverview.feature, null);
+  assert.notEqual(nextOverview.resultId, firstDiagram.resultId);
+  view = await store.view(project.id);
+  assert.equal(view.architectures.length, 4);
+  assert.equal(view.architectures[3].requestedQuestion, null);
+
   await store.close();
   const reopened = new ProjectStore({ dataDirectory: setup.dataDirectory, run });
   // Close the reopened diagram store after the test.
@@ -3286,7 +3312,14 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   assert.equal(directoryView.hasDirectoryAnalysis, true);
   assert.deepEqual(directoryView.architectures, []);
 
-  const firstDiagram = await runFixtureAnalysis(store, project.id, 'architecture', 'Explain main');
+  const architectureUrl = `/api/projects/${project.id}/architecture`;
+  const overviewResponse = await post(architectureUrl, { question: '' });
+  assert.equal(overviewResponse.status, 202);
+  assert.equal((await overviewResponse.json()).feature, null);
+  // Wait for the system overview before exercising saved diagram actions.
+  await waitFor(() => !store.analysisJobs.isRunning);
+  const firstDiagram = await readFixtureJob(store, project.id);
+  assert.equal(firstDiagram.status, 'completed', firstDiagram.message);
 
   const actionsUrl = `/api/projects/${project.id}/analyses/architecture/${firstDiagram.resultId}`;
   const unknownKind = `/api/projects/${project.id}/analyses/unknown/missing/delete`;
@@ -3423,26 +3456,21 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   assert.equal((await fetch(`${base}/api/projects/missing`)).status, 404);
   assert.equal((await post(`/api/projects/${project.id}/flows`, { feature: '' })).status, 400);
 
-  for (const question of ['', ' ', null, 42, 'a'.repeat(4001)])
-    assert.equal(
-      (await post(`/api/projects/${project.id}/architecture`, { question })).status,
-      400,
-    );
+  for (const question of [null, 42, 'a'.repeat(4001)])
+    assert.equal((await post(architectureUrl, { question })).status, 400);
 
-  assert.equal((await fetch(`${base}/api/projects/${project.id}/architecture`)).status, 405);
+  assert.equal((await fetch(base + architectureUrl)).status, 405);
   assert.equal(
     (
       await post(
-        `/api/projects/${project.id}/architecture`,
+        architectureUrl,
         { question: 'How does the CLI work?' },
         { Origin: 'https://untrusted.example' },
       )
     ).status,
     403,
   );
-  const diagramJob = await post(`/api/projects/${project.id}/architecture`, {
-    question: 'How does the CLI work?',
-  });
+  const diagramJob = await post(architectureUrl, { question: 'How does the CLI work?' });
   assert.equal(diagramJob.status, 202);
   assert.equal((await diagramJob.json()).kind, 'architecture');
   await waitFor(
@@ -3451,6 +3479,7 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
   );
   const diagrams = (await (await fetch(`${base}/api/projects/${project.id}`)).json()).architectures;
   assert.equal(diagrams.length, 2);
+  assert.equal(diagrams[0].requestedQuestion, null);
   assert.equal(diagrams[1].requestedQuestion, 'How does the CLI work?');
   assert.equal(
     (await fetch(`${base}/projects/${project.id}/architecture/${diagrams[1].id}`)).status,

@@ -23,7 +23,6 @@ const MAX_REQUEST_LENGTH = 4000;
 
 const REQUIRED_REQUEST_ERRORS: Partial<Record<AnalysisStage, string>> = {
   flow: 'Describe a code flow in 1–4,000 characters.',
-  architecture: 'Ask an architecture question in 1–4,000 characters.',
   sequence: 'Describe a sequence in 1–4,000 characters.',
   presentation: 'Enter a presentation topic in 1–4,000 characters.',
   'json-schemas': 'Enter a JSON Schema query in 1–4,000 characters.',
@@ -54,6 +53,9 @@ function validateAnalysisRequest(kind: AnalysisStage, feature: unknown) {
   const invalidText = typeof feature !== 'string' || feature.length > MAX_REQUEST_LENGTH;
   const requiredError = REQUIRED_REQUEST_ERRORS[kind];
   if (requiredError && (invalidText || !feature.trim())) throw fail(requiredError);
+
+  if (kind === 'architecture' && feature !== undefined && invalidText)
+    throw fail('Enter an architecture question of up to 4,000 characters, or leave it blank.');
 
   if ((kind === 'nouns' || kind === 'areas') && feature !== undefined && invalidText)
     throw fail(`Describe the ${kind} scope in 4,000 characters or fewer, or leave it blank.`);

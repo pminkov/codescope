@@ -67,6 +67,7 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     field: 'question',
     promptLabel: 'Architecture question',
     placeholder: 'Describe the system or component you want to understand.',
+    optionalHint: 'Leave blank to diagram the whole project.',
     submit: 'Generate diagram',
   },
   classes: {

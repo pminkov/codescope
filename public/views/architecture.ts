@@ -5,7 +5,7 @@ import type {
 import { escapeHtml as escape, formatText } from '../content.js';
 import { groupGraphLevels } from '../graph-routing.js';
 import { renderIcon } from '../ui/icons.js';
-import { renderSourceDisclosure } from '../ui/source-links.js';
+import { renderSourceDisclosure, renderSourceList } from '../ui/source-links.js';
 import {
   renderAnalysisControls,
   renderAnalysisFreshness,
@@ -86,7 +86,7 @@ export function renderArchitectureView(
       ['queued', 'running'].includes(project.job.status);
     const message = generatingDiagram
       ? 'Analysis is in progress. Saved diagrams will appear here as they finish.'
-      : 'Ask a question to diagram a subsystem, boundary, or dependency.';
+      : 'Diagram the whole project or ask about a subsystem, boundary, or dependency.';
     return /* HTML */ `
       <div class="workspace architecture-workspace">
         ${navigation}
@@ -135,13 +135,20 @@ export function renderArchitectureView(
 
 // Render a component's description, source evidence, and navigable relationships.
 export function renderNodeDetails(graph: Architecture, node: ArchitectureNode) {
+  const sourceList = renderSourceList(node.sources);
   const related = graph.edges.filter(
     // Select incoming and outgoing connections for the component.
     (edge) => edge.from === node.id || edge.to === node.id,
   );
+
   return /* HTML */ `
     <p class="node-description">${formatText(node.description)}</p>
-    ${renderSourceDisclosure(node.sources)}
+    ${sourceList ? /* HTML */ `
+      <section class="node-sources">
+        <h3>Sources</h3>
+        ${sourceList}
+      </section>
+    ` : ''}
     ${
       related.length
         ? /* HTML */ `

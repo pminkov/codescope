@@ -318,8 +318,10 @@ test('analysis forms retain their own request fields and scope rules', () => {
     assert.ok(input.includes(`name="${field}"`));
     assert.match(input, /maxlength="4000"/);
     assert.match(input, /placeholder="[A-Z][^".!?]+\."/);
-    assert.equal(/\brequired\b/.test(input), field !== 'scope');
-    assert.equal(form.includes('Leave blank to analyze the whole project.'), field === 'scope');
+    const optional = field === 'scope' || kind === 'architecture';
+    assert.equal(/\brequired\b/.test(input), !optional);
+    assert.equal(input.includes('aria-describedby="new-analysis-hint"'), optional);
+    assert.equal(/Leave blank to (analyze|diagram) the whole project\./.test(form), optional);
   }
 });
 
@@ -669,7 +671,7 @@ test('architecture templates retain graph controls, related components, and empt
     notes: [],
     nodes: [
       { id: 'a', title: 'Caller <Core>', kind: 'module', description: 'Starts.', sources: [] },
-      { id: 'b', title: 'Store', kind: 'module', description: 'Saves.', sources: [] },
+      { id: 'b', title: 'Store', kind: 'module', description: 'Saves.', sources: [REFERENCE] },
     ],
     edges: [
       { from: 'b', to: 'a', label: 'Returns', inferred: false, kind: 'data', sources: [] },
@@ -701,7 +703,14 @@ test('architecture templates retain graph controls, related components, and empt
   assert.equal(renderArchitectureConnectionDetails({ ...graph.edges[0], description: null }), '');
   assert.equal(renderArchitectureConnectionDetails({ ...graph.edges[0], description: '  ' }), '');
 
-  assert.match(renderNodeDetails(graph, graph.nodes[1]), /data-node="a"/);
+  const nodeDetails = renderNodeDetails(graph, graph.nodes[1]);
+  assert.match(nodeDetails, /<h3>Sources<\/h3>\s*<ul class="source-list">/);
+  assert.match(nodeDetails, /data-citation-id="cit_123"/);
+  assert.match(nodeDetails, /L2–4/);
+  assert.doesNotMatch(nodeDetails, /<details|<summary|aria-expanded|source-disclosure/);
+  assert.match(nodeDetails, /data-node="a"/);
+  assert.doesNotMatch(renderNodeDetails(graph, graph.nodes[0]), /Sources|source-list/);
+
   assert.match(
     renderArchitectureView(project, { ...graph, nodes: [], edges: [] }, createViewOptions()),
     /No components in this diagram/,
