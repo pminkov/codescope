@@ -607,12 +607,18 @@ function renderClassConnectionDirection(
 ) {
   const side = direction.toLowerCase();
   const kind = direction === 'From' ? 'incoming' : 'outgoing';
+  const neighbors = new Set(connections.map(
+    // Match the catalog count while keeping each relationship's evidence in its own row.
+    ({ entry }) => entry.id,
+  ));
+  neighbors.delete(options.currentId);
+
   return /* HTML */ `
     <div
       id="class-connections-${side}"
       class="class-detail-connection-column class-detail-connection-column-${side}"
     >
-      <h3 class="class-detail-column-heading">${direction}</h3>
+      <h3 class="class-detail-column-heading">${direction} ${neighbors.size}</h3>
       ${connections.length ? /* HTML */ `
         <ul class="class-detail-connection-list">
           ${connections.map(
@@ -644,13 +650,11 @@ export function renderClassDetails(
         <svg class="class-detail-marker-defs" aria-hidden="true">
           ${renderClassMarkers('class-detail')}
         </svg>
-        <div class="class-detail-connection-columns">
-          ${renderClassConnectionDirection('From', incoming, options)}
-          ${renderClassConnectionDirection('To', outgoing, options)}
-        </div>
-      ` : /* HTML */ `
-        <p class="node-description">No relationships were identified for this class.</p>
-      `}
+      ` : ''}
+      <div class="class-detail-connection-columns">
+        ${renderClassConnectionDirection('From', incoming, options)}
+        ${renderClassConnectionDirection('To', outgoing, options)}
+      </div>
     </section>
   `;
 }

@@ -1984,11 +1984,10 @@ body:has(.empty-analysis) #ask-widget { display: none; }
   border-color: var(--text);
   box-shadow: 0 0 0 1px var(--text);
 }
-/* Keep the key on the active card, even when the catalog heading has scrolled away. */
+/* Use the same direction badges on catalog cards and in the class details dialog. */
 .class-catalog-entry.is-active::before,
-.class-catalog-entry.is-active::after {
-  position: absolute;
-  top: -7px;
+.class-catalog-entry.is-active::after,
+.node-relationships .class-detail-column-heading {
   padding: 0 6px;
   border: 1px solid currentColor;
   border-radius: 4px;
@@ -1996,20 +1995,32 @@ body:has(.empty-analysis) #ask-widget { display: none; }
   font-weight: 600;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+/* Limit the outgoing accent to the badge and links so pins and sources keep their colors. */
+.class-catalog-entry.is-active::after,
+.class-detail-connection-column-to :is(
+  .class-detail-column-heading, .class-detail-connection-name, .class-detail-connection-arrow
+) {
+  --accent: var(--amber);
+  --accent-bg: var(--amber-bg);
+  --accent-line: var(--amber-line);
+}
+.class-catalog-entry.is-active::before,
+.class-catalog-entry.is-active::after {
+  position: absolute;
+  top: -7px;
   pointer-events: none;
 }
 /* The button description provides both counts without changing its accessible name. */
 .class-catalog-entry.is-active::before {
   content: "From " attr(data-incoming) / "";
   left: 12px;
-  color: var(--accent);
-  background: var(--accent-bg);
 }
 .class-catalog-entry.is-active::after {
   content: "To " attr(data-outgoing) / "";
   right: 12px;
-  color: var(--amber);
-  background: var(--amber-bg);
 }
 /* Match the From and To columns in class details by marking opposite sides of each card. */
 .class-catalog-entry.is-incoming {
@@ -2273,6 +2284,11 @@ body:has(.empty-analysis) #ask-widget { display: none; }
 .class-code-scan-card { background: var(--input); }
 .class-code-scan-empty { margin: 6px 0 0 4px; }
 .class-detail-connections { position: relative; }
+/* Both columns share marker definitions, so each tip takes its line's color. */
+.class-detail-connections .class-diamond-marker path { fill: context-stroke; }
+.class-detail-connections :is(.class-arrow-marker, .class-triangle-marker) path {
+  stroke: context-stroke;
+}
 .class-detail-marker-defs {
   position: absolute;
   width: 0;
@@ -2292,15 +2308,16 @@ body:has(.empty-analysis) #ask-widget { display: none; }
   border-inline-start: 1px solid var(--border);
 }
 .node-relationships .class-detail-column-heading {
-  margin: 0 0 8px;
+  width: fit-content;
+  margin: 0 auto 10px;
+  padding: 2px 8px;
   font-size: .875rem;
-  font-weight: 600;
-  color: var(--muted);
 }
 .class-detail-empty {
   padding-top: 8px;
   border-top: 1px solid var(--border);
   font-size: .9375rem;
+  text-align: center;
 }
 .node-relationships .class-detail-connection-list { gap: 0; }
 .class-detail-connection-list > li { border-top: 1px solid var(--border); }

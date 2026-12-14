@@ -830,8 +830,8 @@ test('class diagram arrows link to the connection modal with descriptions and re
   assert.match(renderClassConnectionActions(analysis.relationships[0], true), /\sdisabled\b/);
 });
 
-// Catalog highlights cover distinct direct neighbors, including classes omitted from the diagram.
-test('class catalog separates incoming, outgoing and reciprocal neighbors by ID', () => {
+// Catalog highlights and detail badges count the same neighbors, regardless of diagram edits.
+test('class catalog and details count distinct incoming and outgoing classes by ID', () => {
   const classes = ['client', 'service', 'store', 'peer', 'isolated'].map(
     // Two declarations share a name but have different connections.
     (id) => ({ id, name: id === 'isolated' ? 'store' : id, description: '', sources: [] }),
@@ -844,7 +844,7 @@ test('class catalog separates incoming, outgoing and reciprocal neighbors by ID'
     ['service', 'peer', 'dependency'],
     ['service', 'service', 'dependency'],
   ] as const;
-  const connections = getClassCatalogConnections({
+  const analysis: ClassAnalysis = {
     id: 'catalog', title: 'Classes', description: '', scope: '', classes,
     sourceComparison: { available: false, analyzedAt: null },
     relationships: links.map(
@@ -857,7 +857,8 @@ test('class catalog separates incoming, outgoing and reciprocal neighbors by ID'
       expandedClassIds: ['client', 'service'],
       hiddenClassIds: ['peer'], hiddenRelationshipIds: ['0'],
     },
-  });
+  };
+  const connections = getClassCatalogConnections(analysis);
 
   assert.deepEqual(connections.get('service'), {
     incoming: new Set(['client', 'peer']), outgoing: new Set(['store', 'peer']),
@@ -869,6 +870,19 @@ test('class catalog separates incoming, outgoing and reciprocal neighbors by ID'
     incoming: new Set(['service']), outgoing: new Set(),
   });
   assert.deepEqual(connections.get('isolated'), { incoming: new Set(), outgoing: new Set() });
+
+  // Multiple relationships and a self-reference still have individual detail rows.
+  const graph = getClassDiagram(analysis);
+  const service = renderClassDetails(analysis, classes[1], graph, false);
+  assert.match(service, /<h3 class="class-detail-column-heading">From 2<\/h3>/);
+  assert.match(service, /<h3 class="class-detail-column-heading">To 2<\/h3>/);
+  assert.equal(service.match(/data-class-connection-details=/g)?.length, links.length);
+
+  const isolated = renderClassDetails(analysis, classes[4], graph, false);
+  assert.match(isolated, /<h3 class="class-detail-column-heading">From 0<\/h3>/);
+  assert.match(isolated, /<h3 class="class-detail-column-heading">To 0<\/h3>/);
+  assert.match(isolated, /No incoming connections\./);
+  assert.match(isolated, /No outgoing connections\./);
 });
 
 // Render From and To columns side by side with center-facing UML connectors, pins, and disclosures.
@@ -903,8 +917,7 @@ test('class connection columns render From on the left, To on the right, and UML
   const [, incoming, outgoing] = html.split(/id="class-connections-(?:from|to)"/);
 
   // From rows place pin and class name on the left with the UML arrow on the right.
-  assert.match(incoming, /<h3 class="class-detail-column-heading">From<\/h3>/);
-  assert.doesNotMatch(incoming, /<span>1<\/span>/);
+  assert.match(incoming, /<h3 class="class-detail-column-heading">From 1<\/h3>/);
   assert.doesNotMatch(html, /class-detail-connection-toggle|class-detail-connection-kind/);
   assert.match(
     incoming,
@@ -921,8 +934,7 @@ test('class connection columns render From on the left, To on the right, and UML
   assert.match(incoming, /data-class-action="remove-class"[^>]*data-class-target="store"/);
 
   // To rows place the UML arrow on the left followed by the class name and pin.
-  assert.match(outgoing, /<h3 class="class-detail-column-heading">To<\/h3>/);
-  assert.doesNotMatch(outgoing, /<span>2<\/span>/);
+  assert.match(outgoing, /<h3 class="class-detail-column-heading">To 2<\/h3>/);
   assert.match(
     outgoing,
     new RegExp(
@@ -941,8 +953,8 @@ test('class connection columns render From on the left, To on the right, and UML
 
   const incomingOnly = { ...analysis, relationships: connections.slice(-1) };
   const incomingView = renderClassDetails(incomingOnly, classes[0], graph, false);
-  assert.match(incomingView, /<h3 class="class-detail-column-heading">From<\/h3>/);
-  assert.match(incomingView, /<h3 class="class-detail-column-heading">To<\/h3>/);
+  assert.match(incomingView, /<h3 class="class-detail-column-heading">From 1<\/h3>/);
+  assert.match(incomingView, /<h3 class="class-detail-column-heading">To 0<\/h3>/);
   assert.match(incomingView, /No outgoing connections\./);
 
   const firstActions = renderClassDetailsActions(classes[0], graph, false, false);
