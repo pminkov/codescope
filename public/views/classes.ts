@@ -88,6 +88,25 @@ export function getClassDiagram(analysis: ClassAnalysis) {
   return { nodes, edges, pinned };
 }
 
+// Index distinct neighbors across the full catalog, regardless of diagram edits.
+export function getClassCatalogConnections(analysis: ClassAnalysis) {
+  const connections = new Map(analysis.classes.map(
+    // Keep isolated classes in the index so both counts can be zero.
+    ({ id }) => [id, { incoming: new Set<string>(), outgoing: new Set<string>() }],
+  ));
+  for (const { from, to } of analysis.relationships) {
+    if (from === to) continue;
+    const source = connections.get(from);
+    const target = connections.get(to);
+    if (!source || !target) continue;
+
+    source.outgoing.add(to);
+    target.incoming.add(from);
+  }
+
+  return connections;
+}
+
 // List the saved class catalogs beside the action to discover a new one.
 function renderClassNavigation(
   analyses: ClassAnalysis[], selected: ClassAnalysis | undefined,

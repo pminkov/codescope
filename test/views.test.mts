@@ -36,9 +36,9 @@ import {
   renderNodeDetails,
 } from '../public/views/architecture.js';
 import {
-  findClassSymbols, getClassDiagram, renderClassCodeScan, renderClassConnectionActions,
-  renderClassConnectionDetails, renderClassConnectionTitle, renderClassDetails,
-  renderClassDetailsActions, renderClassDetailsTrail, renderClassesView,
+  findClassSymbols, getClassCatalogConnections, getClassDiagram, renderClassCodeScan,
+  renderClassConnectionActions, renderClassConnectionDetails, renderClassConnectionTitle,
+  renderClassDetails, renderClassDetailsActions, renderClassDetailsTrail, renderClassesView,
   renderClassRelationshipHelp,
 } from '../public/views/classes.js';
 import { renderAllAnalysesView } from '../public/views/all-analyses.js';
@@ -828,6 +828,47 @@ test('class diagram arrows link to the connection modal with descriptions and re
     /data-class-action="remove-relationship"[^>]*data-class-target="rel-1"[^>]*>Remove connection<\/button>/,
   );
   assert.match(renderClassConnectionActions(analysis.relationships[0], true), /\sdisabled\b/);
+});
+
+// Catalog highlights cover distinct direct neighbors, including classes omitted from the diagram.
+test('class catalog separates incoming, outgoing and reciprocal neighbors by ID', () => {
+  const classes = ['client', 'service', 'store', 'peer', 'isolated'].map(
+    // Two declarations share a name but have different connections.
+    (id) => ({ id, name: id === 'isolated' ? 'store' : id, description: '', sources: [] }),
+  );
+  const links = [
+    ['client', 'service', 'dependency'],
+    ['service', 'store', 'association'],
+    ['service', 'store', 'dependency'],
+    ['peer', 'service', 'association'],
+    ['service', 'peer', 'dependency'],
+    ['service', 'service', 'dependency'],
+  ] as const;
+  const connections = getClassCatalogConnections({
+    id: 'catalog', title: 'Classes', description: '', scope: '', classes,
+    sourceComparison: { available: false, analyzedAt: null },
+    relationships: links.map(
+      // Include a hidden relationship, parallel types, a reverse link and a self-reference.
+      ([from, to, kind], index) => ({
+        id: String(index), from, to, kind, description: '', sources: [],
+      }),
+    ),
+    diagram: {
+      expandedClassIds: ['client', 'service'],
+      hiddenClassIds: ['peer'], hiddenRelationshipIds: ['0'],
+    },
+  });
+
+  assert.deepEqual(connections.get('service'), {
+    incoming: new Set(['client', 'peer']), outgoing: new Set(['store', 'peer']),
+  });
+  assert.deepEqual(connections.get('client'), {
+    incoming: new Set(), outgoing: new Set(['service']),
+  });
+  assert.deepEqual(connections.get('store'), {
+    incoming: new Set(['service']), outgoing: new Set(),
+  });
+  assert.deepEqual(connections.get('isolated'), { incoming: new Set(), outgoing: new Set() });
 });
 
 // Render From and To columns side by side with center-facing UML connectors, pins, and disclosures.

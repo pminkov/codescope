@@ -1950,7 +1950,11 @@ body:has(.empty-analysis) #ask-widget { display: none; }
 
 .classes-workspace .flow-option { justify-content: space-between; overflow-wrap: anywhere; }
 .class-view-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
-.class-catalog { margin-top: 25px; }
+.class-catalog {
+  --incoming-fill: color-mix(in srgb, var(--accent) 15%, var(--input));
+  --outgoing-fill: color-mix(in srgb, var(--amber) 12%, var(--amber-bg));
+  margin-top: 25px;
+}
 .class-catalog-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
@@ -1974,7 +1978,55 @@ body:has(.empty-analysis) #ask-widget { display: none; }
   border-radius: 6px;
   cursor: pointer;
 }
-.class-catalog-entry:hover { border-color: var(--accent-line); background: var(--accent-bg); }
+.class-catalog-entry.is-active {
+  position: relative;
+  background: var(--paper);
+  border-color: var(--text);
+  box-shadow: 0 0 0 1px var(--text);
+}
+/* Keep the key on the active card, even when the catalog heading has scrolled away. */
+.class-catalog-entry.is-active::before,
+.class-catalog-entry.is-active::after {
+  position: absolute;
+  top: -7px;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: .8rem;
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+/* The button description provides both counts without changing its accessible name. */
+.class-catalog-entry.is-active::before {
+  content: "From " attr(data-incoming) / "";
+  left: 12px;
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+.class-catalog-entry.is-active::after {
+  content: "To " attr(data-outgoing) / "";
+  right: 12px;
+  color: var(--amber);
+  background: var(--amber-bg);
+}
+/* Match the From and To columns in class details by marking opposite sides of each card. */
+.class-catalog-entry.is-incoming {
+  border-color: var(--accent);
+  box-shadow: inset 4px 0 var(--accent);
+  background: var(--incoming-fill);
+}
+.class-catalog-entry.is-outgoing {
+  border-color: var(--amber);
+  box-shadow: inset -4px 0 var(--amber);
+  background: var(--outgoing-fill);
+}
+.class-catalog-entry.is-incoming.is-outgoing {
+  border-color: var(--muted) var(--amber) var(--muted) var(--accent);
+  box-shadow: inset 4px 0 var(--accent), inset -4px 0 var(--amber);
+  background: linear-gradient(to right, var(--incoming-fill), var(--outgoing-fill));
+}
 .class-card-name { font-weight: 550; overflow-wrap: anywhere; }
 .class-card-source {
   max-width: 100%;

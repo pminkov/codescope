@@ -49,7 +49,7 @@ import {
 } from './views/architecture.js';
 import { getArchitectureDrillLevel } from './hierarchy.js';
 import {
-  getClassDiagram, renderClassCodeScan, renderClassConnectionActions,
+  getClassCatalogConnections, getClassDiagram, renderClassCodeScan, renderClassConnectionActions,
   renderClassConnectionDetails, renderClassConnectionTitle, renderClassDetails,
   renderClassDetailsActions, renderClassDetailsTrail, renderClassesView,
   renderClassRelationshipHelp,
@@ -1013,37 +1013,49 @@ function renderSequences(project: BrowserProject) {
   }
 }
 
+// Track one highlight target, falling back to keyboard focus when the pointer leaves.
+function trackHighlightTarget<T extends Element>(
+  targets: NodeListOf<T>, onChange: (active?: T, previous?: T) => void,
+) {
+  let hovered: T | undefined;
+  let focused: T | undefined;
+
+  // Ignore touch taps so opening a dialog doesn't leave a persistent hover.
+  const updateTarget = (event: Event) => {
+    const target = event.currentTarget as T;
+    const previous = hovered ?? focused;
+    if ('pointerType' in event) {
+      if (event.pointerType === 'touch') return;
+      hovered = event.type === 'pointerenter' ? target : undefined;
+    } else {
+      focused = event.type === 'focus' && target.matches(':focus-visible') ? target : undefined;
+    }
+
+    const active = hovered ?? focused;
+    if (active !== previous) onChange(active, previous);
+  };
+
+  // Moving between children of a single target should keep its highlights in place.
+  for (const target of targets) {
+    for (const event of ['pointerenter', 'pointerleave', 'focus', 'blur'])
+      target.addEventListener(event, updateTarget);
+  }
+}
+
 // Highlight the participant cards for the active message in this diagram.
 function setupSequenceParticipantHighlighting(figure: HTMLElement, messages: Sequence['messages']) {
   const headers = figure.querySelectorAll<SVGAElement>('[data-sequence-participant]');
-  let hoveredMessage: Sequence['messages'][number] | undefined;
-  let focusedMessage: Sequence['messages'][number] | undefined;
+  const links = figure.querySelectorAll<SVGAElement>('[data-sequence-message]');
 
-  // Use keyboard focus as a fallback when the pointer is outside a message.
-  const updateParticipantHighlights = (event: PointerEvent | FocusEvent) => {
-    const link = event.currentTarget as SVGAElement;
-    const message = messages[Number(link.dataset.sequenceMessage) - 1];
-    if ('pointerType' in event) {
-      if (event.pointerType === 'touch') return;
-      hoveredMessage = event.type === 'pointerenter' ? message : undefined;
-    } else {
-      focusedMessage = event.type === 'focus' && link.matches(':focus-visible')
-        ? message : undefined;
-    }
-
-    const activeMessage = hoveredMessage ?? focusedMessage;
+  // Match the message's endpoints to the participant headers.
+  trackHighlightTarget(links, (link) => {
+    const activeMessage = link && messages[Number(link.dataset.sequenceMessage) - 1];
     for (const header of headers) {
       const id = header.dataset.sequenceParticipant;
       const isParticipant = activeMessage && (id === activeMessage.from || id === activeMessage.to);
       header.classList.toggle('is-message-participant', Boolean(isParticipant));
     }
-  };
-
-  // Bind to the link so a move between the arrow and its label stays on the same message.
-  for (const link of figure.querySelectorAll<SVGAElement>('[data-sequence-message]')) {
-    for (const event of ['pointerenter', 'pointerleave', 'focus', 'blur'] as const)
-      link.addEventListener(event, updateParticipantHighlights);
-  }
+  });
 }
 
 // Find the selected architecture view or fall back to the first.
@@ -1175,6 +1187,42 @@ function renderClasses(project: BrowserProject) {
     projectUrl, actionsBusy: isAnalysisBusy(),
   });
   if (graph?.nodes.length && !showCatalog) observeGraph(graph);
+  else if (analysis) setupClassCatalogHighlighting(analysis);
+}
+
+// Highlight the classes that link to and from the active catalog card.
+function setupClassCatalogHighlighting(analysis: ClassAnalysis) {
+  const connections = getClassCatalogConnections(analysis);
+  const cards = document.querySelectorAll<HTMLButtonElement>('.class-catalog-entry');
+  const cardsById = new Map<string, HTMLButtonElement>();
+  for (const card of cards) {
+    const id = card.dataset.classId ?? '';
+    const neighbors = connections.get(id);
+    if (!neighbors) continue;
+    cardsById.set(id, card);
+
+    const { incoming, outgoing } = neighbors;
+    card.dataset.incoming = String(incoming.size);
+    card.dataset.outgoing = String(outgoing.size);
+    card.ariaDescription = `${incoming.size} incoming, ${outgoing.size} outgoing`;
+  }
+
+  // Only touch direct neighbors, allowing reciprocal links to carry both accents.
+  const highlightConnections = (card: HTMLButtonElement, enabled: boolean) => {
+    const neighbors = connections.get(card.dataset.classId ?? '');
+    if (!neighbors) return;
+    card.classList.toggle('is-active', enabled);
+    for (const id of neighbors.incoming)
+      cardsById.get(id)?.classList.toggle('is-incoming', enabled);
+    for (const id of neighbors.outgoing)
+      cardsById.get(id)?.classList.toggle('is-outgoing', enabled);
+  };
+
+  // Clear the previous class before applying a new direction to any shared neighbors.
+  trackHighlightTarget(cards, (active, previous) => {
+    if (previous) highlightConnections(previous, false);
+    if (active) highlightConnections(active, true);
+  });
 }
 
 // Capture the open disclosures and scroll position for a class visit.
