@@ -3527,12 +3527,12 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
     const nav = requireValue(pageText.match(/<nav class="tabs"[^>]*>([\s\S]*?)<\/nav>/))[1];
     const links = nav.matchAll(/id="(scan-link|classes-link|tab-[a-z-]+|saved-analyses)"/g);
     const controls = Array.from(links,
-      // Keep project navigation before the creation action on every route.
+      // Keep Code Scan in the searchable Saved menu on every project route.
       ([, id]) => id);
-    assert.deepEqual(controls, ['scan-link', 'saved-analyses', 'tab-new-analysis']);
-    assert.match(nav, /Code Scan\s*<\/a>/);
+    assert.deepEqual(controls, ['tab-new-analysis', 'saved-analyses']);
+    assert.doesNotMatch(nav, /href="\/code-scan"/);
     assert.match(nav, /Add Analysis\s*<\/a>/);
-    assert.match(nav, /<summary aria-controls="saved-analyses-menu">[\s\S]*?Saved/);
+    assert.match(nav, /<summary\b[^>]*aria-controls="saved-analyses-menu">[\s\S]*?Saved/);
     assert.match(nav, /class="count" id="saved-analyses-count">0<\/span>/);
     assert.doesNotMatch(pageText, /Refresh index|Analyze project|id="refresh"|id="analyze-project"/);
     assert.equal((await fetch(`${base}${path}`, { method: 'HEAD' })).status, 200);

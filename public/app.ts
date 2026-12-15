@@ -169,7 +169,6 @@ const newAnalysisForm = requireElement<HTMLFormElement>('#new-analysis-form');
 const architectureConnectionDialog =
   requireElement<HTMLDialogElement>('#architecture-connection-dialog');
 const projectTabBar = requireElement('.tabs');
-const scanLink = requireElement<HTMLAnchorElement>('#scan-link');
 const projectPicker = bindPicker('project-picker', 'No matching projects');
 const savedPicker = bindPicker('saved-analyses', 'No matching types');
 savedPicker.results.insertAdjacentHTML('afterbegin', renderSavedAnalysisLinks());
@@ -1882,12 +1881,9 @@ function updateProjectTabs(counts: TabCounts) {
 
   const total = counts.all ?? 0;
   savedPicker.refreshOptions(total ? '' : 'No saved analyses yet');
-  scanLink.href = projectUrl('code-scan');
-  if (tab === 'code-scan') scanLink.setAttribute('aria-current', 'page');
-  else scanLink.removeAttribute('aria-current');
   requireElement('#saved-analyses-count').textContent = String(total);
   const currentLabel = isAnalysisKind(tab) ? ANALYSIS_TYPES[tab].label : {
-    'code-scan': '', 'new-analysis': '', all: 'All analyses',
+    'code-scan': 'Code Scan', 'new-analysis': '', all: 'All analyses',
   }[tab];
   const countLabel = `${total} ${total === 1 ? 'analysis' : 'analyses'}`;
   const currentView = currentLabel ? `, current view: ${currentLabel}` : '';
