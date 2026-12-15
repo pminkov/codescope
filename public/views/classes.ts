@@ -45,6 +45,7 @@ interface ClassConnectionOptions {
   pinned: ReadonlySet<string>;
   expanded: ReadonlySet<string>;
   busy: boolean;
+  showExplanation: boolean;
 }
 
 const CLASS_RELATIONSHIPS = {
@@ -364,18 +365,19 @@ function renderClassGraphEdge(
   `;
 }
 
-// Place the clickable UML symbol between the two class names in the connection heading.
+// Place the arrow that opens UML help between the two class names.
 export function renderClassConnectionTitle(
-  fromName: string, toName: string, kind: ClassRelationshipKind,
+  fromName: string, toName: string, kind: ClassRelationshipKind, wrapNames = false,
 ) {
+  const renderName = wrapNames ? renderClassName : escape;
   return /* HTML */ `
-    <span>${escape(fromName)}</span>
-    ${renderClassConnectionArrow(kind, 'class-connection')}
-    <span>${escape(toName)}</span>
+    <span>${renderName(fromName)}</span>
+    ${renderClassConnectionArrow(kind, { scope: 'class-connection' })}
+    <span>${renderName(toName)}</span>
   `;
 }
 
-// Render a clicked graph arrow's description and source evidence.
+// Show the saved explanation and evidence for a connection in the diagram or catalog.
 export function renderClassConnectionDetails(relationship: ClassRelationship) {
   const evidence = renderSourceList(relationship.sources);
 
@@ -566,20 +568,29 @@ function renderClassConnectionPin(
   `;
 }
 
-// Render an interactive UML connector arrow that opens the relationship notation guide.
+// AI rows open the specific connection. Other arrows explain the UML symbol directly.
 function renderClassConnectionArrow(
-  kind: ClassRelationshipKind, scope: 'class-detail' | 'class-connection' = 'class-detail',
+  kind: ClassRelationshipKind, { scope, connection }: {
+    scope: 'class-detail' | 'class-connection';
+    connection?: { id: string; direction: ClassConnectionDirection; name: string };
+  },
 ) {
   const { label } = CLASS_RELATIONSHIPS[kind];
+  const trigger = connection
+    ? `data-class-edge="${escape(connection.id)}"` : `data-class-relationship="${kind}"`;
+  const action = connection
+    ? `View connection ${connection.direction.toLowerCase()} ${connection.name} (${label})`
+    : `Explain ${label.toLowerCase()}`;
+
   return /* HTML */ `
     <button
       type="button"
       class="class-detail-connection-arrow"
-      data-class-relationship="${kind}"
+      ${trigger}
       aria-haspopup="dialog"
-      aria-controls="class-relationship-dialog"
-      aria-label="Explain ${label.toLowerCase()}"
-      title="${label}"
+      aria-controls="${connection ? 'class-connection-dialog' : 'class-relationship-dialog'}"
+      aria-label="${escape(action)}"
+      title="${connection ? escape(action) : label}"
     >
       <svg class="class-lines" width="46" height="16" viewBox="0 0 46 16" aria-hidden="true">
         ${scope === 'class-connection' ? renderClassMarkers(scope) : ''}
@@ -597,7 +608,7 @@ function renderClassName(name: string) {
 // Render the pin control, class link, UML arrow, and row disclosure for one connection.
 function renderClassConnectionRow(
   { entry, relationship }: RelatedClassConnection, direction: ClassConnectionDirection,
-  { currentId, pinned, expanded, busy }: ClassConnectionOptions,
+  { currentId, pinned, expanded, busy, showExplanation }: ClassConnectionOptions,
 ) {
   const { id, kind, description, sources } = relationship;
   const detailsId = `class-connection-details-${escape(id)}`;
@@ -627,7 +638,10 @@ function renderClassConnectionRow(
       `}
     </div>
   `;
-  const arrow = renderClassConnectionArrow(kind);
+  const arrow = renderClassConnectionArrow(kind, {
+    scope: 'class-detail',
+    connection: showExplanation ? { id, direction, name: entry.name } : undefined,
+  });
 
   return /* HTML */ `
     <li>
@@ -718,10 +732,13 @@ function renderCurrentClass(entry: CatalogClass, graph: ClassGraph, busy: boolea
 // Read the selected class first, then place its incoming and outgoing connections on either side.
 export function renderClassDetails(
   analysis: ClassAnalysis, entry: CatalogClass, graph: ClassGraph, busy: boolean,
-  { expanded = new Set() }: { expanded?: ReadonlySet<string> } = {},
+  { expanded = new Set(), kind }: { expanded?: ReadonlySet<string>; kind?: ClassGraphKind } = {},
 ) {
   const { incoming, outgoing } = groupRelatedClassConnections(analysis, entry.id);
-  const options = { currentId: entry.id, pinned: graph.pinned, expanded, busy };
+  const options = {
+    currentId: entry.id, pinned: graph.pinned, expanded, busy,
+    showExplanation: kind === 'class-graph-ai',
+  };
 
   return /* HTML */ `
     <section class="class-detail-connections">

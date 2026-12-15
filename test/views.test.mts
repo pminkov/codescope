@@ -838,9 +838,19 @@ test('class diagram arrows link to the connection modal with descriptions and re
     title, /<span>App &lt;Core&gt;<\/span>\s*<button[\s\S]*<\/button>\s*<span>Store<\/span>/,
   );
   assert.match(title, /data-class-relationship="dependency"/);
+  assert.match(title, /aria-controls="class-relationship-dialog"/);
   assert.match(title, /aria-label="Explain dependency"/);
+  assert.doesNotMatch(title, /data-class-edge/);
   assert.match(title, /id="class-connection-arrow"/);
   assert.match(title, /marker-end="url\(#class-connection-arrow\)"/);
+  const association = renderClassConnectionTitle(
+    'ProjectStore', 'ProjectAnalysisStore', 'association', true,
+  );
+  assert.match(association, /Project<wbr>Store[\s\S]*Project<wbr>Analysis<wbr>Store/);
+  assert.match(association, /data-class-relationship="association"/);
+  assert.match(association, /aria-label="Explain association"/);
+  assert.match(association, /title="Association"[^>]*>\s*<svg/);
+  assert.doesNotMatch(association, /data-class-edge|>\s*Association\s*</);
   const composition = renderClassConnectionTitle('Store', 'App', 'composition');
   assert.match(composition, /marker-start="url\(#class-connection-diamond\)"/);
 
@@ -969,9 +979,10 @@ test('class details show the current class with incoming and outgoing UML connec
   };
   const graph = getClassDiagram(analysis);
   const html = renderClassDetails(analysis, classes[0], graph, false, {
-    expanded: new Set(['uses']),
+    kind: 'class-graph', expanded: new Set(['uses']),
   });
 
+  assert.doesNotMatch(html, /data-class-edge/);
   assert.doesNotMatch(html, /name="class-connection-direction"/);
   assert.match(html, /id="class-detail-diamond"/);
   assert.match(html, /id="class-connections-from"[\s\S]*id="class-connections-to"/);
@@ -1016,6 +1027,14 @@ test('class details show the current class with incoming and outgoing UML connec
   assert.match(outgoing, /data-class-connection-details="keeps"[^>]*aria-expanded="false"/);
   assert.match(outgoing, /id="class-connection-details-keeps"[^>]*\shidden/);
   assert.doesNotMatch(html, /class="icon "[^>]*>\s*<path d="M5 12h14/);
+
+  // AI arrows distinguish both directions and can inspect a class that isn't pinned.
+  const ai = renderClassDetails(analysis, classes[0], graph, false, { kind: 'class-graph-ai' });
+  assert.doesNotMatch(ai, /data-class-relationship=|aria-controls="class-relationship-dialog"/);
+  assert.equal(ai.match(/aria-controls="class-connection-dialog"/g)?.length, connections.length);
+  assert.match(ai, /data-class-edge="uses"[^>]*aria-label="View connection from Store /);
+  assert.match(ai, /data-class-edge="keeps"[^>]*aria-label="View connection to Store /);
+  assert.match(ai, /data-class-edge="owns"[^>]*aria-label="View connection to Service /);
 
   const incomingOnly = { ...analysis, relationships: connections.slice(-1) };
   const incomingView = renderClassDetails(incomingOnly, classes[0], graph, false);

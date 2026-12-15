@@ -13,7 +13,7 @@ import { getJobAnalysisTargets } from '../public/job-progress.js';
 import { renderArchitectureDrillView, renderNodeDetails } from '../public/views/architecture.js';
 import { selectedAskContext } from '../src/ask.mjs';
 import type { ProjectIndex } from '../src/project-index.mjs';
-import { validateAnalysis } from '../src/runner.mjs';
+import { buildAnalysisTask, validateAnalysis } from '../src/runner.mjs';
 import { createApp } from '../src/server.mjs';
 import { ProjectStore } from '../src/storage.mjs';
 import { citeFixtureSource, createBrowserProjectFixture } from './analysis-view-fixtures.mjs';
@@ -106,6 +106,16 @@ test('Architecture Drill isolates each diagram and links every ancestor', () => 
   drill.edges = [];
   assert.match(renderLevel(), /No components were identified/);
   assert.doesNotMatch(renderLevel(), /graph-canvas/);
+});
+
+// Apply the same naming guidance to whole-project and focused diagrams.
+test('Architecture Drill prompts ground component names in the implementation', () => {
+  for (const question of [undefined, 'Show the local server']) {
+    const task = buildAnalysisTask('architecture-drill', question);
+    assert.match(task, /Prefer terminology already established in the implementation/);
+    assert.match(task, /conventional software architecture terms .*shared responsibility/);
+    assert.match(task, /Avoid introducing new domain concepts solely to name a grouping/);
+  }
 });
 
 // Check the parent tree independently from the directed graph, which may contain cycles.

@@ -1324,7 +1324,8 @@ function openClassDetails(
     connectionId?: string;
   } = {},
 ) {
-  if (!isClassGraphTab(currentRoute().tab)) return;
+  const { tab } = currentRoute();
+  if (!isClassGraphTab(tab)) return;
   const analysis = getSelectedClassesAnalysis();
   const entry = analysis?.classes.find(
     // Resolve cards and relationship links against the selected catalog.
@@ -1370,7 +1371,9 @@ function openClassDetails(
   trailElement.innerHTML = renderClassDetailsTrail(trail, entry.name);
   trailElement.hidden = trail.length === 0;
   requireElement('#class-diagram-error').textContent = '';
-  body.innerHTML = renderClassDetails(analysis, entry, graph, busy, visit);
+  body.innerHTML = renderClassDetails(analysis, entry, graph, busy, {
+    kind: tab, expanded: visit?.expanded,
+  });
   if (IS_DEMO) updateDemoSourceControls(dialog);
   restoreClassDetailsScroll(dialog, visit);
 
@@ -1462,16 +1465,25 @@ async function openClassCodeScan(id?: string) {
   if (IS_DEMO) updateDemoSourceControls(dialog);
 }
 
-// Show the clicked graph arrow's description, UML kind, sources, and remove control.
+// Class rows include unpinned and hidden relationships that have no arrow on the diagram.
+function findClassConnection(
+  analysis: ClassAnalysis, relationshipId: string | undefined, fromDetails: boolean,
+) {
+  if (!fromDetails && openClassCatalogId === analysis.id) return;
+  const connections = fromDetails ? analysis.relationships : getClassDiagram(analysis).edges;
+  return connections.find(
+    // Separate parallel relationships between the same two classes.
+    (edge) => edge.id === relationshipId,
+  );
+}
+
+// Inspect a saved connection without offering diagram edits over the class details dialog.
 function openClassConnectionDetails(relationshipId?: string) {
   if (!isClassGraphTab(currentRoute().tab) || !relationshipId) return;
   const analysis = getSelectedClassesAnalysis();
   if (!analysis) return;
-  const graph = getClassDiagram(analysis);
-  const relationship = graph.edges.find(
-    // Resolve only connections currently drawn in the active class diagram.
-    (edge) => edge.id === relationshipId,
-  );
+  const fromDetails = requireElement<HTMLDialogElement>('#class-details-dialog').open;
+  const relationship = findClassConnection(analysis, relationshipId, fromDetails);
   if (!relationship) return;
 
   const names = new Map(analysis.classes.map(
@@ -1487,13 +1499,14 @@ function openClassConnectionDetails(relationshipId?: string) {
   dialog.dataset.route = currentRouteLocation();
   dialog.dataset.analysisId = analysis.id;
   dialog.dataset.relationshipId = relationship.id;
-  title.innerHTML = renderClassConnectionTitle(fromName, toName, relationship.kind);
+  dialog.classList.toggle('from-class-details', fromDetails);
+  title.innerHTML = renderClassConnectionTitle(fromName, toName, relationship.kind, fromDetails);
   requireElement('#class-connection-error').textContent = '';
   body.innerHTML = renderClassConnectionDetails(relationship);
   body.scrollTop = 0;
-  requireElement('#class-connection-actions').innerHTML = renderClassConnectionActions(
-    relationship, isAnalysisBusy(),
-  );
+  requireElement('.node-dialog-footer', dialog).hidden = fromDetails;
+  requireElement('#class-connection-actions').innerHTML = fromDetails
+    ? '' : renderClassConnectionActions(relationship, isAnalysisBusy());
   if (IS_DEMO) updateDemoSourceControls(dialog);
   if (!dialog.open) dialog.showModal();
   title.scrollLeft = 0;
@@ -1963,17 +1976,16 @@ function render() {
   if (relationshipDialog.open && (!isClassGraphTab(tab) ||
     relationshipDialog.dataset.route !== currentRouteLocation())) relationshipDialog.close();
   const selectedClasses = getSelectedClassesAnalysis();
+  const classDialog = requireElement<HTMLDialogElement>('#class-details-dialog');
   const classConnectionDialog = requireElement<HTMLDialogElement>('#class-connection-dialog');
   if (
     classConnectionDialog.open &&
     (!isClassGraphTab(tab) ||
       classConnectionDialog.dataset.route !== currentRouteLocation() ||
       classConnectionDialog.dataset.analysisId !== selectedClasses?.id ||
-      openClassCatalogId === selectedClasses?.id ||
       !selectedClasses ||
-      !getClassDiagram(selectedClasses).edges.some(
-        // Close connection details if the inspected edge is no longer on this diagram.
-        (edge) => edge.id === classConnectionDialog.dataset.relationshipId,
+      !findClassConnection(
+        selectedClasses, classConnectionDialog.dataset.relationshipId, classDialog.open,
       ))
   ) {
     relationshipDialog.close();
@@ -1985,7 +1997,6 @@ function render() {
     classCodeScanDialog.dataset.route !== currentRouteLocation() ||
     classCodeScanDialog.dataset.analysisId !== getSelectedClassesAnalysis()?.id))
     classCodeScanDialog.close();
-  const classDialog = requireElement<HTMLDialogElement>('#class-details-dialog');
   if (classDialog.open && (!isClassGraphTab(tab) ||
     classDialog.dataset.route !== currentRouteLocation() ||
     classDialog.dataset.analysisId !== getSelectedClassesAnalysis()?.id)) {
@@ -4158,14 +4169,17 @@ requireElement('#close-class-connection').addEventListener('click', () =>
 requireElement<HTMLDialogElement>('#class-connection-dialog')
   .addEventListener('click', closeOnBackdrop);
 
-// Return focus to the clicked graph arrow if connection details close on the same diagram.
+// An edge can appear in both places. Restore focus to the arrow in the active view.
 requireElement<HTMLDialogElement>('#class-connection-dialog').addEventListener('close', () => {
   const dialog = requireElement<HTMLDialogElement>('#class-connection-dialog');
   const { route, analysisId, relationshipId } = dialog.dataset;
   if (!relationshipId || route !== currentRouteLocation() ||
     analysisId !== getSelectedClassesAnalysis()?.id) return;
+
+  const details = requireElement<HTMLDialogElement>('#class-details-dialog');
   findElement<SVGElement | HTMLElement>(
     `[data-class-edge="${CSS.escape(relationshipId)}"]`,
+    details.open ? details : requireElement('#view'),
   )?.focus({ preventScroll: true });
 });
 

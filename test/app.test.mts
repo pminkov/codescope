@@ -1885,7 +1885,7 @@ test('Class Graph and Class Graph AI save the same structure independently', asy
   assert.ok(solo.includes(`id="graph-node-${controller}"`));
   for (const other of [cache, clientId, baseId, logger])
     assert.ok(!solo.includes(`id="graph-node-${other}"`));
-  const controllerDetails = renderClassDetails(saved, graph.nodes[0], graph, false);
+  const controllerDetails = renderClassDetails(saved, graph.nodes[0], graph, false, options);
   for (const name of ['Cache', 'Client', 'Base'])
     assert.ok(controllerDetails.includes(`aria-label="Pin ${name}"`));
   assert.doesNotMatch(controllerDetails, /<details\b|data-class-source-toggle/);
@@ -1902,9 +1902,14 @@ test('Class Graph and Class Graph AI save the same structure independently', asy
     // A newly pinned class still lists relationships to unpinned classes.
     (entry) => entry.id === clientId,
   );
-  const clientDetails = renderClassDetails(saved, requireValue(client), graph, false);
+  const clientDetails = renderClassDetails(saved, requireValue(client), graph, false, options);
   assert.match(clientDetails, /aria-label="Pin Logger"/);
-  assert.match(clientDetails, /data-class-relationship="dependency"/);
+  const loggerLink = requireValue(saved.relationships.find(
+    // The AI explanation belongs to the stored relationship even before Logger is pinned.
+    (edge) => edge.from === clientId && edge.to === logger,
+  ));
+  assert.ok(clientDetails.includes(`data-class-edge="${loggerLink.id}"`));
+  assert.match(clientDetails, /Explains dependency\./);
 
   await edit('pin', cache);
   saved = await edit('pin', baseId);

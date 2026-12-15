@@ -2197,6 +2197,28 @@ body:has(.empty-analysis) #ask-widget { display: none; }
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+.from-class-details #class-connection-title {
+  white-space: normal;
+  text-align: center;
+}
+@media (max-width: 600px) {
+  /* Put the close button beside the caption so both class names can use the full row. */
+  #class-connection-dialog.from-class-details .source-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+  }
+  #class-connection-dialog.from-class-details .class-details-heading {
+    display: contents;
+  }
+  .from-class-details #class-connection-title {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-content: center;
+    font-size: 1rem;
+    gap: 6px;
+  }
+}
 #class-connection-title .class-detail-connection-arrow:not(:hover) {
   border-color: var(--border);
 }
