@@ -38,8 +38,7 @@ import {
 import {
   findClassSymbols, getClassCatalogConnections, getClassDiagram, renderClassCodeScan,
   renderClassConnectionActions, renderClassConnectionDetails, renderClassConnectionTitle,
-  renderClassDetails, renderClassDetailsActions, renderClassDetailsTrail, renderClassesView,
-  renderClassRelationshipHelp,
+  renderClassDetails, renderClassDetailsTrail, renderClassesView, renderClassRelationshipHelp,
 } from '../public/views/classes.js';
 import { renderAllAnalysesView } from '../public/views/all-analyses.js';
 import { renderJobProgress, renderLastAnalysis } from '../public/views/job-progress.js';
@@ -885,8 +884,8 @@ test('class catalog and details count distinct incoming and outgoing classes by 
   assert.match(isolated, /No outgoing connections\./);
 });
 
-// Render From and To columns side by side with center-facing UML connectors, pins, and disclosures.
-test('class connection columns render From on the left, To on the right, and UML arrows', () => {
+// Keep the inspected class separate from its neighbors and their individual controls.
+test('class details show the current class with incoming and outgoing UML connections', () => {
   const classes = ['App', 'Store', 'Service'].map(
     // Supply three related declarations for the connection rows.
     (name) => ({ id: name.toLowerCase(), name, description: name, sources: [] }),
@@ -914,7 +913,12 @@ test('class connection columns render From on the left, To on the right, and UML
   assert.doesNotMatch(html, /name="class-connection-direction"/);
   assert.match(html, /id="class-detail-diamond"/);
   assert.match(html, /id="class-connections-from"[\s\S]*id="class-connections-to"/);
-  const [, incoming, outgoing] = html.split(/id="class-connections-(?:from|to)"/);
+  const [current, incoming, outgoing] = html.split(/id="class-connections-(?:from|to)"/);
+
+  assert.match(current, /<article class="class-detail-current">/);
+  assert.match(current, /<h2 id="class-details-title">App<\/h2>/);
+  assert.match(current, /aria-label="Unpin App"[^>]*>Unpin<\/button>/);
+  assert.doesNotMatch(current, /data-class-details-back|data-class-code-scan/);
 
   // From rows place pin and class name on the left with the UML arrow on the right.
   assert.match(incoming, /<h3 class="class-detail-column-heading">From 1<\/h3>/);
@@ -957,26 +961,27 @@ test('class connection columns render From on the left, To on the right, and UML
   assert.match(incomingView, /<h3 class="class-detail-column-heading">To 0<\/h3>/);
   assert.match(incomingView, /No outgoing connections\./);
 
-  const firstActions = renderClassDetailsActions(classes[0], graph, false, false);
-  assert.doesNotMatch(firstActions, /data-class-details-back/);
+  const sourced = {
+    ...classes[2], name: 'JobService<T>', description: 'Runs `jobs`.', sources: [REFERENCE],
+  };
+  const [summary] = renderClassDetails(analysis, sourced, graph, false).split('</article>');
+  assert.match(summary, /<h2 id="class-details-title">Job<wbr>Service&lt;T&gt;<\/h2>/);
+  assert.match(summary, /aria-label="Pin JobService&lt;T&gt;"/);
+  assert.match(summary, /data-class-action="pin"[^>]*data-class-target="service"/);
+  assert.match(summary, /Runs <code class="inline-code">jobs<\/code>/);
+  assert.match(summary, /data-citation-id="cit_123"/);
   assert.match(
-    firstActions, /data-class-action="remove-class"[^>]*aria-label="Unpin App"[^>]*>Unpin<\/button>/,
-  );
-  const visitedActions = renderClassDetailsActions(classes[2], graph, false, true);
-  assert.match(visitedActions, /data-class-details-back[\s\S]*Back[\s\S]*data-class-action="pin"/);
-  const sourcedActions = renderClassDetailsActions(
-    { ...classes[0], sources: [REFERENCE] }, graph, false, false,
-  );
-  assert.match(
-    sourcedActions,
-    /data-class-code-scan="app"[^>]*aria-controls="class-code-scan-dialog"[\s\S]*Code Scan/,
+    summary,
+    /data-class-code-scan="service"[^>]*aria-controls="class-code-scan-dialog"[\s\S]*Code Scan/,
   );
 
-  assert.equal(renderClassDetailsTrail([]), '');
+  assert.equal(renderClassDetailsTrail([], 'App'), '');
   const trail = renderClassDetailsTrail([
     { id: 'app', name: 'App', connection: { kind: 'composition', reversed: false } },
     { id: 'store', name: 'Store', connection: { kind: 'dependency', reversed: true } },
-  ]);
+  ], sourced.name);
+  assert.match(trail, /data-class-details-back[\s\S]*Back/);
+  assert.match(trail, /aria-current="location">\s*Job<wbr>Service&lt;T&gt;\s*<\/li>/);
   assert.match(trail, /id="class-trail-diamond"/);
   assert.match(
     trail,

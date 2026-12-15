@@ -754,14 +754,15 @@
     </dialog>
     <dialog id="class-details-dialog" aria-labelledby="class-details-title">
       <div class="source-heading">
-        <div class="class-details-heading">
-          <nav
-            id="class-details-trail"
-            class="class-details-trail"
-            aria-label="Visited classes"
-            hidden
-          ></nav>
-          <h2 id="class-details-title"></h2>
+        <nav
+          id="class-details-trail"
+          class="class-details-trail"
+          aria-label="Visited classes"
+          hidden
+        ></nav>
+        <div class="class-details-caption">
+          <span data-icon="classes"></span>
+          Class connections
         </div>
         <button
           type="button"
@@ -771,7 +772,6 @@
           autofocus
         >×</button>
       </div>
-      <div id="class-details-actions"></div>
       <p id="class-diagram-error" role="alert"></p>
       <div id="class-details-body" class="node-dialog-body"></div>
     </dialog>

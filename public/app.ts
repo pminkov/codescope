@@ -51,8 +51,7 @@ import { getArchitectureDrillLevel } from './hierarchy.js';
 import {
   getClassCatalogConnections, getClassDiagram, renderClassCodeScan, renderClassConnectionActions,
   renderClassConnectionDetails, renderClassConnectionTitle, renderClassDetails,
-  renderClassDetailsActions, renderClassDetailsTrail, renderClassesView,
-  renderClassRelationshipHelp,
+  renderClassDetailsTrail, renderClassesView, renderClassRelationshipHelp,
   type ClassCodeScanFile, type ClassDetailsTrailStep,
 } from './views/classes.js';
 import { renderAllAnalysesView } from './views/all-analyses.js';
@@ -89,7 +88,7 @@ interface DirectoryState {
 interface ClassDetailsVisit {
   id: string;
   expanded: ReadonlySet<string>;
-  scrollTop: number;
+  scrollPositions: ReadonlyMap<string, number>;
   connection?: ClassDetailsTrailStep['connection'];
 }
 
@@ -204,6 +203,10 @@ const JOB_TABS: Partial<Record<BrowserJob['kind'], AnalysisKind>> = {
   flow: 'flows', sequence: 'sequences', presentation: 'presentations',
 };
 const CLASS_DETAILS_BACK = '[data-class-details-back]';
+const CLASS_DETAILS_SCROLL_AREAS = [
+  '#class-details-body', '.class-detail-current',
+  '#class-connections-from > ul', '#class-connections-to > ul',
+];
 const dialogStack = setupDialogStack();
 
 // Describe the actual selected result, including the UI's default selections.
@@ -1225,10 +1228,10 @@ function setupClassCatalogHighlighting(analysis: ClassAnalysis) {
   });
 }
 
-// Capture the open disclosures and scroll position for a class visit.
-function captureClassDetailsVisit(id: string, body: HTMLElement): ClassDetailsVisit {
+// Remember the open disclosures and each independently scrollable part of the dialog.
+function captureClassDetailsVisit(id: string, dialog: HTMLDialogElement): ClassDetailsVisit {
   const expanded = new Set<string>();
-  const disclosures = body.querySelectorAll<HTMLElement>(
+  const disclosures = dialog.querySelectorAll<HTMLElement>(
     '[data-class-connection-details][aria-expanded="true"]',
   );
   for (const disclosure of disclosures) {
@@ -1236,7 +1239,24 @@ function captureClassDetailsVisit(id: string, body: HTMLElement): ClassDetailsVi
     if (relationshipId) expanded.add(relationshipId);
   }
 
-  return { id, expanded, scrollTop: body.scrollTop };
+  const scrollPositions = new Map<string, number>();
+  for (const selector of CLASS_DETAILS_SCROLL_AREAS) {
+    const top = findElement(selector, dialog)?.scrollTop;
+    if (top) scrollPositions.set(selector, top);
+  }
+
+  return { id, expanded, scrollPositions };
+}
+
+// Show the latest step in long trails and restore each column or the stacked mobile view.
+function restoreClassDetailsScroll(dialog: HTMLDialogElement, visit?: ClassDetailsVisit) {
+  const trail = findElement('.class-details-trail-list', dialog);
+  if (trail) trail.scrollTop = trail.scrollHeight;
+
+  for (const selector of CLASS_DETAILS_SCROLL_AREAS) {
+    const area = findElement(selector, dialog);
+    if (area) area.scrollTop = visit?.scrollPositions.get(selector) ?? 0;
+  }
 }
 
 // Resolve the relationship and direction used when navigating between two classes.
@@ -1281,7 +1301,7 @@ function openClassDetails(
   if (!currentId) classDetailsHistory.length = 0;
   else if (!backVisit) {
     // Refreshes preserve the current view without becoming a separate visit.
-    const current = captureClassDetailsVisit(currentId, body);
+    const current = captureClassDetailsVisit(currentId, dialog);
     if (currentId === entry.id) visit = current;
     else {
       current.connection = resolveClassConnection(analysis, currentId, entry.id, connectionId);
@@ -1307,21 +1327,18 @@ function openClassDetails(
   dialog.dataset.analysisId = analysis.id;
   dialog.dataset.classId = entry.id;
   const trailElement = requireElement('#class-details-trail');
-  trailElement.innerHTML = renderClassDetailsTrail(trail);
+  trailElement.innerHTML = renderClassDetailsTrail(trail, entry.name);
   trailElement.hidden = trail.length === 0;
-  requireElement('#class-details-title').textContent = entry.name;
   requireElement('#class-diagram-error').textContent = '';
-  const actions = requireElement('#class-details-actions');
-  actions.innerHTML = renderClassDetailsActions(entry, graph, busy, classDetailsHistory.length > 0);
   body.innerHTML = renderClassDetails(analysis, entry, graph, busy, visit);
-  body.scrollTop = visit?.scrollTop ?? 0;
   if (IS_DEMO) updateDemoSourceControls(dialog);
+  restoreClassDetailsScroll(dialog, visit);
 
   if (dialog.open) {
     const pin = focusConnectionPin && findElement<HTMLElement>(
       `[data-class-connection-pin="${CSS.escape(focusConnectionPin)}"]`, body,
     );
-    const back = backVisit && findElement(CLASS_DETAILS_BACK, actions);
+    const back = backVisit && findElement(CLASS_DETAILS_BACK, trailElement);
     const returnLink = backVisit && currentId && findElement<HTMLElement>(
       `[data-class-id="${CSS.escape(currentId)}"]`, body,
     );

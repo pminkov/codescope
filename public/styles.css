@@ -1987,7 +1987,7 @@ body:has(.empty-analysis) #ask-widget { display: none; }
 /* Use the same direction badges on catalog cards and in the class details dialog. */
 .class-catalog-entry.is-active::before,
 .class-catalog-entry.is-active::after,
-.node-relationships .class-detail-column-heading {
+.class-detail-column-heading {
   padding: 0 6px;
   border: 1px solid currentColor;
   border-radius: 4px;
@@ -2162,30 +2162,46 @@ body:has(.empty-analysis) #ask-widget { display: none; }
 .class-relationship-help p { margin: 0; line-height: 1.65; }
 
 #class-details-dialog {
-  width: min(940px, calc(100vw - 32px));
-  max-height: calc(100dvh - 48px);
+  width: min(1140px, calc(100vw - 32px));
+  /* Leave space for the floating Ask button below the last connection's pin. */
+  max-height: calc(100dvh - 116px);
   height: fit-content;
   overflow: hidden;
 }
 #class-details-dialog .class-triangle-marker path { fill: var(--panel); }
 #class-details-dialog .source-heading {
-  align-items: flex-start;
   flex-shrink: 0;
-  padding-bottom: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
 }
+.class-details-caption {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.class-details-caption .icon { color: var(--accent); }
 .class-details-heading { min-width: 0; }
 .class-details-trail {
   position: relative;
-  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
 }
-.class-details-trail[hidden] { display: none; }
+.class-details-trail[hidden],
+.class-details-trail:not([hidden]) + .class-details-caption { display: none; }
 .class-details-trail-list {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 2px;
-  margin: 0 0 0 -6px;
-  padding: 0;
+  max-height: 15dvh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  margin: 0;
+  padding: 4px;
   list-style: none;
 }
 .class-details-trail-item {
@@ -2196,20 +2212,20 @@ body:has(.empty-analysis) #ask-widget { display: none; }
 }
 .class-details-trail-class,
 .class-details-trail-connector {
-  display: inline-flex;
-  align-items: center;
   min-height: 24px;
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
   cursor: pointer;
 }
-.class-details-trail-class {
+.class-details-trail-class,
+.class-details-trail-current {
   padding: 2px 6px;
   color: var(--muted);
   font: 500 .875rem/1.3 ui-monospace, SFMono-Regular, monospace;
   overflow-wrap: anywhere;
 }
+.class-details-trail-current { color: var(--text); }
 .class-details-trail-class:hover,
 .class-details-trail-connector:hover {
   background: var(--accent-bg);
@@ -2217,6 +2233,8 @@ body:has(.empty-analysis) #ask-widget { display: none; }
   color: var(--accent);
 }
 .class-details-trail-connector {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
   flex: none;
   padding: 2px 3px;
@@ -2230,28 +2248,63 @@ body:has(.empty-analysis) #ask-widget { display: none; }
   color: var(--faint);
   font-size: .8125rem;
 }
-#class-details-title {
+#close-class-details { flex-shrink: 0; }
+#class-details-body {
+  padding: 20px;
+  overscroll-behavior: contain;
+}
+.class-detail-current {
+  grid-area: current;
   min-width: 0;
+  border: 1px solid var(--border);
+  border-inline: 2px solid var(--accent);
+  border-inline-end-color: var(--amber);
+  border-radius: 10px;
+  background: var(--input);
+}
+.class-detail-current > header {
+  padding: 18px 12px 16px;
+  border-radius: 9px 9px 0 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-raised);
+}
+#class-details-title {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: 1.4rem;
+  text-align: center;
+  text-wrap: balance;
+  font: 600 1.25rem/1.35 ui-monospace, SFMono-Regular, monospace;
+  letter-spacing: -.025em;
 }
-#close-class-details { flex-shrink: 0; }
 #class-details-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  flex-shrink: 0;
   gap: 8px;
-  padding: 0 25px 14px;
+  margin-top: 12px;
 }
-#class-details-actions .button {
+#class-details-actions .button,
+.class-details-back {
   gap: 6px;
   min-height: 32px;
   padding: 5px 12px;
   font-size: .875rem;
   line-height: 1.2;
 }
+.class-detail-current > .node-description {
+  margin: 16px 18px;
+  font-size: .9375rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.class-detail-current > .source-list {
+  margin: 16px 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.class-detail-current .source-list > li { gap: 4px 8px; }
+.class-details-back { flex-shrink: 0; }
 .class-details-back .icon {
   width: 14px;
   height: 14px;
@@ -2283,7 +2336,13 @@ body:has(.empty-analysis) #ask-widget { display: none; }
 .class-code-scan-note { margin: 0 0 12px; }
 .class-code-scan-card { background: var(--input); }
 .class-code-scan-empty { margin: 6px 0 0 4px; }
-.class-detail-connections { position: relative; }
+/* Keep the current class on the axis between incoming and outgoing UML connectors. */
+.class-detail-connections {
+  position: relative;
+  display: grid;
+  grid-template-areas: "from current to";
+  grid-template-columns: minmax(0, 1fr) clamp(270px, 30%, 330px) minmax(0, 1fr);
+}
 /* Both columns share marker definitions, so each tip takes its line's color. */
 .class-detail-connections .class-diamond-marker path { fill: context-stroke; }
 .class-detail-connections :is(.class-arrow-marker, .class-triangle-marker) path {
@@ -2296,20 +2355,12 @@ body:has(.empty-analysis) #ask-widget { display: none; }
   overflow: hidden;
   pointer-events: none;
 }
-.class-detail-connection-columns {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-}
 .class-detail-connection-column { min-width: 0; }
-.class-detail-connection-column-from { padding-inline-end: 16px; }
-.class-detail-connection-column-to {
-  padding-inline-start: 16px;
-  border-inline-start: 1px solid var(--border);
-}
-.node-relationships .class-detail-column-heading {
+.class-detail-connection-column-from { grid-area: from; }
+.class-detail-connection-column-to { grid-area: to; }
+.class-detail-column-heading {
   width: fit-content;
-  margin: 0 auto 10px;
+  margin: 4px auto 14px;
   padding: 2px 8px;
   font-size: .875rem;
 }
@@ -2319,14 +2370,18 @@ body:has(.empty-analysis) #ask-widget { display: none; }
   font-size: .9375rem;
   text-align: center;
 }
-.node-relationships .class-detail-connection-list { gap: 0; }
+.class-detail-connection-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .class-detail-connection-list > li { border-top: 1px solid var(--border); }
 .class-detail-connection-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
-  padding: 6px 4px;
+  padding: 7px 2px;
   cursor: pointer;
 }
 .class-detail-connection-row:hover {
@@ -2381,6 +2436,7 @@ body:has(.empty-analysis) #ask-widget { display: none; }
   color: var(--text);
   text-align: start;
 }
+.class-detail-connection-name strong { font-weight: 500; overflow-wrap: anywhere; }
 .class-detail-connection-column-from .class-detail-connection-name { text-align: end; }
 button.class-detail-connection-name { cursor: pointer; }
 button.class-detail-connection-name:hover {
@@ -2418,17 +2474,44 @@ button.class-detail-connection-name:hover {
   padding: 4px 8px;
   border-inline-start: 2px solid var(--border);
 }
-@media (max-width: 720px) {
-  .class-detail-connection-columns {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
+/* Let each long list scroll without moving the selected class or the opposite column. */
+@media (min-width: 941px) {
+  #class-details-body { display: flex; flex-direction: column; overflow: hidden; }
+  .class-detail-connections { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .class-detail-connection-column { display: flex; flex-direction: column; min-height: 0; }
+  .class-detail-current, .class-detail-connection-list {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
   }
-  .class-detail-connection-column-from { padding-inline-end: 0; }
-  .class-detail-connection-column-to {
-    padding-inline-start: 0;
-    padding-top: 16px;
-    border-inline-start: 0;
-    border-top: 1px solid var(--border);
+  .class-detail-connection-row button:focus-visible { outline-offset: 0; }
+}
+/* Keep the name visible over a long description when there is room for the controls. */
+@media (min-width: 941px) and (min-height: 600px) {
+  .class-detail-current > header { position: sticky; top: 0; }
+}
+@media (min-width: 941px) and (max-width: 1080px) {
+  .class-detail-connection-row { gap: 2px; }
+  .class-detail-connection-pin { width: 3.75rem; }
+  .class-detail-connection-row .class-lines { width: 34px; }
+}
+@media (max-width: 940px) {
+  .class-detail-connections {
+    grid-template-areas:
+      "current current"
+      "from to";
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 24px;
+  }
+}
+@media (max-width: 660px) {
+  #class-details-dialog .source-heading { padding: 10px 14px; gap: 8px; }
+  #class-details-body { padding: 14px; }
+  .class-details-trail { gap: 6px; }
+  .class-details-trail-connector svg { width: 26px; }
+  .class-detail-connections {
+    grid-template-areas: "current" "from" "to";
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (pointer: coarse) {
@@ -2442,7 +2525,7 @@ button.class-detail-connection-name:hover {
 }
 #class-diagram-error:empty { display: none; }
 @media (max-width: 800px) {
-  #class-details-actions, #class-diagram-error { padding-inline: 16px; }
+  #class-diagram-error { padding-inline: 16px; }
 }
 
 #node-dialog, #architecture-connection-dialog {

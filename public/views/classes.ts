@@ -543,6 +543,11 @@ function renderClassConnectionArrow(
   `;
 }
 
+// Let long identifiers wrap between words without adding spaces to the class name.
+function renderClassName(name: string) {
+  return escape(name).replace(/([a-z0-9])([A-Z])/g, '$1<wbr>$2');
+}
+
 // Render the pin control, class link, UML arrow, and row disclosure for one connection.
 function renderClassConnectionRow(
   { entry, relationship }: RelatedClassConnection, direction: ClassConnectionDirection,
@@ -553,7 +558,7 @@ function renderClassConnectionRow(
   const isExpanded = expanded.has(id);
   const evidence = renderSourceList(sources);
   const classLabel = `${direction} ${entry.name}`;
-  const className = `<strong>${escape(entry.name)}</strong>`;
+  const className = `<strong>${renderClassName(entry.name)}</strong>`;
   const isFrom = direction === 'From';
   const pin = entry.id === currentId
     ? ''
@@ -631,30 +636,57 @@ function renderClassConnectionDirection(
   `;
 }
 
-// Render the class summary and its side-by-side From and To connections inside the dialog.
+// Give the selected class and its own diagram controls a single, distinct place between the lists.
+function renderCurrentClass(entry: CatalogClass, graph: ClassGraph, busy: boolean) {
+  const evidence = renderSourceList(entry.sources);
+  const pin = graph.pinned.has(entry.id)
+    ? renderClassEdit('remove-class', 'Unpin', busy, entry.id, `Unpin ${entry.name}`)
+    : renderClassEdit('pin', 'Pin', busy, entry.id, `Pin ${entry.name}`);
+
+  return /* HTML */ `
+    <article class="class-detail-current">
+      <header>
+        <h2 id="class-details-title">${renderClassName(entry.name)}</h2>
+        <div id="class-details-actions">
+          ${pin}
+          ${entry.sources.length ? /* HTML */ `
+            <button
+              type="button"
+              class="button class-details-code-scan"
+              data-class-code-scan="${escape(entry.id)}"
+              aria-haspopup="dialog"
+              aria-controls="class-code-scan-dialog"
+            >
+              ${renderIcon('scan')}
+              Code Scan
+            </button>
+          ` : ''}
+        </div>
+      </header>
+      <p class="node-description">${formatText(entry.description)}</p>
+      ${evidence}
+    </article>
+  `;
+}
+
+// Read the selected class first, then place its incoming and outgoing connections on either side.
 export function renderClassDetails(
   analysis: ClassAnalysis, entry: CatalogClass, graph: ClassGraph, busy: boolean,
   { expanded = new Set() }: { expanded?: ReadonlySet<string> } = {},
 ) {
   const { incoming, outgoing } = groupRelatedClassConnections(analysis, entry.id);
   const options = { currentId: entry.id, pinned: graph.pinned, expanded, busy };
-  const evidence = renderSourceList(entry.sources);
 
   return /* HTML */ `
-    <p class="node-description">${formatText(entry.description)}</p>
-    ${evidence ? /* HTML */ `
-      <div class="class-detail-sources">${evidence}</div>
-    ` : ''}
-    <section class="node-relationships class-detail-connections">
+    <section class="class-detail-connections">
       ${incoming.length || outgoing.length ? /* HTML */ `
         <svg class="class-detail-marker-defs" aria-hidden="true">
           ${renderClassMarkers('class-detail')}
         </svg>
       ` : ''}
-      <div class="class-detail-connection-columns">
-        ${renderClassConnectionDirection('From', incoming, options)}
-        ${renderClassConnectionDirection('To', outgoing, options)}
-      </div>
+      ${renderCurrentClass(entry, graph, busy)}
+      ${renderClassConnectionDirection('From', incoming, options)}
+      ${renderClassConnectionDirection('To', outgoing, options)}
     </section>
   `;
 }
@@ -682,11 +714,22 @@ function renderClassTrailConnector(
   `;
 }
 
-// Render a clickable breadcrumb trail of visited classes with UML connectors between them.
-export function renderClassDetailsTrail(trail: readonly ClassDetailsTrailStep[]) {
+// End the visit trail at the selected class so the last connector has a visible endpoint.
+export function renderClassDetailsTrail(
+  trail: readonly ClassDetailsTrailStep[], currentName: string,
+) {
   if (!trail.length) return '';
 
   return /* HTML */ `
+    <button
+      type="button"
+      class="button class-details-back"
+      data-class-details-back
+      aria-label="Back to previous class"
+    >
+      ${renderIcon('arrow')}
+      Back
+    </button>
     <svg class="class-detail-marker-defs" aria-hidden="true">
       ${renderClassMarkers('class-trail')}
     </svg>
@@ -700,50 +743,17 @@ export function renderClassDetailsTrail(trail: readonly ClassDetailsTrailStep[])
               class="class-details-trail-class"
               data-class-trail-index="${index}"
               aria-label="Return to ${escape(step.name)}"
-            >${escape(step.name)}</button>
+            >${renderClassName(step.name)}</button>
             ${step.connection ? renderClassTrailConnector(step.connection) : /* HTML */ `
               <span class="class-details-trail-fallback" aria-hidden="true">→</span>
             `}
           </li>
         `,
       ).join('')}
+      <li class="class-details-trail-current" aria-current="location">
+        ${renderClassName(currentName)}
+      </li>
     </ol>
-  `;
-}
-
-// Render the Back, Pin or Unpin, and Code Scan controls in the compact bar below the title.
-export function renderClassDetailsActions(
-  entry: CatalogClass, graph: ClassGraph, busy: boolean, canGoBack: boolean,
-) {
-  const pin = graph.pinned.has(entry.id)
-    ? renderClassEdit('remove-class', 'Unpin', busy, entry.id, `Unpin ${entry.name}`)
-    : renderClassEdit('pin', 'Pin', busy, entry.id, `Pin ${entry.name}`);
-
-  return /* HTML */ `
-    ${canGoBack ? /* HTML */ `
-      <button
-        type="button"
-        class="button class-details-back"
-        data-class-details-back
-        aria-label="Back to previous class"
-      >
-        ${renderIcon('arrow')}
-        Back
-      </button>
-    ` : ''}
-    ${pin}
-    ${entry.sources.length ? /* HTML */ `
-      <button
-        type="button"
-        class="button class-details-code-scan"
-        data-class-code-scan="${escape(entry.id)}"
-        aria-haspopup="dialog"
-        aria-controls="class-code-scan-dialog"
-      >
-        ${renderIcon('scan')}
-        Code Scan
-      </button>
-    ` : ''}
   `;
 }
 
