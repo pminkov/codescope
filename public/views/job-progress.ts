@@ -14,6 +14,7 @@ interface JobActions {
   resultLinks: ResultLink[];
   actionsOpen: boolean;
   retry: boolean;
+  hasPrompt: boolean;
 }
 
 interface JobProgressOptions {
@@ -42,7 +43,8 @@ export function renderLastAnalysis(
     ['Status', job.status],
     ['Reason', failed ? job.message : null],
     ['Stage', jobTypeLabels[job.stage] || job.stage],
-    ['Request', job.feature],
+    job.kind === 'class-graph' || job.kind === 'classes'
+      ? ['Source scope', job.feature || 'Entire codebase'] : ['Request', job.feature],
     ['Modification', job.modificationPrompt],
     ['Assistant', job.assistant],
     job.startedAt ? ['Started', formatAnalysisDate(job.startedAt)]
@@ -106,7 +108,9 @@ function renderJobMessage({ message, timestamp }: JobMessage, animate: boolean) 
 }
 
 // Group result navigation and progress controls in the job's overflow menu.
-function renderJobActions({ busy, resultLinks, actionsOpen, retry }: JobActions) {
+function renderJobActions({ busy, resultLinks, actionsOpen, retry, hasPrompt }: JobActions) {
+  if (!hasPrompt && !busy && !retry && !resultLinks.length) return '';
+
   return /* HTML */ `
     <details class="job-actions actions-dropdown" ${actionsOpen ? 'open' : ''}>
       <summary
@@ -129,15 +133,17 @@ function renderJobActions({ busy, resultLinks, actionsOpen, retry }: JobActions)
             </a>
           `,
         ).join('')}
-        <button
-          type="button"
-          data-action="view-prompt"
-          aria-haspopup="dialog"
-          aria-controls="job-prompts-dialog"
-        >
-          ${renderIcon('file')}
-          <span><strong>View prompt</strong><small>Inspect the analysis input</small></span>
-        </button>
+        ${hasPrompt ? /* HTML */ `
+          <button
+            type="button"
+            data-action="view-prompt"
+            aria-haspopup="dialog"
+            aria-controls="job-prompts-dialog"
+          >
+            ${renderIcon('file')}
+            <span><strong>View prompt</strong><small>Inspect the analysis input</small></span>
+          </button>
+        ` : ''}
         ${retry ? /* HTML */ `
           <button type="button" data-action="retry">
             ${renderIcon('rerun')}
@@ -145,7 +151,7 @@ function renderJobActions({ busy, resultLinks, actionsOpen, retry }: JobActions)
           </button>
         ` : ''}
         ${busy ? /* HTML */ `
-          <div class="actions-divider"></div>
+          ${hasPrompt || resultLinks.length ? '<div class="actions-divider"></div>' : ''}
           <button type="button" data-action="cancel">
             ${renderIcon('close')}
             <span><strong>Cancel</strong><small>Stop the current analysis</small></span>
@@ -218,7 +224,9 @@ export function renderJobProgress(job: BrowserJob, {
         }
       </div>
       <div class="job-controls">
-        ${renderJobActions({ busy, resultLinks, actionsOpen, retry })}
+        ${renderJobActions({
+          busy, resultLinks, actionsOpen, retry, hasPrompt: job.kind !== 'class-graph',
+        })}
         ${!busy ? /* HTML */ `
           <button
             type="button"

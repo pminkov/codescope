@@ -137,7 +137,8 @@ export function selectedAskContext(view: ProjectView, context: AskContext) {
 
   const collections = {
     architecture: view.architectures, flows: view.flows,
-    classes: view.classAnalyses || [],
+    'class-graph': view.classGraphs || [],
+    'class-graph-ai': view.classAnalyses || [],
     nouns: view.nounAnalyses, sequences: view.sequences,
     endpoints: view.endpointAnalyses || [],
     presentations: view.presentations || [],

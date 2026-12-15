@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { ProjectStore } from './storage.mjs';
-import { readSource, scanDirectory, fail } from './analysis.mjs';
+import { readSource, scanDirectory, flattenTree, fail } from './analysis.mjs';
 import { CodeScanner } from './code-scan.mjs';
 import { AskService } from './ask.mjs';
 import { renderPresentationDocument } from '../public/views/presentations.js';
@@ -14,7 +14,7 @@ import { PROJECT_TABS } from '../public/analysis-types.js';
 
 const PAGE_ROUTE = new RegExp(
   '^/(?:projects/[a-zA-Z0-9_-]+/?$|(?:projects/[a-zA-Z0-9_-]+/)?' +
-  `(?:${PROJECT_TABS.join('|')})(?:/|$))`,
+  `(?:classes|${PROJECT_TABS.join('|')})(?:/|$))`,
 );
 const PROJECT_ROUTE = /^\/api\/projects\/([a-zA-Z0-9_-]+)(?:\/(.+))?$/;
 const JOB_PROMPTS_ROUTE = /^jobs\/([a-zA-Z0-9_-]+)\/prompts$/;
@@ -38,7 +38,8 @@ const ANALYSIS_INPUT_FIELDS = {
   directories: 'feature',
   architecture: 'question',
   'architecture-drill': 'question',
-  classes: 'scope',
+  'class-graph': 'directory',
+  'class-graph-ai': 'directory',
   flows: 'feature',
   nouns: 'scope',
   areas: 'scope',
@@ -58,7 +59,8 @@ interface RequestContext {
   json: (value: unknown, status?: number) => void;
 }
 
-type ProjectReadRoute = '' | 'saved' | 'file-check' | 'scan-progress' | 'source' | 'code-scan';
+type ProjectReadRoute = '' | 'saved' | 'file-check' | 'scan-progress' | 'source' | 'code-scan' |
+  'class-graph-directories';
 
 interface AppOptions {
   store?: ProjectStore;
@@ -202,12 +204,16 @@ export class CodeScopeApp {
       case 'scan-progress':
       case 'source':
       case 'code-scan':
+      case 'class-graph-directories':
         return this.#handleProjectRead(context, id, route);
       case 'rename':
       case 'delete':
         return this.#handleProjectMutation(context, id, route);
       case 'ask':
         return this.#handleAsk(context, id);
+      // Older clients used the same Classes endpoint for all AI catalogs.
+      case 'classes':
+        return this.#handleAnalysisJob(context, id, 'class-graph-ai');
       case 'cancel':
         return this.#handleAnalysisJob(context, id, route);
     }
@@ -218,7 +224,8 @@ export class CodeScopeApp {
 
     const analysisAction = route.match(SAVED_ANALYSIS_ACTION_ROUTE);
     if (analysisAction) {
-      const [, kind, analysisId, action] = analysisAction;
+      const [, routeKind, analysisId, action] = analysisAction;
+      const kind = routeKind === 'classes' ? 'class-graph-ai' : routeKind;
       if (isAnalysisKind(kind))
         return this.#handleSavedAnalysisAction(context, id, kind, analysisId, action);
     }
@@ -242,6 +249,14 @@ export class CodeScopeApp {
   ) {
     if (request.method === 'POST') throw fail('Method not allowed.', 405);
     switch (route) {
+      case 'class-graph-directories': {
+        const { root } = await this.#store.get(id);
+        const directories: string[] = [];
+        for (const node of flattenTree(await scanDirectory(root))) {
+          if (node.type === 'directory' && node.path) directories.push(node.path);
+        }
+        return json({ directories });
+      }
       case 'saved':
         return json(await this.#store.view(id, {
           savedOnly: true, includeTree: url.searchParams.get('directories') === '1',
@@ -262,7 +277,7 @@ export class CodeScopeApp {
         const { root } = await this.#store.get(id);
         const path = url.searchParams.get('path');
         const source = await readSource(root, path, await scanDirectory(root));
-        const scan = this.#codeScanner.scanFile(source.path, source.content);
+        const { classFacts, ...scan } = this.#codeScanner.scanFile(source.path, source.content);
         return json({ path: source.path, ...scan });
       }
       default:
@@ -295,6 +310,10 @@ export class CodeScopeApp {
     if (action === 'cancel') return json(await this.#store.cancel(id));
 
     const { stage } = ANALYSIS_TYPES[action];
+    if (ANALYSIS_INPUT_FIELDS[action] === 'directory' && Object.keys(body).some(
+      // An invalid scope must never silently select the entire codebase.
+      (key) => key !== 'directory',
+    )) throw fail('Choose a source directory or the entire codebase.');
     return json(await this.#store.enqueue(id, stage, body[ANALYSIS_INPUT_FIELDS[action]]), 202);
   }
 

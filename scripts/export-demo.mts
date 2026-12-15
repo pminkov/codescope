@@ -10,7 +10,7 @@ import { ASSETS, browserAssetUrl } from '../src/browser-assets.mjs';
 import type { ProjectCitationStore } from '../src/citation-store.mjs';
 import { hasErrorCode, hasOwnKey, isRecord } from '../src/json-record.mjs';
 import { DEFAULT_DATA_DIRECTORY } from '../src/runtime-paths.mjs';
-import { SCHEMAS } from '../src/schemas.mjs';
+import { RESULT_SCHEMAS } from '../src/schemas.mjs';
 
 import { readRegistry, readAnalysisFiles } from '../src/storage-format.mjs';
 
@@ -20,7 +20,7 @@ const COLLECTIONS = {
   flows: 'flow', areaAnalyses: 'areas', nounAnalyses: 'nouns',
   sequences: 'sequence', endpointAnalyses: 'endpoints', presentations: 'presentation',
   jsonSchemaAnalyses: 'json-schemas', diskLayoutAnalyses: 'disk-layout',
-  databaseAnalyses: 'database', classAnalyses: 'classes',
+  databaseAnalyses: 'database', classGraphs: 'class-graph', classAnalyses: 'classes',
 } as const satisfies Record<keyof AnalysisCollections, AnalysisStage>;
 const DEMO_MARKER = '<html lang="en" data-theme="dark" data-demo>';
 const DEMO_PROJECTS_TAG = '<script id="demo-projects" type="application/json">';
@@ -72,7 +72,7 @@ function selectDemoProject(view: IndexedProjectView) {
 
   const results: Partial<Record<keyof AnalysisCollections, Record<string, unknown>[]>> = {};
   for (const collection of Object.keys(COLLECTIONS) as (keyof typeof COLLECTIONS)[]) {
-    const displayFields = SCHEMAS[COLLECTIONS[collection]].properties;
+    const displayFields = RESULT_SCHEMAS[COLLECTIONS[collection]].properties;
     // Normalized results can also have evidence attached to the analysis itself.
     results[collection] = view[collection].map((analysis) => {
       const { id, sourceComparison, sources } = analysis;

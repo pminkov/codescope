@@ -17,6 +17,10 @@ import type {
   CodeScanInventory, DirectoryNode, FileScan, ScannedDirectory, ScannedFile, SourceSymbol,
 } from '../shared/code-scan.js';
 import type { CodeScanCache } from './code-scan-cache.mjs';
+import {
+  scanClassDeclaration, scanClassImports, scanClassReference, scanScriptModule, SCRIPT_LANGUAGES,
+  type ClassDeclaration, type ClassFacts, type ParsedFile,
+} from './class-references.mjs';
 
 registerDynamicLanguage({ python, swift, go, rust, java, c, cpp, csharp, ruby, kotlin, php, bash });
 
@@ -59,7 +63,7 @@ const ASSIGNED_FUNCTION_KINDS = new Set<SyntaxKind>([
 ]);
 const GO_TYPE_KINDS = new Set<SyntaxKind>(['struct_type', 'interface_type']);
 const CLASS_KINDS = new Set<SyntaxKind>([
-  'class_declaration', 'class_definition', 'class', 'class_specifier',
+  'class_declaration', 'abstract_class_declaration', 'class_definition', 'class', 'class_specifier',
   'struct_specifier', 'struct_item', 'enum_item', 'trait_item',
   'interface_declaration', 'struct_declaration', 'record_declaration',
   'enum_declaration', 'object_declaration', 'trait_declaration',
@@ -105,16 +109,25 @@ function declarationName(node: SgNode): string | undefined {
 }
 
 // Extract named declarations while retaining lexical class and function ownership.
-function collectSymbols(root: SgNode): SourceSymbol[] {
+function collectSymbols(root: SgNode, language: string) {
   const symbols: SourceSymbol[] = [];
+  const classFacts: ClassFacts = { declarations: [], imports: [], constructions: [] };
+  const scanModuleCall = SCRIPT_LANGUAGES.has(language)
+    ? scanScriptModule(root, classFacts) : undefined;
   const typeSymbols = new Map<string, SourceSymbol>();
   const pendingMethods: { owner?: string; methods: SourceSymbol[]; line: number }[] = [];
-  const stack = [{ node: root, target: symbols }];
+  const stack: { node: SgNode; target: SourceSymbol[]; owner?: ClassDeclaration }[] = [
+    { node: root, target: symbols },
+  ];
 
   // Walk iteratively so deeply nested expressions cannot overflow the JS stack.
   for (let item = stack.pop(); item; item = stack.pop()) {
     const { node, target } = item;
     const kind = node.kind();
+    let owner = item.owner;
+    if (!scanModuleCall && (kind === 'import_statement' || kind === 'import_from_statement'))
+      scanClassImports(node, classFacts.imports, language);
+    if (owner) scanClassReference(node, owner, language, scanModuleCall);
     let symbolKind: SourceSymbol['kind'] | null =
       CLASS_KINDS.has(kind) ? 'class' : FUNCTION_KINDS.has(kind) ? 'function' : null;
     if (FUNCTION_VALUES.has(kind) && node.parent()?.kind() === 'export_statement')
@@ -137,6 +150,8 @@ function collectSymbols(root: SgNode): SourceSymbol[] {
       for (const child of node.children().reverse()) stack.push({ node: child, target: methods });
       continue;
     }
+    // References inside an anonymous class do not belong to its enclosing class.
+    if (symbolKind === 'class' && !name) owner = undefined;
     let children = target;
     if (symbolKind && name) {
       const range = node.range();
@@ -147,11 +162,15 @@ function collectSymbols(root: SgNode): SourceSymbol[] {
         const owner = receiver.find({ rule: { kind: 'type_identifier' } })?.text();
         pendingMethods.push({ owner, methods: [symbol], line: symbol.line });
       } else target.push(symbol);
-      if (symbolKind === 'class') typeSymbols.set(name, symbol);
+      if (symbolKind === 'class') {
+        typeSymbols.set(name, symbol);
+        owner = scanClassDeclaration(node, symbol, language, owner);
+        if (owner) classFacts.declarations.push(owner);
+      }
       children = symbol.children;
     }
     for (const child of node.children().reverse()) {
-      if (child.isNamed()) stack.push({ node: child, target: children });
+      if (child.isNamed()) stack.push({ node: child, target: children, owner });
     }
   }
 
@@ -169,7 +188,8 @@ function collectSymbols(root: SgNode): SourceSymbol[] {
     symbol.children.push(...methods);
   }
 
-  return symbols;
+  const includeFacts = classFacts.declarations.length || classFacts.constructions.length;
+  return includeFacts ? { symbols, classFacts } : { symbols };
 }
 
 // Keep component script line numbers aligned with their original source file.
@@ -186,10 +206,10 @@ function componentScript(content: string) {
 }
 
 // Count physical lines and extract declarations for previously unseen source text.
-function parseCodeSource(extension: string, content: string): FileScan {
+function parseCodeSource(extension: string, content: string): ParsedFile {
   const language = LANGUAGES.get(extension);
   const lines = content ? content.replace(/\r?\n$/, '').split(/\r?\n/) : [];
-  const result: FileScan = { language: language?.name || extension.slice(1).toUpperCase(),
+  const result: ParsedFile = { language: language?.name || extension.slice(1).toUpperCase(),
     lines: lines.length, nonBlankLines: lines.filter(
       // Nonblank counts include comments and are labeled explicitly in the UI.
       (line) => line.trim(),
@@ -199,7 +219,7 @@ function parseCodeSource(extension: string, content: string): FileScan {
     try {
       const source = ['.vue', '.svelte'].includes(extension) ? componentScript(content) : content;
       const root = parse(language.parser, source).root();
-      result.symbols = collectSymbols(root);
+      Object.assign(result, collectSymbols(root, language.name));
       if (root.find({ rule: { kind: 'ERROR' } })) result.status = 'partial';
     } catch {
       result.status = 'unavailable';
@@ -210,11 +230,11 @@ function parseCodeSource(extension: string, content: string): FileScan {
 
 // Scan source files and retain a bounded cache of outlines across project scans.
 export class CodeScanner {
-  #cachedScans = new Map<string, { result: FileScan; size: number }>();
+  #cachedScans = new Map<string, { result: ParsedFile; size: number }>();
   #cachedSourceChars = 0;
 
   // Reuse outlines by extension and the hash of the exact text supplied to the parser.
-  scanFile(path: string, content: string, parserCache?: CodeScanCache): FileScan {
+  scanFile(path: string, content: string, parserCache?: CodeScanCache): ParsedFile {
     const extension = extname(path).toLowerCase();
     const key = `${extension}:${createHash('sha256').update(content).digest('hex')}`;
     const cached = this.#cachedScans.get(key);
@@ -227,7 +247,7 @@ export class CodeScanner {
   }
 
   // Evict the oldest outlines to bound both entry count and source volume.
-  #cacheScan(key: string, result: FileScan, size: number) {
+  #cacheScan(key: string, result: ParsedFile, size: number) {
     if (size > MAX_CACHED_SOURCE_CHARS) return;
 
     while (this.#cachedScans.size >= MAX_CACHED_FILES ||

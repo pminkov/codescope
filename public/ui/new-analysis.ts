@@ -45,6 +45,53 @@ export function renderAnalysisSidebarHeading(
   `;
 }
 
+// Use project-relative paths to distinguish folders with the same name.
+export function renderClassDirectoryOptions(paths: string[]) {
+  if (!paths.length) return '<option value="">No subdirectories available</option>';
+  return /* HTML */ `
+    <option value="">Choose a directory…</option>
+    ${paths.map(
+      // Treat repository names as plain text in labels and submitted values.
+      (path) => `<option value="${escape(path)}">${escape(path)}</option>`,
+    ).join('')}
+  `;
+}
+
+// Default both graph types to a full scan and offer the same recursive folder selection.
+function renderClassGraphScope(kind: AnalysisKind) {
+  const details = kind === 'class-graph'
+    ? 'Code Scan finds classes and connections locally. This analysis runs without AI.'
+    : 'Code Scan finds classes and connections. Your assistant uses the graph and filtered ' +
+      'source to explain each one without changing the diagram.';
+
+  return /* HTML */ `
+    <p>${details}</p>
+    <fieldset class="class-graph-scope">
+      <legend>Source scope</legend>
+      <label>
+        <input type="radio" name="graph-scope" value="all" checked />
+        Entire codebase
+      </label>
+      <label>
+        <input type="radio" name="graph-scope" value="directory" />
+        Specific directory
+      </label>
+      <div class="graph-directory" hidden>
+        <select
+          name="directory"
+          aria-label="Source directory"
+          aria-describedby="graph-directory-hint"
+          required
+          disabled
+        >
+          <option value="">Loading directories…</option>
+        </select>
+        <p class="form-note" id="graph-directory-hint">Includes all subdirectories.</p>
+      </div>
+    </fieldset>
+  `;
+}
+
 // Render the prompt and input rules for a scoped analysis.
 function renderAnalysisPrompt({ field, promptLabel, placeholder, optionalHint }: AnalysisType) {
   const hint = field === 'scope' ? 'Leave blank to analyze the whole project.' : optionalHint;
@@ -83,7 +130,8 @@ export function renderNewAnalysisFormContent(
   const type = ANALYSIS_TYPES[kind];
   const rerun = Boolean(type.rerunTitle);
   const title = rerun ? `Run the ${type.savedName} again?` : type.title;
-  const body = type.field ? renderAnalysisPrompt(type)
+  const body = type.field === 'directory' ? renderClassGraphScope(kind)
+    : type.field ? renderAnalysisPrompt(type)
     : rerun ? renderSavedAnalysisChoice(type.savedName, savedUrl)
     : `<p>${escape(type.confirmation ?? type.description)}</p>`;
   const submit = rerun ? 'Yes, run again' : type.submit ?? 'Start analysis';

@@ -45,6 +45,8 @@ See how CodeScope analyzes the open-source [Typesense search engine][typesense-r
 | View | What you can explore |
 | --- | --- |
 | [Code Scan][code-scan] | Browse indexed folders and files, see source file counts by folder, and jump to functions and methods in supported languages. |
+| Class Graph | Explore classes and connections found locally by Code Scan and follow them to source. |
+| Class Graph AI | Run the same scan and have your assistant explain each class and connection. |
 | [Directories][directories] | Browse the folder tree to learn what each directory contains and which file to read first. |
 | [Architecture][architecture] | Map the components of a system or subsystem and select one to inspect its dependencies and source. |
 | Architecture Drill | Open a component to diagram its parts and their connections. Use the trail to return to any earlier level. |
@@ -62,6 +64,34 @@ Choose **Add Analysis → Architecture Drill** and leave the question blank for 
 project, or name a subsystem. Boxes with a component count open another diagram.
 **View details** opens a component's description and sources. Each level has its own
 URL, so you can bookmark it or use your browser's Back and Forward buttons.
+
+Choose **Add Analysis → Class Graph** for a local scan or **Class Graph AI** for
+the same scan with explanations. Both default to **Entire codebase**. Choose
+**Specific directory** to include only classes in that folder and its subfolders,
+along with connections between those classes. Each run saves its own diagram.
+Use **New** to create another one, even for the same scope.
+
+Class Graph runs without an assistant. Class Graph AI starts its own scan and
+gives the assistant the extracted graph and a filtered source snapshot. The
+assistant explains what each class does and what each connection means. Code
+Scan determines all classes, relationships and source references. The graph
+keeps every scanned entry even if the snapshot reaches its file or byte limit.
+
+Each new graph opens in the class catalog with no pins. Search for part of a
+class name or directory path, ignoring case. Select a class and choose **Pin**
+to start the diagram. **Browse classes** returns to the catalog so you can pin
+more classes. Connections appear when both ends are pinned. **Reset diagram**
+clears the pins and returns to the catalog. Edits affect only that saved analysis.
+
+Code Scan looks for class declarations, inheritance, fields and direct uses in
+JavaScript, TypeScript, Python, Swift, Java, C#, C++, Ruby, Kotlin and PHP. It also
+reads script blocks in Vue and Svelte files. In JavaScript and TypeScript, Code
+Scan follows calls to a helper that returns a new instance or the result of
+calling a method on it. It also tracks calls on shared instances created at
+module scope. For Node.js `fork()` calls with a fixed URL relative to
+`import.meta.url`, Code Scan links the caller to the class started at the top
+level of the child module. These connections cite both the call and the constructor.
+Ambiguous names, dynamic references and longer chains of calls can leave gaps.
 
 Open **Saved** for Code Scan and the project's saved analysis views in alphabetical
 order. The badge shows the total number of saved results. Choose [All analyses][all]
@@ -116,7 +146,7 @@ CODESCOPE_DATA_DIR="/path/to/data" PORT=4311 npm start
 
 Open **Settings** in the toolbar to see and copy the active data folder.
 CodeScope records each project's source path in `<data directory>/projects.json`.
-Code Scan saves parsed symbols and line counts in `projects/<id>/.parser-cache.json`
+Code Scan saves parsed symbols, class references and line counts in `projects/<id>/.parser-cache.json`
 under that data directory. After a restart it checks current file contents and reuses
 matching results. A change to the parser or its locked dependencies triggers a fresh scan.
 To move your saved projects and analyses, copy the data folder's contents to the

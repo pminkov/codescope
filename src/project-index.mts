@@ -6,12 +6,14 @@ import ignore from 'ignore';
 import type { DirectoryNode, FileNode, ScanProgress } from '../shared/code-scan.js';
 import { CodeScanner, isCodeFile } from './code-scan.mjs';
 import type { CodeScanCache } from './code-scan-cache.mjs';
+import { buildClassCatalog, type ClassFile } from './class-catalog.mjs';
 import { MAX_PROJECT_FILES } from './schemas.mjs';
 
 interface DirectoryScanOptions {
   name?: string;
   signal?: AbortSignal;
   excludeDirectory?: string;
+  directory?: string;
 }
 
 interface IgnoreRule {
@@ -26,6 +28,8 @@ interface SourceFile {
 
 interface IndexOptions {
   excludeDirectory?: string;
+  // Only graph jobs link references. An empty directory selects the full codebase.
+  classGraphDirectory?: string;
   onSourceFile?: (source: SourceFile) => void | Promise<void>;
   onProgress?: (progress: ScanProgress) => void;
   parserCache?: CodeScanCache;
@@ -33,6 +37,7 @@ interface IndexOptions {
 
 export interface ProjectIndex {
   tree: DirectoryNode;
+  classScan?: ReturnType<typeof buildClassCatalog>;
   files: Record<string, string | null>;
   indexedAt: string;
   warnings: string[];
@@ -127,9 +132,15 @@ class DirectoryScan {
     this.#options = options;
   }
 
-  // Scan from the project root and attach warnings collected during traversal.
+  // Walk through the original root so every ancestor's exclusions still apply.
   async run() {
-    const tree = await this.#scanChildren('', [], 0);
+    const root = await this.#scanChildren('', [], 0);
+    const directory = this.#options.directory;
+    const tree = directory ? flattenTree(root).find(
+      // Resolve only a directory reached through the eligible, non-symlink traversal.
+      (entry): entry is DirectoryNode => entry.type === 'directory' && entry.path === directory,
+    ) : root;
+    if (!tree) throw fail('Choose an available project directory.', 404);
     tree.warnings = this.#warnings;
 
     return tree;
@@ -157,6 +168,8 @@ class DirectoryScan {
     const rules = [...inherited, await this.#readIgnoreRules(absolute, path)];
     const entries = await this.#readDirectoryEntries(absolute, path);
     const children: DirectoryNode['children'] = [];
+    const directory = options.directory;
+    const descending = directory && directory !== path && !path.startsWith(directory + '/');
 
     for (const entry of entries.sort(
       // Sort directories before files, then order names alphabetically.
@@ -171,6 +184,9 @@ class DirectoryScan {
       )
         continue;
       const childPath = path ? `${path}/${entry.name}` : entry.name;
+      // Before reaching the selected subtree, skip sibling folders and files entirely.
+      if (descending && (!entry.isDirectory() ||
+        (directory !== childPath && !directory.startsWith(childPath + '/')))) continue;
       let ignored = false;
 
       for (const rule of rules) {
@@ -275,7 +291,7 @@ export async function readSource(root: string, path: unknown, tree: DirectoryNod
 }
 
 // Read an eligible tree entry while rechecking its current location and preview limits.
-async function readIndexedSource(canonicalRoot: string, path: string): Promise<SourceFile> {
+export async function readIndexedSource(canonicalRoot: string, path: string): Promise<SourceFile> {
   let canonicalFile;
 
   try {
@@ -306,19 +322,24 @@ export async function indexProject(
 class ProjectIndexer {
   #options: IndexOptions & { root: string; name?: string; signal?: AbortSignal };
   #files: ProjectIndex['files'] = {};
+  #classFiles?: ClassFile[];
 
   // Capture the project settings, callbacks, and parser cache for this index.
   constructor(root: string, name?: string, signal?: AbortSignal, options: IndexOptions = {}) {
     this.#options = { root, name, signal, ...options };
+    if (options.classGraphDirectory !== undefined) this.#classFiles = [];
   }
 
   // Scan the tree and report progress as each eligible file is indexed.
   async run() {
-    const { root, name, signal, excludeDirectory, onProgress } = this.#options;
-    const tree = await scanDirectory(root, { name, signal, excludeDirectory });
+    const { root, name, signal, excludeDirectory, classGraphDirectory, onProgress } = this.#options;
+    const tree = await scanDirectory(root, {
+      name, signal, excludeDirectory, directory: classGraphDirectory,
+    });
     const canonicalRoot = await realpath(root);
     const warnings = tree.warnings ?? [];
     let processed = 0;
+    let incomplete = 0;
 
     for (const node of flattenTree(tree)) {
       signal?.throwIfAborted();
@@ -326,11 +347,14 @@ class ProjectIndexer {
       onProgress?.({ processed, total: tree.fileCount });
       processed++;
       await this.#indexFile(canonicalRoot, node, warnings);
+      if (this.#classFiles && isCodeFile(node.path) && node.codeScan?.status !== 'complete')
+        incomplete++;
     }
 
     onProgress?.({ processed, total: tree.fileCount });
     return {
       tree,
+      ...(this.#classFiles && { classScan: buildClassCatalog(this.#classFiles, incomplete) }),
       files: this.#files,
       indexedAt: new Date().toISOString(),
       warnings,
@@ -356,8 +380,13 @@ class ProjectIndexer {
     try {
       source = await readIndexedSource(canonicalRoot, node.path);
       node.bytes = Buffer.byteLength(source.content);
-      if (isCodeFile(node.path))
-        node.codeScan = codeScanner.scanFile(node.path, source.content, parserCache);
+      if (isCodeFile(node.path)) {
+        const scan = codeScanner.scanFile(node.path, source.content, parserCache);
+        const { classFacts, ...outline } = scan;
+        node.codeScan = outline;
+        if (classFacts)
+          this.#classFiles?.push({ path: node.path, language: outline.language, ...classFacts });
+      }
     } catch (error) {
       node.readable = false;
       node.description = error instanceof Error ? error.message : String(error);

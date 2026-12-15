@@ -1,9 +1,11 @@
 import type { AnalysisCollections } from '../shared/analysis.js';
 import type { ProjectView } from '../shared/project.js';
 
+export type ClassGraphKind = 'class-graph' | 'class-graph-ai';
 export type AnalysisKind =
   'areas' | 'presentations' | 'nouns' | 'sequences' | 'architecture' | 'endpoints' | 'flows' |
-  'architecture-drill' | 'json-schemas' | 'disk-layout' | 'database' | 'classes' | 'directories';
+  'architecture-drill' | 'json-schemas' | 'disk-layout' | 'database' | ClassGraphKind |
+  'directories';
 export type ProjectTab = AnalysisKind | 'new-analysis' | 'code-scan' | 'all';
 export type TabCounts = Partial<Record<ProjectTab, number>>;
 
@@ -13,7 +15,7 @@ export interface AnalysisType {
   description: string;
   title: string;
   collection?: keyof AnalysisCollections;
-  field?: 'scope' | 'question' | 'topic' | 'feature';
+  field?: 'scope' | 'question' | 'topic' | 'feature' | 'directory';
   promptLabel?: string;
   placeholder?: string;
   optionalHint?: string;
@@ -80,13 +82,19 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     optionalHint: 'Leave blank to diagram the whole project.',
     submit: 'Generate drill',
   },
-  classes: {
-    label: 'Classes', icon: 'classes', collection: 'classAnalyses',
-    description: 'Discover classes and pin the ones you want to explore in a UML diagram.',
-    title: 'Discover classes',
-    confirmation: 'CodeScope will find classes and their relationships across the ' +
-      'whole project. Your saved catalogs and diagrams will stay unchanged.',
-    shortAction: 'Discover',
+  'class-graph': {
+    label: 'Class Graph', icon: 'classes', collection: 'classGraphs',
+    description: 'Map classes and their connections locally with Code Scan, without AI.',
+    title: 'New Class Graph',
+    field: 'directory',
+    submit: 'Create Class Graph',
+  },
+  'class-graph-ai': {
+    label: 'Class Graph AI', icon: 'classes', collection: 'classAnalyses',
+    description: 'Use Code Scan to map classes and AI to explain each class and connection.',
+    title: 'New Class Graph AI',
+    field: 'directory',
+    submit: 'Create Class Graph AI',
   },
   endpoints: {
     label: 'Endpoints', icon: 'endpoints', collection: 'endpointAnalyses',
@@ -142,8 +150,8 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
 
 export const DEFAULT_PROJECT_TAB = 'code-scan';
 export const RENAMABLE_ANALYSIS_KINDS = new Set<string>([
-  'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'architecture-drill', 'classes',
-  'json-schemas', 'disk-layout', 'database', 'flows',
+  'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'architecture-drill',
+  'class-graph', 'class-graph-ai', 'json-schemas', 'disk-layout', 'database', 'flows',
 ]);
 export const MAX_ANALYSIS_TITLE_LENGTH = 120;
 export const PROJECT_TABS: ProjectTab[] = [
@@ -152,6 +160,7 @@ export const PROJECT_TABS: ProjectTab[] = [
 
 // Only explicit Discover and Run buttons on Add Analysis can skip the dialog.
 export function getNewAnalysisAction(type: AnalysisType, tab: ProjectTab, count = 0) {
+  if (type.field === 'directory') return 'directory';
   if (type.field) return 'prompt';
   if (type.rerunTitle && count) return 'rerun';
   if (tab === 'new-analysis' && type.shortAction) return 'run';
@@ -171,7 +180,15 @@ export function isProjectTab(tab: string | undefined): tab is ProjectTab {
   );
 }
 
-// Include the two permanent views and count only saved results for every other tab.
+// Preserve bookmarks from the combined Classes view, including saved diagrams by ID.
+export function resolveProjectTab(tab: string, selection: string): ProjectTab {
+  if (tab === 'classes')
+    return !selection || selection === 'code-scan' ? 'class-graph' : 'class-graph-ai';
+
+  return isProjectTab(tab) ? tab : DEFAULT_PROJECT_TAB;
+}
+
+// Keep Code Scan available and count each independent saved result.
 export function getProjectTabCounts(
   project: Pick<ProjectView, 'hasDirectoryAnalysis'> &
     Partial<Pick<ProjectView, keyof AnalysisCollections>>,

@@ -103,18 +103,20 @@ export function renderAnalysisMenu(kind: string, id: string, { busy }: { busy: b
         ${renderIcon('more')}
       </summary>
       <div class="actions-menu" role="group" aria-label="Analysis actions">
-        <button
-          type="button"
-          data-analysis-action="prompts"
-          aria-label="Prompts"
-          aria-haspopup="dialog"
-          aria-controls="analysis-prompts-dialog"
-          ${attributes}
-        >
-          ${renderIcon('file')}
-          <span><strong>Prompts</strong><small>Original request and modifications</small></span>
-        </button>
-        <div class="actions-divider" role="separator"></div>
+        ${kind === 'class-graph' ? '' : /* HTML */ `
+          <button
+            type="button"
+            data-analysis-action="prompts"
+            aria-label="Prompts"
+            aria-haspopup="dialog"
+            aria-controls="analysis-prompts-dialog"
+            ${attributes}
+          >
+            ${renderIcon('file')}
+            <span><strong>Prompts</strong><small>Original request and modifications</small></span>
+          </button>
+          <div class="actions-divider" role="separator"></div>
+        `}
         ${
           busy
             ? /* HTML */ `
@@ -122,7 +124,7 @@ export function renderAnalysisMenu(kind: string, id: string, { busy }: { busy: b
               `
             : ''
         }
-        ${kind === 'classes' ? '' : /* HTML */ `
+        ${['class-graph', 'class-graph-ai'].includes(kind) ? '' : /* HTML */ `
           <button
             type="button"
             data-analysis-action="rerun"
@@ -138,7 +140,7 @@ export function renderAnalysisMenu(kind: string, id: string, { busy }: { busy: b
           </button>
         `}
         ${
-          !['directories', 'classes'].includes(kind)
+          !['directories', 'class-graph', 'class-graph-ai'].includes(kind)
             ? /* HTML */ `
                 <button
                   type="button"
@@ -261,7 +263,7 @@ export function renderAnalysisPrompts(
   `;
   const original = analysis.requestedQuestion ?? analysis.requestedScope ??
     analysis.requestedFeature ?? analysis.requestedTopic;
-  const wholeProject = ['directories', 'endpoints', 'classes', 'database'].includes(kind) ||
+  const wholeProject = ['directories', 'endpoints', 'class-graph-ai', 'database'].includes(kind) ||
     analysis.requestedQuestion === null || analysis.requestedScope === null ||
     (kind === 'architecture' && analysis.id === 'overview');
   const fallback = wholeProject

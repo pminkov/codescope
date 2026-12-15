@@ -16,9 +16,11 @@ import {
   runCodex, createSnapshot, validateAnalysis, analysisPrompt, buildAnalysisTask,
   type AssistantRunner, type AssistantRunOptions,
 } from '../src/runner.mjs';
-import { SCHEMAS } from '../src/schemas.mjs';
+import { SCHEMAS, type SchemaValue } from '../src/schemas.mjs';
 import { createEndpointsResult } from './endpoint-fixtures.mjs';
-import { MAX_ANALYSIS_TITLE_LENGTH } from '../public/analysis-types.js';
+import { getProjectTabCounts, MAX_ANALYSIS_TITLE_LENGTH } from '../public/analysis-types.js';
+import { getJobAnalysisTargets } from '../public/job-progress.js';
+import { getAnalysisEntries } from '../public/analysis-list.js';
 import { getClassDiagram, renderClassDetails, renderClassesView } from '../public/views/classes.js';
 import type { ClassAnalysis } from '../public/browser-types.js';
 import type {
@@ -1688,51 +1690,33 @@ test('architecture overviews and focused diagrams keep their source versions', a
   );
 });
 
-// Exercise discovery and saved diagram edits through their normal project routes.
-test('Classes draws only pinned classes and saves edits separately', async (context) => {
+// Exercise local scanning, enrichment and independent edits through normal project routes.
+test('Class Graph and Class Graph AI save the same structure independently', async (context) => {
   const setup = await createProjectFixture(context);
-  const declarations = [
-    ['cache', 'Cache', 'class Cache {}'],
-    ['logger', 'Logger', 'class Logger { write() {} }'],
-    ['client', 'Client', 'class Client { trace(logger: Logger) { logger.write(); } }'],
-    ['base', 'Base', 'class Base {}'],
-    ['controller', 'Controller', 'class Controller extends Base {'],
-    ['', '', '  private cache = new Cache();'],
-    ['', '', '  constructor(private client: Client) { super(); }'],
-    ['', '', '}'],
-    ['isolated', 'Isolated', 'class Isolated {}'],
-  ];
   const sourcePath = 'src/main.ts';
-  const source = declarations.map(
-    // Write every fixture class and relationship on its cited line.
-    ([, , code]) => code,
-  ).join('\n');
+  const source = [
+    'class Cache {}',
+    'class Logger { write() {} }',
+    'class Client { trace(logger: Logger) { logger.write(); } }',
+    'class Base {}',
+    'class Controller extends Base {',
+    '  private cache = new Cache();',
+    '  constructor(private client: Client) { super(); }',
+    '}',
+    'class Isolated {}',
+  ].join('\n');
   await writeFile(join(setup.root, sourcePath), source);
-  const classes = declarations.flatMap(
-    // Keep one catalog entry per declaration even when its body spans several lines.
-    ([id, name], index) => id ? [{
-      id, name, description: `${name} declaration.`,
-      sources: [{ path: sourcePath, line: index + 1, symbol: name }],
-    }] : [],
-  );
-  const relationships = [
-    ['composition', 'controller', 'cache', 6],
-    ['association', 'controller', 'client', 7],
-    ['inheritance', 'controller', 'base', 5],
-    ['dependency', 'client', 'logger', 3],
-  ] as const;
-  const connections = relationships.map(
-    // Represent each supported UML style with a separate source-backed connection.
-    ([kind, from, to, line]) => ({
-      id: kind, kind, from, to, description: `The ${from} references ${to}.`,
-      sources: [{ path: sourcePath, line, symbol: '' }],
-    }),
-  );
   const run = context.mock.fn(
-    // Return deterministic discovery output without invoking an installed assistant.
-    async (): Promise<GeneratedAnalysis<'classes'>> => ({
-      title: 'Project classes', description: 'Classes in the fixture.', scope: 'Fixture project.',
-      classes, relationships: connections,
+    // Return annotations in reverse order to require matching by the scanned ID.
+    async (_options: AssistantRunOptions): Promise<SchemaValue<typeof SCHEMAS.classes>> => ({
+      classes: local.classes.toReversed().map(
+        // Return just an explanation of each class.
+        ({ id, name }) => ({ id, description: `Explains ${name}.` }),
+      ),
+      relationships: local.relationships.toReversed().map(
+        // The connection type remains under Code Scan's control.
+        ({ id, kind }) => ({ id, description: `Explains ${kind}.` }),
+      ),
     }),
   );
   const store = new ProjectStore({ ...setup, run });
@@ -1754,26 +1738,128 @@ test('Classes draws only pinned classes and saves edits separately', async (cont
   const post = (path: string, body: unknown = {}) => fetch(`${base}/${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
-  assert.equal((await post('classes')).status, 202);
+  const empty: ProjectView = await (await fetch(base)).json();
+  assert.equal(empty.job, null);
+  assert.deepEqual(empty.classGraphs, []);
+  assert.deepEqual(empty.classAnalyses, []);
+  assert.equal(Object.hasOwn(empty.codeScan ?? {}, 'classDiagram'), false);
+  assert.deepEqual(await (await fetch(`${base}/class-graph-directories`)).json(), {
+    directories: ['src'],
+  });
+  for (const kind of ['class-graph', 'class-graph-ai']) {
+    assert.equal((await post(kind, { directory: '../other' })).status, 400);
+    assert.equal((await post(kind, { scope: 'prompt' })).status, 400);
+  }
+
+  assert.equal((await post('class-graph')).status, 202);
+  // Wait for local scanning and evidence capture with no assistant.
+  await waitFor(() => !store.analysisJobs.isRunning && !store.analysisJobs.pendingCount);
+  const localView: ProjectView = await (await fetch(`${base}/saved`)).json();
+  const local = requireValue(localView.classGraphs[0]);
+  assert.equal(localView.job?.status, 'completed');
+  const localDirectory = store.path(project.id, `last_jobs/${requireValue(localView.job).id}`);
+  assert.deepEqual((await readdir(localDirectory)).sort(), ['index.json', 'job.json']);
+  assert.equal(local.builtInPrompt, undefined);
+  assert.deepEqual(getJobAnalysisTargets(localView), [{
+    tab: 'class-graph', selection: local.id, label: 'Open analysis',
+  }]);
+  const [cache, logger, clientId, baseId, controller] = local.classes.map(
+    // Refer to the actual stable IDs assigned by Code Scan in declaration order.
+    (entry) => entry.id,
+  );
+  const ownership = requireValue(local.relationships.find(
+    // The local scan conservatively models the cache field as a retained reference.
+    (edge) => edge.to === cache,
+  ));
+  assert.equal(ownership.kind, 'association');
+  const clientLink = requireValue(local.relationships.find(
+    // Keep the independently injected client as an association.
+    (edge) => edge.to === clientId,
+  ));
+  assert.deepEqual(localView.classAnalyses, []);
+  assert.equal(local.classes.length, 6);
+  assert.equal(local.relationships.length, 4);
+  assert.equal(local.diagram, undefined);
+  assert.equal(getClassDiagram(local).nodes.length, 0);
+  assert.equal(getClassDiagram(local).edges.length, 0);
+  assert.equal(run.mock.callCount(), 0);
+  const localPath = `classes/${local.id}/diagram`;
+  const localId = local.classes[0].id;
+  const pin = await post(localPath, { action: 'pin', targetId: localId });
+  assert.equal(pin.status, 200);
+  assert.equal((await post(localPath, { action: 'pin', targetId: 'missing' })).status, 404);
+  assert.equal(run.mock.callCount(), 0);
+
+  for (const route of ['class-graph', 'class-graph-ai', 'classes/old-id']) {
+    const page = await fetch(`${fixtureOrigin(app)}/projects/${project.id}/${route}`);
+    assert.equal(page.status, 200);
+  }
+  assert.equal((await post('class-graph-ai')).status, 202);
   // Wait for the catalog and citations to be published.
   await waitFor(() => !store.analysisJobs.isRunning && !store.analysisJobs.pendingCount);
   const view = await store.view(project.id, { savedOnly: true });
   const [initial] = view.classAnalyses;
   assert.equal(requireValue(view.job).resultId, initial.id, requireValue(view.job).message);
   assert.equal(run.mock.callCount(), 1);
+  assert.equal(getProjectTabCounts(view)['class-graph'], 1);
+  assert.equal(getProjectTabCounts(view)['class-graph-ai'], 1);
+  assert.equal(getProjectTabCounts(view).all, 2);
+  assert.equal(getAnalysisEntries(view)[0].label, 'Class Graph AI');
+  assert.deepEqual(getJobAnalysisTargets(view), [{
+    tab: 'class-graph-ai', selection: initial.id, label: 'Open analysis',
+  }]);
+  const { prompt, schemaPath } = run.mock.calls[0].arguments[0];
+  assert.deepEqual(JSON.parse(await readFile(schemaPath, 'utf8')), SCHEMAS.classes);
+  const raw = JSON.parse(await readFile(schemaPath.replace('.schema.', '.result.'), 'utf8'));
+  assert.deepEqual(Object.keys(raw), ['classes', 'relationships']);
+  assert.deepEqual(Object.keys(raw.classes[0]), ['id', 'description']);
+  assert.match(prompt, /Return exactly one annotation/);
+  assert.ok(prompt.includes(ownership.id));
+  assert.ok(prompt.includes(localId));
+  assert.match(prompt, /"Controller","src\/main.ts",5/);
+  assert.match(prompt, /"inheritance",5/);
   assert.ok(initial.classes.every(
     // Verify declarations were stored with captured evidence.
     (entry) => entry.sources[0].citationId,
   ));
-  assert.deepEqual(getClassDiagram(initial).nodes, []);
+  assert.equal(initial.diagram, undefined);
+  assert.equal(getClassDiagram(initial).nodes.length, 0);
+  assert.equal(initial.classes[4].description, 'Explains Controller.');
+  assert.equal(initial.relationships.find(
+    // The AI cannot infer stronger ownership and change the scanned edge.
+    (edge) => edge.id === ownership.id,
+  )?.kind, 'association');
+  assert.notEqual(initial.id, local.id);
+  const refreshed = view.classGraphs[0];
+  assert.deepEqual([...getClassDiagram(refreshed).pinned], [localId]);
+  assert.deepEqual(refreshed.relationships, local.relationships);
+  assert.deepEqual(refreshed.classes, local.classes);
+  assert.equal((await post(localPath, { action: 'reset' })).status, 200);
+  const restored = (await store.view(project.id)).classGraphs[0];
+  assert.equal(restored.diagram, undefined);
   const options: Parameters<typeof renderClassesView>[4] = {
     // Supply the saved result URL for the catalog renderer.
     projectUrl: (tab, id) => `/projects/${project.id}/${tab}/${id}`,
-    actionsBusy: false,
+    actionsBusy: false, kind: 'class-graph-ai',
   };
+  const localHtml = renderClassesView(view, local, getClassDiagram(local), false, {
+    ...options, kind: 'class-graph',
+  });
+  assert.match(localHtml, /data-new-analysis="class-graph"/);
+  assert.match(localHtml, /Class catalog/);
+  assert.match(localHtml, /id="class-catalog-search"/);
+  assert.doesNotMatch(localHtml, /graph-canvas|Reset diagram|Show diagram/);
+  assert.doesNotMatch(
+    localHtml, /class-graph-ai|Run Class Graph AI|data-analysis-action="prompts"/,
+  );
+  assert.ok(!localHtml.includes(initial.id));
   const catalog = renderClassesView(view, initial, getClassDiagram(initial), false, options);
-  assert.match(catalog, /<h2>Classes<\/h2>\s*<button[^>]*data-new-analysis="classes"/);
+  assert.match(catalog,
+    /<h2>Class Graph AI<\/h2>\s*<button[^>]*data-new-analysis="class-graph-ai"/);
+  assert.ok(!catalog.includes(local.id));
+  assert.doesNotMatch(catalog, /data-new-analysis="class-graph"|Local diagram/);
   assert.match(catalog, /Class catalog/);
+  assert.match(catalog, /id="class-catalog-search"/);
   assert.match(catalog, /Isolated/);
   assert.doesNotMatch(catalog, /graph-canvas|data-analysis-action="rerun"/);
 
@@ -1785,14 +1871,20 @@ test('Classes draws only pinned classes and saves edits separately', async (cont
     return updated.classAnalyses[0];
   };
 
-  let saved = await edit('pin', 'controller');
+  assert.equal((await edit('reset')).diagram, undefined);
+  let saved = await edit('pin', controller);
   let graph = getClassDiagram(saved);
   assert.equal(graph.nodes.length, 1);
-  assert.equal(graph.nodes[0].id, 'controller');
+  assert.equal(graph.nodes[0].id, controller);
   assert.deepEqual(graph.edges, []);
   const solo = renderClassesView(view, saved, graph, false, options);
-  assert.match(solo, /id="graph-node-controller"/);
-  assert.doesNotMatch(solo, /id="graph-node-(cache|client|base|logger)"/);
+  assert.doesNotMatch(solo, /id="class-catalog-search"/);
+  const browsing = renderClassesView(view, saved, graph, true, options);
+  assert.match(browsing, /id="class-catalog-search"/);
+  assert.match(browsing, /Show diagram/);
+  assert.ok(solo.includes(`id="graph-node-${controller}"`));
+  for (const other of [cache, clientId, baseId, logger])
+    assert.ok(!solo.includes(`id="graph-node-${other}"`));
   const controllerDetails = renderClassDetails(saved, graph.nodes[0], graph, false);
   for (const name of ['Cache', 'Client', 'Base'])
     assert.ok(controllerDetails.includes(`aria-label="Pin ${name}"`));
@@ -1800,43 +1892,43 @@ test('Classes draws only pinned classes and saves edits separately', async (cont
   assert.match(controllerDetails, /Open src\/main\.ts at line 5/);
   assert.match(controllerDetails, /Open src\/main\.ts at line 6/);
 
-  saved = await edit('pin', 'client');
+  saved = await edit('pin', clientId);
   graph = getClassDiagram(saved);
-  assert.deepEqual([...graph.pinned], ['controller', 'client']);
+  assert.deepEqual([...graph.pinned], [controller, clientId]);
   assert.equal(graph.nodes.length, 2);
   assert.equal(graph.edges.length, 1);
   assert.equal(graph.edges[0].kind, 'association');
   const client = graph.nodes.find(
     // A newly pinned class still lists relationships to unpinned classes.
-    (entry) => entry.id === 'client',
+    (entry) => entry.id === clientId,
   );
   const clientDetails = renderClassDetails(saved, requireValue(client), graph, false);
   assert.match(clientDetails, /aria-label="Pin Logger"/);
   assert.match(clientDetails, /data-class-relationship="dependency"/);
 
-  await edit('pin', 'cache');
-  saved = await edit('pin', 'base');
+  await edit('pin', cache);
+  saved = await edit('pin', baseId);
   graph = getClassDiagram(saved);
   assert.equal(graph.nodes.length, 4);
   assert.equal(graph.edges.length, 3);
   const html = renderClassesView(view, saved, graph, false, options);
-  assert.match(html, /marker-start="url\(#class-diamond\)"/);
+  assert.doesNotMatch(html, /marker-start="url\(#class-diamond\)"/);
   assert.match(html, /marker-end="url\(#class-triangle\)"/);
-  assert.match(html, /data-class-relationship="composition"/);
+  assert.doesNotMatch(html, /data-class-relationship="composition"/);
   assert.match(html, /data-class-relationship="association"/);
-  saved = await edit('remove-relationship', 'association');
+  saved = await edit('remove-relationship', clientLink.id);
   assert.equal(getClassDiagram(saved).nodes.length, 4);
-  await edit('remove-class', 'cache');
-  saved = await edit('pin', 'logger');
+  await edit('remove-class', cache);
+  saved = await edit('pin', logger);
   graph = getClassDiagram(saved);
-  assert.deepEqual([...graph.pinned], ['controller', 'client', 'base', 'logger']);
+  assert.deepEqual([...graph.pinned], [controller, clientId, baseId, logger]);
   assert.deepEqual(graph.edges.map(
     // A new pin shows connections to existing pins and filters out prior removals.
     (edge) => edge.kind,
-  ), ['inheritance', 'dependency']);
+  ).sort(), ['dependency', 'inheritance']);
   assert.equal(graph.nodes.some(
     // The removed class is absent from the diagram.
-    (entry) => entry.id === 'cache',
+    (entry) => entry.id === cache,
   ), false);
   const expanded = renderClassesView(view, saved, graph, false, options);
   assert.match(expanded, /class-dependency-edge/);
@@ -1870,7 +1962,27 @@ test('Classes draws only pinned classes and saves edits separately', async (cont
   assert.equal(saved.diagram, undefined);
   assert.deepEqual(saved.classes, initial.classes);
   assert.deepEqual(saved.relationships, initial.relationships);
+  const rename = await post(`analyses/class-graph-ai/${initial.id}/rename`, { title: 'Cache' });
+  assert.equal(rename.status, 200);
+  assert.equal((await post(`analyses/classes/${initial.id}/duplicate`)).status, 200);
+  const copies = await store.view(project.id, { savedOnly: true });
+  assert.equal(copies.classAnalyses.length, 2);
+  assert.equal(copies.classAnalyses[0].title, 'Cache');
   assert.equal(run.mock.callCount(), 1);
+
+  // A structural edit in the AI response must fail without publishing or revising a graph.
+  store.run = async () => ({
+    classes: [], relationships: [], corrections: { removeClassIds: [controller] },
+  });
+  assert.equal((await post('class-graph-ai', { directory: 'src' })).status, 202);
+  // Wait until the rejected assistant response has been recorded.
+  await waitFor(() => !store.analysisJobs.isRunning && !store.analysisJobs.pendingCount);
+  const rejected = await store.view(project.id, { savedOnly: true });
+  assert.equal(rejected.job?.status, 'failed');
+  assert.equal(rejected.job?.feature, 'src');
+  assert.match(requireValue(rejected.job).message, /corrections: unexpected field/);
+  assert.deepEqual(rejected.classGraphs, copies.classGraphs);
+  assert.deepEqual(rejected.classAnalyses, copies.classAnalyses);
 });
 
 // Verify node deletion persists only in the selected diagram.
@@ -3413,7 +3525,8 @@ test('HTTP project APIs, direct routes, method rules, and origin boundaries work
     assert.match(pageText, /aria-controls="project-picker-results"/);
     assert.match(pageText, /id="project-picker-results"\s+role="listbox"/);
     const nav = requireValue(pageText.match(/<nav class="tabs"[^>]*>([\s\S]*?)<\/nav>/))[1];
-    const controls = Array.from(nav.matchAll(/id="(scan-link|tab-[a-z-]+|saved-analyses)"/g),
+    const links = nav.matchAll(/id="(scan-link|classes-link|tab-[a-z-]+|saved-analyses)"/g);
+    const controls = Array.from(links,
       // Keep project navigation before the creation action on every route.
       ([, id]) => id);
     assert.deepEqual(controls, ['scan-link', 'saved-analyses', 'tab-new-analysis']);

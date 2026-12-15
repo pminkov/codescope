@@ -20,6 +20,7 @@ function createEmptyUnderstanding(): ProjectUnderstanding {
     directoryAnalysis: null,
     architectures: [],
     architectureDrills: [],
+    classGraphs: [],
     classAnalyses: [],
     flows: [],
     nounAnalyses: [],

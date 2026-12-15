@@ -30,7 +30,6 @@ const REQUIRED_REQUEST_ERRORS: Partial<Record<AnalysisStage, string>> = {
 
 const UNSCOPED_DISCOVERY_LABELS: Partial<Record<AnalysisStage, string>> = {
   endpoints: 'Endpoints',
-  classes: 'Classes',
   database: 'Database',
 };
 
@@ -50,6 +49,16 @@ export function isJobActive(job?: AnalysisJob | null): boolean {
 
 // Validate the request text for the selected analysis stage.
 function validateAnalysisRequest(kind: AnalysisStage, feature: unknown) {
+  if (kind === 'class-graph' || kind === 'classes') {
+    if (feature === undefined || feature === '') return;
+    if (typeof feature !== 'string' || feature.length > MAX_REQUEST_LENGTH ||
+      feature.includes('\0') || feature.split('/').some(
+        // Check path segments literally before the worker verifies directory eligibility.
+        (part) => !part || part === '.' || part === '..',
+      )) throw fail('Choose a project-relative directory.');
+    return feature;
+  }
+
   const invalidText = typeof feature !== 'string' || feature.length > MAX_REQUEST_LENGTH;
   const requiredError = REQUIRED_REQUEST_ERRORS[kind];
   if (requiredError && (invalidText || !feature.trim())) throw fail(requiredError);
@@ -132,8 +141,8 @@ export class AnalysisJobService {
     const job: AnalysisJob = {
       id: randomUUID(),
       kind,
-      feature: !['directories', 'endpoints', 'database'].includes(kind)
-        ? feature?.trim() || null : null,
+      feature: kind === 'class-graph' || kind === 'classes' ? feature || null
+        : ['directories', 'endpoints', 'database'].includes(kind) ? null : feature?.trim() || null,
       status: 'queued',
       stage: 'queued',
       message: 'Waiting for the analysis worker…',

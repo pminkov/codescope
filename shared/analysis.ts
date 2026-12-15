@@ -1,7 +1,7 @@
-import type { SCHEMAS, SchemaValue } from '../src/schemas.mjs';
+import type { RESULT_SCHEMAS, SchemaValue } from '../src/schemas.mjs';
 
-export type AnalysisStage = keyof typeof SCHEMAS;
-export type GeneratedAnalysis<K extends AnalysisStage> = SchemaValue<(typeof SCHEMAS)[K]>;
+export type AnalysisStage = keyof typeof RESULT_SCHEMAS;
+export type GeneratedAnalysis<K extends AnalysisStage> = SchemaValue<(typeof RESULT_SCHEMAS)[K]>;
 export type FileHashes = Record<string, string | null>;
 
 export interface SourceLocation {
@@ -53,6 +53,7 @@ export type CapturedResult = {
 export interface SourceBaseline {
   analyzedAt?: string;
   files?: FileHashes;
+  directory?: string;
 }
 
 export interface SnapshotCoverage {
@@ -97,6 +98,7 @@ export type ClassDiagramAction = 'pin' | 'remove-class' | 'remove-relationship' 
 export interface AnalysisCollections {
   architectures: SavedAnalysis<'architecture'>[];
   architectureDrills: SavedAnalysis<'architecture-drill'>[];
+  classGraphs: SavedAnalysis<'class-graph'>[];
   classAnalyses: SavedAnalysis<'classes'>[];
   flows: SavedAnalysis<'flow'>[];
   nounAnalyses: SavedAnalysis<'nouns'>[];
@@ -121,7 +123,7 @@ type SavedArchitecture = Omit<CapturedArchitecture, 'edges'> & {
 export type SavedAnalysis<K extends Exclude<AnalysisStage, 'directories'>> =
   (K extends 'architecture' ? SavedArchitecture : WithEvidence<GeneratedAnalysis<K>,
     CitationReference>) & AnalysisMetadata & { id: string } &
-  (K extends 'classes' ? { diagram?: ClassDiagramState } : object);
+  (K extends 'classes' | 'class-graph' ? { diagram?: ClassDiagramState } : object);
 
 export type SavedResult = AnalysisCollections[keyof AnalysisCollections][number];
 

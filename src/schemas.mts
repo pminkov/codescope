@@ -73,10 +73,38 @@ const ARCHITECTURE_EDGE = objectSchema({
   sources: arraySchema(SOURCE, 8),
 });
 const CLASS_DIAGRAM_ID = { ...TEXT, pattern: '^[a-zA-Z0-9_-]+$', maxLength: 80 };
-const MAX_CATALOG_CLASSES = 1000;
-const MAX_CATALOG_RELATIONSHIPS = 3000;
+const CLASS_DESCRIPTION = { ...TEXT, maxLength: 600, pattern: '\\S' };
+const CLASS_ENTRY = objectSchema({
+  id: CLASS_DIAGRAM_ID,
+  name: { ...TEXT, maxLength: 200, pattern: '\\S' },
+  description: CLASS_DESCRIPTION,
+  sources: { ...arraySchema(SOURCE, 4), minItems: 1 },
+});
+const CLASS_RELATIONSHIP = objectSchema({
+  id: CLASS_DIAGRAM_ID,
+  from: CLASS_DIAGRAM_ID,
+  to: CLASS_DIAGRAM_ID,
+  kind: { type: 'string', enum: ['composition', 'association', 'dependency', 'inheritance'] },
+  description: CLASS_DESCRIPTION,
+  sources: { ...arraySchema(SOURCE, 4), minItems: 1 },
+});
+const CLASS_GRAPH = objectSchema({
+  title: { ...TEXT, maxLength: 120 },
+  description: { ...TEXT, maxLength: 1200 },
+  scope: { ...TEXT, maxLength: 600 },
+  classes: { type: 'array', items: CLASS_ENTRY },
+  relationships: { type: 'array', items: CLASS_RELATIONSHIP },
+});
 
-export const SCHEMAS = {
+// The assistant can only explain existing IDs. Code Scan owns every structural field.
+const CLASS_ANNOTATION = objectSchema({ id: CLASS_DIAGRAM_ID, description: CLASS_DESCRIPTION });
+const CLASS_GRAPH_AI_SCHEMA = objectSchema({
+  classes: { type: 'array', items: CLASS_ANNOTATION },
+  relationships: { type: 'array', items: CLASS_ANNOTATION },
+});
+
+// Describe the complete analyses consumed by storage, the browser and demo exports.
+export const RESULT_SCHEMAS = {
   'json-schemas': objectSchema({
     title: { ...TEXT, maxLength: 120 },
     description: { ...TEXT, maxLength: 1200 },
@@ -312,25 +340,8 @@ export const SCHEMAS = {
     }), 100),
     edges: arraySchema(ARCHITECTURE_EDGE, 150),
   }),
-  classes: objectSchema({
-    title: { ...TEXT, maxLength: 120 },
-    description: { ...TEXT, maxLength: 1200 },
-    scope: { ...TEXT, maxLength: 600 },
-    classes: arraySchema(objectSchema({
-      id: CLASS_DIAGRAM_ID,
-      name: { ...TEXT, maxLength: 200 },
-      description: { ...TEXT, maxLength: 600 },
-      sources: { ...arraySchema(SOURCE, 4), minItems: 1 },
-    }), MAX_CATALOG_CLASSES),
-    relationships: arraySchema(objectSchema({
-      id: CLASS_DIAGRAM_ID,
-      from: CLASS_DIAGRAM_ID,
-      to: CLASS_DIAGRAM_ID,
-      kind: { type: 'string', enum: ['composition', 'association', 'dependency', 'inheritance'] },
-      description: { ...TEXT, maxLength: 600 },
-      sources: { ...arraySchema(SOURCE, 4), minItems: 1 },
-    }), MAX_CATALOG_RELATIONSHIPS),
-  }),
+  'class-graph': CLASS_GRAPH,
+  classes: CLASS_GRAPH,
   flow: objectSchema({
     title: TEXT,
     description: TEXT,
@@ -369,6 +380,9 @@ export const SCHEMAS = {
     },
   }),
 };
+
+// Most assistant responses are complete results. Class Graph AI returns annotations.
+export const SCHEMAS = { ...RESULT_SCHEMAS, classes: CLASS_GRAPH_AI_SCHEMA };
 
 // Validate generated JSON against the supported schema constraints.
 export function validateSchema<S extends Schema>(

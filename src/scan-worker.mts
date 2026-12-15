@@ -38,11 +38,14 @@ class ScanWorker {
     };
 
     try {
-      const { root, name, cachePath } = request;
+      const { root, name, cachePath, classGraphDirectory } = request;
       const parserCache = await CodeScanCache.open(cachePath);
-      const index = await indexProject(root, name, controller.signal, { onProgress, parserCache });
+      const index = await indexProject(root, name, controller.signal, {
+        classGraphDirectory, onProgress, parserCache,
+      });
       controller.signal.throwIfAborted();
-      await parserCache?.save();
+      // A scoped scan must not prune the cached outlines for the rest of the project.
+      if (!classGraphDirectory) await parserCache?.save();
       controller.signal.throwIfAborted();
       process.send?.({ key, index } satisfies ScanResponse);
     } catch (error) {

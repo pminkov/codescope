@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { realpath } from 'node:fs/promises';
 import type {
   CapturedResult, CitationEntries, CitationReference, DisplayCitation, FileHashes, NormalizedResult,
   ProjectUnderstanding, SourceExcerpt, SourceLocation, SourceSnapshot, WithEvidence,
@@ -6,6 +7,9 @@ import type {
 import type { SourceSymbol } from '../shared/code-scan.js';
 import { CodeScanner } from './code-scan.mjs';
 import { isRecord } from './json-record.mjs';
+import {
+  fingerprint, flattenTree, readIndexedSource, type ProjectIndex,
+} from './project-index.mjs';
 
 const CONTEXT_BEFORE = 10;
 const CONTEXT_AFTER = 20;
@@ -115,11 +119,19 @@ export class ProjectCitationStore {
 
   // Replace validated source locations with excerpt IDs and report whether any were added.
   capture(result: unknown, snapshot: Pick<SourceSnapshot, 'sources'>) {
+    return this.#captureSlots(citationSlots(result), snapshot);
+  }
+
+  // Replace the selected evidence fields in place while sharing work for repeated locations.
+  #captureSlots(
+    slots: Iterable<CitationSlot>, snapshot: Pick<SourceSnapshot, 'sources'>,
+    outline?: SourceSymbol[],
+  ) {
     const files = new Map<string, { lines: string[]; symbols: SourceSymbol[] }>();
     const locations = new Map<string, string>();
     let added = false;
 
-    for (const { value, replace } of citationSlots(result)) {
+    for (const { value, replace } of slots) {
       // The worker validates source locations before capturing their excerpts.
       const source = value as SourceLocation;
       const { path, line, endLine, symbol } = source;
@@ -132,7 +144,8 @@ export class ProjectCitationStore {
         if (!file) {
           const content = snapshot.sources[path];
           file = {
-            lines: sourceLines(content), symbols: codeScanner.scanFile(path, content).symbols,
+            lines: sourceLines(content),
+            symbols: outline ?? codeScanner.scanFile(path, content).symbols,
           };
           files.set(path, file);
         }
@@ -171,6 +184,41 @@ export class ProjectCitationStore {
   // Convert a validated stage result to its persisted reference format.
   captureAnalysisResult(result: NormalizedResult, snapshot: SourceSnapshot) {
     const added = this.capture(result.value, snapshot);
+    return { added, result: result as unknown as CapturedResult };
+  }
+
+  // Capture the full graph one file at a time, independently of AI snapshot limits.
+  async captureClassGraph(
+    result: Extract<NormalizedResult, { stage: 'class-graph' | 'classes' }>,
+    root: string, index: ProjectIndex, signal: AbortSignal, snapshot?: SourceSnapshot,
+  ) {
+    const canonicalRoot = await realpath(root);
+    const groups = new Map<string, CitationSlot[]>();
+    // A connection can cite both the caller and a constructor in a different module.
+    for (const slot of citationSlots(result.value)) {
+      const { path } = slot.value as SourceLocation;
+      const group = groups.get(path) ?? [];
+      group.push(slot);
+      groups.set(path, group);
+    }
+
+    let added = false;
+    for (const node of flattenTree(index.tree)) {
+      signal.throwIfAborted();
+      if (node.type !== 'file') continue;
+      const { path } = node;
+      const entries = groups.get(path);
+      if (!entries) continue;
+
+      const content = snapshot?.sources[path] ??
+        (await readIndexedSource(canonicalRoot, path)).content;
+      if (fingerprint(content) !== index.files[path])
+        throw new Error(`${path} changed during the class scan. Run the analysis again.`);
+      if (this.#captureSlots(entries, { sources: { [path]: content } }, node.codeScan?.symbols))
+        added = true;
+      groups.delete(path);
+    }
+    if (groups.size) throw new Error('Class evidence is outside the scanned directory.');
     return { added, result: result as unknown as CapturedResult };
   }
 

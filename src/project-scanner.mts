@@ -6,7 +6,8 @@ type ScanProject = { id: string; root: string; name: string };
 type PendingScan = PromiseWithResolvers<ProjectIndex> & { progress?: ScanProgress };
 
 export type ScanRequest = { key: string } & (
-  { root: string; name: string; cachePath?: string } | { cancel: true }
+  { root: string; name: string; cachePath?: string; classGraphDirectory?: string } |
+  { cancel: true }
 );
 
 export type ScanResponse = { key: string } & (
@@ -67,7 +68,7 @@ export class ProjectScanner {
   }
 
   // Join an active read or request a fresh inventory using the worker's symbol cache.
-  scan(project: ScanProject, key = project.id) {
+  scan(project: ScanProject, key = project.id, classGraphDirectory?: string) {
     if (this.#closed) throw new Error('Scan worker is shutting down.');
     const pending = this.#pending.get(key);
     if (pending) return pending.promise;
@@ -77,19 +78,23 @@ export class ProjectScanner {
     const scan = Promise.withResolvers<ProjectIndex>();
     this.#pending.set(key, scan);
     worker.channel?.ref();
-    worker.send({ key, root: project.root, name: project.name, cachePath } satisfies ScanRequest);
+    worker.send({
+      key, root: project.root, name: project.name, cachePath, classGraphDirectory,
+    } satisfies ScanRequest);
     return scan.promise;
   }
 
   // Give a cancellable analysis job its own scan, separate from browser readers.
-  async scanForJob(project: ScanProject, jobId: string, signal: AbortSignal) {
+  async scanForJob(
+    project: ScanProject, jobId: string, signal: AbortSignal, classGraphDirectory?: string,
+  ) {
     signal.throwIfAborted();
     const key = `job:${jobId}`;
     // Propagate cancellation even when it arrives during directory discovery.
     const stopScan = () => this.cancel(key);
     signal.addEventListener('abort', stopScan, { once: true });
     try {
-      return await this.scan(project, key);
+      return await this.scan(project, key, classGraphDirectory);
     } finally {
       signal.removeEventListener('abort', stopScan);
     }

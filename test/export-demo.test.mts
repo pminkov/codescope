@@ -64,6 +64,25 @@ test('static export selects one project, preserves the registry, and replaces op
         nodes: [{ id: 'app', parentId: null }, { id: 'entry', parentId: 'app' }],
         edges: [],
       }],
+      classGraphs: [{
+        id: 'local', title: 'src', description: 'Local', scope: 'src', relationships: [],
+        classes: [{ id: 'local-app', name: 'App', description: 'Declared in src.', sources: [] }],
+      }],
+      classAnalyses: [{
+        id: 'older', title: 'Services', scope: 'Whole project', description: 'Data access.',
+        classes: [
+          { id: 'app', name: 'App', description: 'Loads data.', sources: [] },
+          { id: 'store', name: 'Store', description: 'Stores data.', sources: [] },
+        ],
+        relationships: [{
+          id: 'load', from: 'app', to: 'store', kind: 'dependency',
+          description: 'Reads from the store.', sources: [{ citationId: 'readme' }],
+        }],
+        diagram: {
+          expandedClassIds: ['app', 'store'], hiddenClassIds: [], hiddenRelationshipIds: [],
+        },
+        builtInPrompt: 'PRIVATE GRAPH PROMPT',
+      }],
     }));
     const citations = JSON.stringify({ schemaVersion: 1, citations: {
       readme: { path: 'README.md', line: 2, endLine: 3, symbol: '', excerptStartLine: 2,
@@ -78,6 +97,12 @@ test('static export selects one project, preserves the registry, and replaces op
     assert.equal(project.directorySourceComparison.available, false);
     assert.equal(project.architectures[0].sourceComparison.available, true);
     assert.equal(project.architectureDrills[0].nodes[1].parentId, 'app');
+    assert.equal(project.classGraphs[0].classes[0].id, 'local-app');
+    const [graph] = project.classAnalyses;
+    assert.equal(graph.classes[1].name, 'Store');
+    assert.equal(graph.relationships[0].sources[0].citationId, 'readme');
+    assert.deepEqual(graph.diagram.expandedClassIds, ['app', 'store']);
+    assert.equal(graph.additions, undefined);
     assert.deepEqual(publishedCitations, {
       readme: { excerptStartLine: 2, hasMoreAfter: true, lines: ['public one', 'public two'] },
     });
@@ -90,6 +115,7 @@ test('static export selects one project, preserves the registry, and replaces op
     assert.match(html, /data-demo>/);
     assert.doesNotMatch(html, /(?:src|href)="\//);
     assert.match(html, /href="#\/new-analysis"/);
+    assert.doesNotMatch(html, /id="classes-link"/);
     assert.match(html, /<details id="saved-analyses"/);
     assert.match(html, /<details id="project-picker"/);
     for (const file of ['ui/saved-analyses.js', 'ui/picker.js', 'hierarchy.js']) {

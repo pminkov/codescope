@@ -47,8 +47,8 @@ marks a previously queued or running job as `interrupted`. Fields marked with
 | Field | Stored value |
 | --- | --- |
 | `id` | UUID string for this job |
-| `kind` | `directories`, `architecture`, `architecture-drill`, `classes`, `flow`, `nouns`, `areas`, `sequence`, `endpoints`, `json-schemas`, `disk-layout`, `database`, or `presentation` |
-| `feature` | Request text, or `null` for an unscoped job |
+| `kind` | `directories`, `architecture`, `architecture-drill`, `class-graph`, `classes`, `flow`, `nouns`, `areas`, `sequence`, `endpoints`, `json-schemas`, `disk-layout`, `database`, or `presentation` |
+| `feature` | Request text, a project-relative directory for a scoped class graph, or `null` for an unscoped job |
 | `status` | `queued`, `running`, `completed`, `failed`, `cancelled`, or `interrupted` |
 | `stage` | `queued`, `indexing`, the requested analysis kind, or `ready`. |
 | `message`, `messages` | Current progress text and up to four recent `{ "message": "…", "timestamp": "…" }` entries, oldest first. Consecutive identical messages share an entry. |
@@ -97,6 +97,7 @@ a directory analysis. Its summary cites the return statement in `main.js`.
   },
   "architectures": [],
   "architectureDrills": [],
+  "classGraphs": [],
   "classAnalyses": [],
   "flows": [],
   "nounAnalyses": [],
@@ -117,7 +118,7 @@ a directory analysis. Its summary cites the return statement in `main.js`.
   analysis timestamp. Its `files` object maps every indexed file's project-relative
   path to a SHA-256 hex digest, or `null` if hashing failed. For files supplied to
   the assistant, the digest covers the exact snapshot content.
-- Each analysis's `coverage` describes that snapshot. `included` counts files
+- For assistant jobs, `coverage` describes that snapshot. `included` counts files
   supplied to the assistant, `total` counts indexed readable text files, and
   `bytes` counts the bytes supplied. All three are integers. The boolean `limited`
   equals `included < total`.
@@ -182,17 +183,32 @@ Older projects without this collection start with an empty list.
 - The saved hierarchy has no fixed depth. A drill can contain up to 100 nodes
   and 150 edges across all levels.
 
-#### `classAnalyses[]`
+#### `classGraphs[]` and `classAnalyses[]`
+
+Class Graph (`class-graph` jobs) saves local Code Scan results in `classGraphs`.
+Class Graph AI (`classes` jobs) saves annotated scans in `classAnalyses`, alongside
+older Classes results. Each run creates a new, independent record. Both default
+to the entire project. For a directory scan, `baseline.directory` stores the
+project-relative directory and `baseline.files` includes only its subtree.
+Changes elsewhere leave the comparison for this graph unchanged.
 
 Each result contains `title`, `description`, `scope`, `classes[]`, and
 `relationships[]`. A class has `id`, `name`, `description`, and `sources[]`.
 A relationship has `id`, `from` and `to` class IDs, `kind` (`composition`,
 `association`, `dependency`, or `inheritance`), `description`, and `sources[]`.
 
-The optional `diagram` stores `expandedClassIds[]`, `hiddenClassIds[]`, and
-`hiddenRelationshipIds[]`. `expandedClassIds` records explicit pins. The diagram
-shows those classes and the connections between them, with the hidden entries
-filtered out. Reset clears this field and returns to the catalog.
+The assistant returns `classes[]` and `relationships[]`, each containing exactly
+one `{ id, description }` for every scanned entry in that list. CodeScope rejects
+extra fields, duplicate or unknown IDs, and missing annotations. It assigns
+descriptions by ID and preserves the scanned order, names, connection types,
+endpoints and evidence. The source snapshot limits what the assistant can
+inspect. CodeScope captures evidence for the entire scan.
+
+New results open in the catalog with no `diagram` field. Pinning a class creates
+the diagram with `expandedClassIds[]`, `hiddenClassIds[]`, and `hiddenRelationshipIds[]`.
+The diagram shows pinned classes and their connections, excluding hidden entries.
+Reset clears the diagram and returns to the catalog. Catalog searches leave the
+saved result unchanged.
 
 #### `flows[]`
 

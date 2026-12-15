@@ -1,6 +1,7 @@
 import type { ClassDiagramAction } from '../../shared/analysis.js';
 import type { FileScan, SourceSymbol } from '../../shared/code-scan.js';
 import type { BrowserProject, ClassAnalysis, ViewActions } from '../browser-types.js';
+import { ANALYSIS_TYPES, type ClassGraphKind } from '../analysis-types.js';
 import { escapeHtml as escape, formatText } from '../content.js';
 import { groupGraphLevels } from '../graph-routing.js';
 import { renderAnalysisControls, renderAnalysisFreshness } from '../ui/analysis-controls.js';
@@ -107,31 +108,29 @@ export function getClassCatalogConnections(analysis: ClassAnalysis) {
   return connections;
 }
 
-// List the saved class catalogs beside the action to discover a new one.
+// List only the saved graphs belonging to the selected analysis type.
 function renderClassNavigation(
-  analyses: ClassAnalysis[], selected: ClassAnalysis | undefined,
+  kind: ClassGraphKind, analyses: ClassAnalysis[], selected: ClassAnalysis | undefined,
   { projectUrl, actionsBusy }: ViewActions,
 ) {
   return /* HTML */ `
-    <aside class="sidebar" aria-label="Saved Classes analyses">
-      ${renderAnalysisSidebarHeading('classes', 'Classes', { busy: actionsBusy })}
-      ${analyses.length ? /* HTML */ `
-        <nav class="flow-options">
-          ${analyses.map(
-            // Link to each independent class catalog and diagram.
-            (analysis) => /* HTML */ `
-              <a
-                class="flow-option ${analysis.id === selected?.id ? 'active' : ''}"
-                href="${projectUrl('classes', analysis.id)}"
-                ${analysis.id === selected?.id ? 'aria-current="page"' : ''}
-              >
-                <strong>${escape(analysis.title)}</strong>
-                ${renderIcon('arrow')}
-              </a>
-            `,
-          ).join('')}
-        </nav>
-      ` : ''}
+    <aside class="sidebar" aria-label="${ANALYSIS_TYPES[kind].label}">
+      ${renderAnalysisSidebarHeading(kind, ANALYSIS_TYPES[kind].label, { busy: actionsBusy })}
+      <nav class="flow-options">
+        ${analyses.map(
+          // Link to each independent class catalog and diagram.
+          (analysis) => /* HTML */ `
+            <a
+              class="flow-option ${analysis.id === selected?.id ? 'active' : ''}"
+              href="${projectUrl(kind, analysis.id)}"
+              ${analysis.id === selected?.id ? 'aria-current="page"' : ''}
+            >
+              <strong>${escape(analysis.title)}</strong>
+              ${renderIcon('arrow')}
+            </a>
+          `,
+        ).join('')}
+      </nav>
     </aside>
   `;
 }
@@ -153,6 +152,34 @@ function renderClassCard(entry: CatalogClass, inDiagram = false) {
   `;
 }
 
+// Normalize the displayed names and containing directories once for repeated searches.
+export function createClassCatalogSearch(classes: CatalogClass[]) {
+  const entries = classes.map(
+    // A root-level declaration has no directory. Leave the filename out of the search.
+    ({ id, name, sources }) => {
+      const path = sources[0]?.path ?? '';
+      const directory = path.substring(0, path.lastIndexOf('/'));
+      return { id, name: name.toLowerCase(), directory: directory.toLowerCase() };
+    },
+  );
+
+  // Keep duplicate class names independently selectable by matching their scanned IDs.
+  return (query: string) => {
+    const term = query.trim().toLowerCase();
+    const matches = new Set<string>();
+    for (const { id, name, directory } of entries) {
+      if (name.includes(term) || directory.includes(term)) matches.add(id);
+    }
+    return matches;
+  };
+}
+
+// Keep the total visible when a search narrows the list.
+export function formatClassCatalogCount(total: number, visible = total) {
+  const count = `${total} ${total === 1 ? 'class' : 'classes'}`;
+  return visible === total ? count : `${visible} of ${count}`;
+}
+
 // Show all cataloged declarations with their paths to disambiguate repeated names.
 function renderClassCatalog(classes: CatalogClass[]) {
   const ordered = classes.toSorted(
@@ -165,10 +192,26 @@ function renderClassCatalog(classes: CatalogClass[]) {
     <section class="class-catalog" aria-labelledby="class-catalog-title">
       <div class="section-label">
         <h3 id="class-catalog-title" tabindex="-1">Class catalog</h3>
-        <span>${classes.length} ${classes.length === 1 ? 'class' : 'classes'}</span>
+        <span id="class-catalog-count" role="status">
+          ${formatClassCatalogCount(classes.length)}
+        </span>
+        ${classes.length ? /* HTML */ `
+          <label class="search-field">
+            ${renderIcon('search')}
+            <input
+              id="class-catalog-search"
+              type="search"
+              aria-label="Search by class name or directory"
+              aria-controls="class-catalog-list"
+              placeholder="Search by class name or directory…"
+              autocomplete="off"
+            />
+          </label>
+        ` : ''}
       </div>
       ${classes.length ? /* HTML */ `
-        <ul class="class-catalog-list">
+        <p id="class-catalog-empty" class="lead" hidden>No matching classes.</p>
+        <ul id="class-catalog-list" class="class-catalog-list">
           ${ordered.map(
             // Keep each declaration individually inspectable.
             (entry) => `<li>${renderClassCard(entry)}</li>`,
@@ -424,20 +467,20 @@ function renderClassEdit(
   `;
 }
 
-// Show the class list on first open, or restore the saved diagram on return.
+// Open the catalog until the user pins classes to the diagram.
 export function renderClassesView(
   project: BrowserProject, analysis: ClassAnalysis | undefined, graph: ClassGraph | undefined,
-  showCatalog: boolean, { projectUrl, actionsBusy }: ViewActions,
+  showCatalog: boolean, options: ViewActions & { kind: ClassGraphKind },
 ) {
-  const navigation = renderClassNavigation(project.classAnalyses ?? [], analysis, {
-    projectUrl, actionsBusy,
-  });
+  const { kind, actionsBusy } = options;
+  const analyses = kind === 'class-graph' ? project.classGraphs : project.classAnalyses;
+  const navigation = renderClassNavigation(kind, analyses ?? [], analysis, options);
   if (!analysis || !graph) return /* HTML */ `
     <div class="workspace architecture-workspace classes-workspace">
       ${navigation}
       <article class="architecture-content classes-content">
-        <h2>Classes</h2>
-        <p class="lead">Discover project classes and pin them to a UML diagram.</p>
+        <h2>${ANALYSIS_TYPES[kind].label}</h2>
+        <p class="lead">${ANALYSIS_TYPES[kind].description}</p>
       </article>
     </div>
   `;
@@ -452,12 +495,12 @@ export function renderClassesView(
             <h2>${escape(analysis.title)}</h2>
             <p class="lead">${formatText(analysis.description)}</p>
           </div>
-          ${renderAnalysisControls('classes', analysis.id, {
+          ${renderAnalysisControls(kind, analysis.id, {
             busy: actionsBusy, sourceComparison: analysis.sourceComparison,
           })}
         </div>
         ${renderAnalysisFreshness(analysis.sourceComparison)}
-        ${analysis.diagram ? /* HTML */ `
+        ${analysis.diagram && analysis.classes.length ? /* HTML */ `
           <div class="class-view-actions">
             ${graph.nodes.length ? /* HTML */ `
               <button type="button" class="button" data-toggle-class-catalog>
@@ -465,6 +508,9 @@ export function renderClassesView(
               </button>
             ` : ''}
             ${renderClassEdit('reset', 'Reset diagram', actionsBusy)}
+            ${showingDiagram && graph.nodes.length < analysis.classes.length ? /* HTML */ `
+              <span>Showing ${graph.nodes.length} of ${analysis.classes.length} classes</span>
+            ` : ''}
           </div>
         ` : ''}
         ${showingDiagram ? renderClassFigure(graph) : renderClassCatalog(analysis.classes)}

@@ -17,7 +17,7 @@ import {
   formatAnalysisDate,
 } from './ui/analysis-controls.js';
 import { sourcePreviewTitle } from './ui/source-links.js';
-import { renderNewAnalysisFormContent } from './ui/new-analysis.js';
+import { renderClassDirectoryOptions, renderNewAnalysisFormContent } from './ui/new-analysis.js';
 import { renderPickerLabel, renderProjectLinks } from './ui/picker.js';
 import { renderSavedAnalysisLinks } from './ui/saved-analyses.js';
 import { renderSourcePreview } from './ui/source-preview.js';
@@ -49,6 +49,7 @@ import {
 } from './views/architecture.js';
 import { getArchitectureDrillLevel } from './hierarchy.js';
 import {
+  createClassCatalogSearch, formatClassCatalogCount,
   getClassCatalogConnections, getClassDiagram, renderClassCodeScan, renderClassConnectionActions,
   renderClassConnectionDetails, renderClassConnectionTitle, renderClassDetails,
   renderClassDetailsTrail, renderClassesView, renderClassRelationshipHelp,
@@ -70,8 +71,8 @@ import { setupSequenceZoom, type SequenceZoomPreference } from './sequence-diagr
 import { routeGraphEdges, type RoutedGraph } from './graph-routing.js';
 import {
   ANALYSIS_TYPES, DEFAULT_PROJECT_TAB, MAX_ANALYSIS_TITLE_LENGTH, PROJECT_TABS, getProjectTabCounts,
-  getNewAnalysisAction, isAnalysisKind, isProjectTab, type AnalysisKind, type ProjectTab,
-  type TabCounts,
+  getNewAnalysisAction, isAnalysisKind, isProjectTab, resolveProjectTab,
+  type AnalysisKind, type ClassGraphKind, type ProjectTab, type TabCounts,
 } from './analysis-types.js';
 import { buildScanDirectoryView } from './code-scan.js';
 import { renderCodeScan } from './views/code-scan.js';
@@ -130,6 +131,7 @@ let classCodeScanRequest = 0;
 const detailState = new Map<string, boolean>();
 let diagramObserver: ResizeObserver | undefined;
 let openClassCatalogId: string | undefined;
+const classCatalogQueries = new Map<string, string>();
 const classDetailsHistory: ClassDetailsVisit[] = [];
 let disposeSequenceZoom: (() => void) | undefined;
 const sequenceZoomPreferences = new Map<string, SequenceZoomPreference>();
@@ -188,7 +190,8 @@ const JOB_TYPE_LABELS: Partial<Record<BrowserJob['stage'], string>> = {
   directories: 'Directories',
   architecture: 'Architecture',
   'architecture-drill': 'Architecture Drill',
-  classes: 'Classes',
+  'class-graph': 'Class Graph',
+  classes: 'Class Graph AI',
   flow: 'Code flow',
   nouns: 'Nouns',
   areas: 'Areas',
@@ -200,7 +203,7 @@ const JOB_TYPE_LABELS: Partial<Record<BrowserJob['stage'], string>> = {
   presentation: 'Presentation',
 };
 const JOB_TABS: Partial<Record<BrowserJob['kind'], AnalysisKind>> = {
-  flow: 'flows', sequence: 'sequences', presentation: 'presentations',
+  classes: 'class-graph-ai', flow: 'flows', sequence: 'sequences', presentation: 'presentations',
 };
 const CLASS_DETAILS_BACK = '[data-class-details-back]';
 const CLASS_DETAILS_SCROLL_AREAS = [
@@ -292,7 +295,7 @@ function currentRoute() {
 
   return {
     id,
-    tab: isProjectTab(tab) ? tab : DEFAULT_PROJECT_TAB,
+    tab: resolveProjectTab(tab, path),
     selection: path,
   };
 }
@@ -1172,29 +1175,66 @@ function highlightGraphEdges(graph: RoutedGraph) {
   findElement('.graph-canvas')?.classList.toggle('is-highlighting', highlighted);
 }
 
-// Resolve the Classes catalog selected by the current tab URL.
+// Both graph types support the same diagram controls.
+function isClassGraphTab(tab: ProjectTab): tab is ClassGraphKind {
+  return tab === 'class-graph' || tab === 'class-graph-ai';
+}
+
+// Resolve a diagram only from the active graph collection.
 function getSelectedClassesAnalysis(): ClassAnalysis | undefined {
-  const analyses = data?.classAnalyses || [];
+  const { tab, selection } = currentRoute();
+  if (!isClassGraphTab(tab)) return;
+  const analyses = (tab === 'class-graph' ? data?.classGraphs : data?.classAnalyses) ?? [];
   return analyses.find(
     // Keep separate saved catalogs addressable by ID.
-    (analysis) => analysis.id === currentRoute().selection,
+    (analysis) => analysis.id === selection,
   ) ?? analyses[0];
 }
 
 // Show the starting catalog or attach graph behavior to the edited diagram.
-function renderClasses(project: BrowserProject) {
+function renderClasses(project: BrowserProject, kind: ClassGraphKind) {
   const analysis = getSelectedClassesAnalysis();
   const graph = analysis && getClassDiagram(analysis);
   const showCatalog = openClassCatalogId === analysis?.id;
   requireElement('#view').innerHTML = renderClassesView(project, analysis, graph, showCatalog, {
-    projectUrl, actionsBusy: isAnalysisBusy(),
+    kind, projectUrl, actionsBusy: isAnalysisBusy(),
   });
   if (graph?.nodes.length && !showCatalog) observeGraph(graph);
-  else if (analysis) setupClassCatalogHighlighting(analysis);
+  else if (analysis?.classes.length) setupClassCatalog(analysis);
 }
 
-// Highlight the classes that link to and from the active catalog card.
-function setupClassCatalogHighlighting(analysis: ClassAnalysis) {
+// Filter existing cards in place so typing keeps focus and leaves pins and connections intact.
+function bindClassCatalogSearch(analysis: ClassAnalysis, cards: Map<string, HTMLButtonElement>) {
+  const search = requireElement<HTMLInputElement>('#class-catalog-search');
+  const count = requireElement('#class-catalog-count');
+  const empty = requireElement('#class-catalog-empty');
+  const findMatches = createClassCatalogSearch(analysis.classes);
+
+  // Only update rows whose visibility has changed since the last keystroke.
+  const filterCatalog = () => {
+    const matches = findMatches(search.value);
+    for (const [id, card] of cards) {
+      const row = card.parentElement;
+      const hidden = !matches.has(id);
+      if (row && row.hidden !== hidden) row.hidden = hidden;
+    }
+    count.textContent = formatClassCatalogCount(analysis.classes.length, matches.size);
+    empty.hidden = matches.size > 0;
+  };
+
+  // Remember the filter when switching between this diagram and its catalog.
+  search.value = classCatalogQueries.get(analysis.id) ?? '';
+  if (search.value) filterCatalog();
+
+  // Search each keystroke locally without re-rendering the catalog.
+  search.addEventListener('input', () => {
+    classCatalogQueries.set(analysis.id, search.value);
+    filterCatalog();
+  });
+}
+
+// Share the catalog's card index between search and incoming and outgoing highlights.
+function setupClassCatalog(analysis: ClassAnalysis) {
   const connections = getClassCatalogConnections(analysis);
   const cards = document.querySelectorAll<HTMLButtonElement>('.class-catalog-entry');
   const cardsById = new Map<string, HTMLButtonElement>();
@@ -1209,6 +1249,7 @@ function setupClassCatalogHighlighting(analysis: ClassAnalysis) {
     card.dataset.outgoing = String(outgoing.size);
     card.ariaDescription = `${incoming.size} incoming, ${outgoing.size} outgoing`;
   }
+  bindClassCatalogSearch(analysis, cardsById);
 
   // Only touch direct neighbors, allowing reciprocal links to carry both accents.
   const highlightConnections = (card: HTMLButtonElement, enabled: boolean) => {
@@ -1284,7 +1325,7 @@ function openClassDetails(
     connectionId?: string;
   } = {},
 ) {
-  if (currentRoute().tab !== 'classes') return;
+  if (!isClassGraphTab(currentRoute().tab)) return;
   const analysis = getSelectedClassesAnalysis();
   const entry = analysis?.classes.find(
     // Resolve cards and relationship links against the selected catalog.
@@ -1393,7 +1434,7 @@ async function openClassCodeScan(id?: string) {
     // Resolve the selected class against the active catalog.
     (item) => item.id === id,
   );
-  if (!projectId || tab !== 'classes' || !analysis || !entry) return;
+  if (!projectId || !isClassGraphTab(tab) || !analysis || !entry) return;
 
   const dialog = requireElement<HTMLDialogElement>('#class-code-scan-dialog');
   const body = requireElement('#class-code-scan-body');
@@ -1424,7 +1465,7 @@ async function openClassCodeScan(id?: string) {
 
 // Show the clicked graph arrow's description, UML kind, sources, and remove control.
 function openClassConnectionDetails(relationshipId?: string) {
-  if (currentRoute().tab !== 'classes' || !relationshipId) return;
+  if (!isClassGraphTab(currentRoute().tab) || !relationshipId) return;
   const analysis = getSelectedClassesAnalysis();
   if (!analysis) return;
   const graph = getClassDiagram(analysis);
@@ -1461,7 +1502,7 @@ function openClassConnectionDetails(relationshipId?: string) {
 
 // Show the notation guide above the diagram or the already open class details dialog.
 function openClassRelationshipHelp(kind?: string) {
-  if (currentRoute().tab !== 'classes') return;
+  if (!isClassGraphTab(currentRoute().tab)) return;
   const dialog = requireElement<HTMLDialogElement>('#class-relationship-dialog');
   const markup = renderClassRelationshipHelp(kind);
   if (!markup || dialog.open) return;
@@ -1474,7 +1515,7 @@ function openClassRelationshipHelp(kind?: string) {
 // Browse a saved catalog while retaining the current diagram.
 function toggleClassCatalog() {
   const analysis = getSelectedClassesAnalysis();
-  if (!analysis || currentRoute().tab !== 'classes') return;
+  if (!analysis || !isClassGraphTab(currentRoute().tab)) return;
   openClassCatalogId = analysis.id === openClassCatalogId ? undefined : analysis.id;
   render();
   findElement('[data-toggle-class-catalog]')?.focus({ preventScroll: true });
@@ -1486,7 +1527,7 @@ async function editClassDiagram(
 ) {
   const { id, tab } = currentRoute();
   const analysis = getSelectedClassesAnalysis();
-  if (!id || tab !== 'classes' || !analysis || data?.id !== id || isAnalysisBusy() ||
+  if (!id || !isClassGraphTab(tab) || !analysis || data?.id !== id || isAnalysisBusy() ||
     deletingProject || blockDemoAction()) return;
 
   const route = currentRouteLocation();
@@ -1520,13 +1561,15 @@ async function editClassDiagram(
       projectApiUrl(path, id), { action, targetId },
     );
     if (data?.id !== id || currentRoute().id !== id) return;
-    const current = data.classAnalyses.find(
-      // Apply the edit even if the user switched views while its request was pending.
+    const analyses = tab === 'class-graph' ? data.classGraphs : data.classAnalyses;
+    const current = analyses.find(
+      // Apply only the edit belonging to the captured result.
       (entry) => entry.id === analysis.id,
     );
     if (current) current.diagram = diagram ?? undefined;
     if (currentRouteLocation() === route) {
       if (action === 'pin' || action === 'reset') openClassCatalogId = undefined;
+      if (action === 'reset') classCatalogQueries.delete(analysis.id);
       if (!keepClassDetails) dialog.close();
       connectionDialog.close();
     }
@@ -1827,10 +1870,11 @@ function updateProjectTabs(counts: TabCounts) {
   }
 
   for (const [name, link] of projectTabLinks) {
+    const active = tab === name;
     link.href = projectUrl(name);
     link.toggleAttribute('data-unavailable', !Object.hasOwn(counts, name));
-    link.classList.toggle('active', tab === name);
-    if (tab === name) link.setAttribute('aria-current', 'page');
+    link.classList.toggle('active', active);
+    if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
     const counter = link.querySelector('.count');
     if (counter) counter.textContent = String(counts[name] ?? 0);
@@ -1920,13 +1964,13 @@ function render() {
   }
   const nodeDialog = requireElement<HTMLDialogElement>('#node-dialog');
   const relationshipDialog = requireElement<HTMLDialogElement>('#class-relationship-dialog');
-  if (relationshipDialog.open && (tab !== 'classes' ||
+  if (relationshipDialog.open && (!isClassGraphTab(tab) ||
     relationshipDialog.dataset.route !== currentRouteLocation())) relationshipDialog.close();
   const selectedClasses = getSelectedClassesAnalysis();
   const classConnectionDialog = requireElement<HTMLDialogElement>('#class-connection-dialog');
   if (
     classConnectionDialog.open &&
-    (tab !== 'classes' ||
+    (!isClassGraphTab(tab) ||
       classConnectionDialog.dataset.route !== currentRouteLocation() ||
       classConnectionDialog.dataset.analysisId !== selectedClasses?.id ||
       openClassCatalogId === selectedClasses?.id ||
@@ -1941,12 +1985,12 @@ function render() {
     classConnectionDialog.close();
   }
   const classCodeScanDialog = requireElement<HTMLDialogElement>('#class-code-scan-dialog');
-  if (classCodeScanDialog.open && (tab !== 'classes' ||
+  if (classCodeScanDialog.open && (!isClassGraphTab(tab) ||
     classCodeScanDialog.dataset.route !== currentRouteLocation() ||
     classCodeScanDialog.dataset.analysisId !== getSelectedClassesAnalysis()?.id))
     classCodeScanDialog.close();
   const classDialog = requireElement<HTMLDialogElement>('#class-details-dialog');
-  if (classDialog.open && (tab !== 'classes' ||
+  if (classDialog.open && (!isClassGraphTab(tab) ||
     classDialog.dataset.route !== currentRouteLocation() ||
     classDialog.dataset.analysisId !== getSelectedClassesAnalysis()?.id)) {
     requireElement<HTMLDialogElement>('#source-dialog').close();
@@ -1970,7 +2014,7 @@ function render() {
     requireElement('#view').innerHTML = renderNewAnalysisView(counts, isAnalysisBusy());
   else if (tab === 'flows') renderFlows(data);
   else if (tab === 'architecture' || tab === 'architecture-drill') renderArchitecture(data);
-  else if (tab === 'classes') renderClasses(data);
+  else if (isClassGraphTab(tab)) renderClasses(data, tab);
   else if (tab === 'areas') renderAreas(data);
   else if (tab === 'nouns') renderNouns(data);
   else if (tab === 'endpoints') renderEndpoints(data);
@@ -2514,6 +2558,8 @@ function clearPreviousProject(id: string) {
   const name = currentJobProject()?.name || id;
   directoryNavigation = { expanded: new Set(['']), query: '' };
   scanNavigation = { expanded: new Set(['']), query: '' };
+  openClassCatalogId = undefined;
+  classCatalogQueries.clear();
   hiddenScanLanguages.clear();
   detailState.clear();
   ++sourceRequest;
@@ -2819,22 +2865,60 @@ function restoreAnalysisDraft(input: HTMLTextAreaElement, id: string, kind: Anal
   });
 }
 
-// Open the configured prompt or confirmation before starting an analysis.
+// Fetch eligible folders only when the user selects a directory-scoped graph.
+function bindClassGraphScope(id: string) {
+  const scope = requireElement<HTMLFieldSetElement>('.class-graph-scope', newAnalysisForm);
+  const folder = requireElement<HTMLElement>('.graph-directory', scope);
+  const select = requireElement<HTMLSelectElement>('select', scope);
+  const errorNotice = requireElement('#new-analysis-error');
+  let requested = false;
+
+  // A required, enabled selection prevents the directory option from submitting a blank path.
+  scope.addEventListener('change', async () => {
+    const scoped = Boolean(scope.querySelector('input[value="directory"]:checked'));
+    folder.hidden = !scoped;
+    select.disabled = !scoped;
+    errorNotice.textContent = '';
+    if (!scoped || requested) return;
+    requested = true;
+
+    try {
+      const paths = IS_DEMO
+        ? (data?.tree ? flattenTree(data.tree) : []).flatMap(
+          // Static demos already contain the exported directory tree.
+          (node) => node.type === 'directory' && node.path ? [node.path] : [],
+        )
+        : (await fetchJson<{ directories: string[] }>(
+          projectApiUrl('class-graph-directories', id),
+        )).directories;
+      if (!select.isConnected) return;
+      select.innerHTML = renderClassDirectoryOptions(paths);
+    } catch (error) {
+      requested = false;
+      if (!select.isConnected || !newAnalysisDialog.open || select.disabled) return;
+      select.options[0].textContent = 'Could not load directories';
+      errorNotice.textContent = errorMessage(error);
+    }
+  });
+}
+
+// Open the configured prompt, scope selector or confirmation before starting a job.
 function chooseNewAnalysis(kind?: string) {
   const { id, tab } = currentRoute();
-  if (!id || !isAnalysisKind(kind) || (tab !== 'new-analysis' && tab !== kind)) return;
-  if (!data || deletingProject || isAnalysisBusy() || newAnalysisDialog.open ||
-    id !== data.id) return;
+  if (!id || !isAnalysisKind(kind) || !data || id !== data.id || deletingProject ||
+    newAnalysisDialog.open || isAnalysisBusy() || (tab !== 'new-analysis' && tab !== kind)) return;
 
   const type = ANALYSIS_TYPES[kind];
-  if (getNewAnalysisAction(type, tab, getProjectTabCounts(data)[kind]) === 'run') {
+  const action = getNewAnalysisAction(type, tab, getProjectTabCounts(data)[kind]);
+  if (action === 'run') {
     runAnalysisAction('run', kind);
     return;
   }
 
   const savedUrl = tab === 'new-analysis' ? projectUrl(kind) : undefined;
   newAnalysisForm.innerHTML = renderNewAnalysisFormContent(kind, data.name, savedUrl);
-  if (type.field) {
+  if (type.field === 'directory') bindClassGraphScope(id);
+  else if (type.field) {
     const input = requireElement<HTMLTextAreaElement>('textarea', newAnalysisForm);
     restoreAnalysisDraft(input, id, kind);
   }
@@ -2853,6 +2937,8 @@ async function submitNewAnalysis(event: SubmitEvent) {
     data?.id !== id || deletingProject || isAnalysisBusy()) return;
 
   const input = newAnalysisForm.querySelector('textarea');
+  const directory = newAnalysisForm.querySelector<HTMLSelectElement>('select[name="directory"]');
+  if (directory && !directory.reportValidity()) return;
   const prompt = input?.value.trim();
   if (input?.required && !prompt) {
     input.setCustomValidity('Enter a request before starting the analysis.');
@@ -2871,9 +2957,9 @@ async function submitNewAnalysis(event: SubmitEvent) {
   button.textContent = 'Starting…';
 
   try {
-    const job = await postJson<BrowserJob>(
-      projectApiUrl(kind, id), input ? { [input.name]: prompt } : {},
-    );
+    const body = input ? { [input.name]: prompt }
+      : directory && !directory.disabled ? { directory: directory.value } : {};
+    const job = await postJson<BrowserJob>(projectApiUrl(kind, id), body);
     watchAnalysisJob(id, job);
     analysisDrafts.get(id)?.delete(kind);
     if (data?.id !== id || currentRoute().id !== id) return;
@@ -3489,14 +3575,14 @@ async function initializeApp() {
           (project) => project.id === saved,
         )?.id || projects[0].id;
       const oldHash = location.hash.match(
-        new RegExp(`^#(${PROJECT_TABS.join('|')})(?:/(.*))?$`),
+        new RegExp(`^#(classes|${PROJECT_TABS.join('|')})(?:/(.*))?$`),
       );
       const current = currentRoute();
       history.replaceState(
         null,
         '',
         projectUrl(
-          isProjectTab(oldHash?.[1]) ? oldHash[1] : current.tab,
+          oldHash ? resolveProjectTab(oldHash[1], oldHash[2]) : current.tab,
           oldHash?.[2] ? decodeURIComponent(oldHash[2]) : current.selection,
           id,
         ),

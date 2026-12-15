@@ -350,13 +350,15 @@ export class ProjectStore {
   // Save a pin, removal, or reset for one classes analysis.
   editClassDiagram(id: string, analysisId: string, action: unknown, targetId: unknown) {
     return this.#editDiagram(id,
-      // Apply the individual edit against the latest saved diagram state.
+      // Both class graph types use the same saved diagram operations.
       (analyses) => analyses.editClassDiagram(analysisId, action, targetId),
     );
   }
 
   // Load and atomically save a diagram edit while excluding other project writers.
-  async #editDiagram<T>(id: string, change: (analyses: ProjectSavedAnalyses) => T) {
+  async #editDiagram<T>(
+    id: string, change: (analyses: ProjectSavedAnalyses) => T,
+  ) {
     const project = await this.get(id);
     this.#assertOpen();
     if (isJobActive(project.job))

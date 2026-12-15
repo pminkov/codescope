@@ -14,7 +14,8 @@ interface JobAnalysisTarget {
 const RESULT_TABS = {
   architecture: ['architectures', 'architecture'],
   'architecture-drill': ['architectureDrills', 'architecture-drill'],
-  classes: ['classAnalyses', 'classes'],
+  'class-graph': ['classGraphs', 'class-graph'],
+  classes: ['classAnalyses', 'class-graph-ai'],
   flow: ['flows', 'flows'],
   nouns: ['nounAnalyses', 'nouns'],
   areas: ['areaAnalyses', 'areas'],

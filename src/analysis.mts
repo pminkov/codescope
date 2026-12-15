@@ -52,6 +52,7 @@ class ProjectViewBuilder {
       ? presentAnalysis(understanding.directoryAnalysis) : null;
     const architectures = (understanding.architectures || []).map(presentAnalysis);
     const architectureDrills = (understanding.architectureDrills || []).map(presentAnalysis);
+    const classGraphs = (understanding.classGraphs || []).map(presentAnalysis);
     const classAnalyses = (understanding.classAnalyses || []).map(presentAnalysis);
     const flows = (understanding.flows || []).map(presentAnalysis);
     const areaAnalyses = (understanding.areaAnalyses || []).map(presentAnalysis);
@@ -76,6 +77,7 @@ class ProjectViewBuilder {
       flows,
       architectures,
       architectureDrills,
+      classGraphs,
       classAnalyses,
       nounAnalyses,
       areaAnalyses,
@@ -119,6 +121,7 @@ class ProjectViewBuilder {
         flows: flows.length,
         architectures: architectures.length,
         architectureDrills: architectureDrills.length,
+        classGraphs: classGraphs.length,
         classAnalyses: classAnalyses.length,
         nounAnalyses: nounAnalyses.length,
         areaAnalyses: areaAnalyses.length,
@@ -196,8 +199,9 @@ class ProjectViewBuilder {
     }
 
     const newFiles = available ? Object.keys(currentHashes).filter(
-      // A file is new only if it was absent from this analysis's own inventory.
-      (path) => !Object.hasOwn(previousHashes, path),
+      // Changes outside a directory-scoped graph do not affect its freshness.
+      (path) => (!baseline?.directory || path.startsWith(`${baseline.directory}/`)) &&
+        !Object.hasOwn(previousHashes, path),
     ).sort() : [];
     for (const path of newFiles) fileChanges[path] = 'added';
 

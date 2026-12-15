@@ -302,7 +302,9 @@ test('a damaged or unavailable disk cache leaves source scanning usable', async 
     const result = await scanner.scan(project);
     assert.equal(firstFileScan(result.tree).symbols[0].name, 'Fresh');
     const rebuilt = await CodeScanCache.open(cachePath);
-    assert.deepEqual(requireValue(rebuilt).get(key), firstFileScan(result.tree));
+    const { classFacts, ...outline } = requireValue(requireValue(rebuilt).get(key));
+    assert.deepEqual(outline, firstFileScan(result.tree));
+    assert.equal(classFacts?.declarations[0].name, 'Fresh');
   }
 
   await rm(cachePath);

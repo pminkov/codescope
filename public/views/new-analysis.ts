@@ -23,7 +23,7 @@ function renderAnalysisChoice(
         data-new-analysis="${kind}"
         aria-label="${actionLabel}"
         aria-describedby="choice-description-${kind}"
-        ${action === 'run' ? '' : 'aria-haspopup="dialog" aria-controls="new-analysis-dialog"'}
+        ${action !== 'run' ? 'aria-haspopup="dialog" aria-controls="new-analysis-dialog"' : ''}
         ${busy ? 'disabled' : ''}
       >
         ${buttonText}

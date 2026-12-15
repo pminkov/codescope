@@ -5,13 +5,14 @@ import {
   renderAnalysisControls, renderAnalysisMenu, renderAnalysisPrompts,
 } from '../public/ui/analysis-controls.js';
 import {
-  renderAnalysisSidebarHeading, renderNewAnalysisFormContent,
+  renderAnalysisSidebarHeading, renderClassDirectoryOptions, renderNewAnalysisFormContent,
 } from '../public/ui/new-analysis.js';
 import { renderPickerLabel, renderProjectLinks } from '../public/ui/picker.js';
 import { renderSavedAnalysisLinks } from '../public/ui/saved-analyses.js';
 import { renderNewAnalysisView } from '../public/views/new-analysis.js';
 import {
-  ANALYSIS_TYPES, getNewAnalysisAction, getProjectTabCounts, type AnalysisKind, type ProjectTab,
+  ANALYSIS_TYPES, getNewAnalysisAction, getProjectTabCounts, resolveProjectTab,
+  type AnalysisKind, type ProjectTab,
 } from '../public/analysis-types.js';
 import type { Architecture, ClassAnalysis, DirectoryProject, Flow, Sequence }
   from '../public/browser-types.js';
@@ -36,6 +37,7 @@ import {
   renderNodeDetails,
 } from '../public/views/architecture.js';
 import {
+  createClassCatalogSearch, formatClassCatalogCount,
   findClassSymbols, getClassCatalogConnections, getClassDiagram, renderClassCodeScan,
   renderClassConnectionActions, renderClassConnectionDetails, renderClassConnectionTitle,
   renderClassDetails, renderClassDetailsTrail, renderClassesView, renderClassRelationshipHelp,
@@ -102,7 +104,8 @@ function createViewOptions() {
 test('Add Analysis lists aligned actions with plain New buttons for scoped results', () => {
   const expected = [
     'areas', 'presentations', 'nouns', 'sequences', 'architecture', 'architecture-drill',
-    'classes', 'endpoints', 'json-schemas', 'disk-layout', 'database', 'flows', 'directories',
+    'class-graph', 'class-graph-ai', 'endpoints', 'json-schemas', 'disk-layout', 'database',
+    'flows', 'directories',
   ];
   for (const busy of [false, true]) {
     const html = renderNewAnalysisView(getProjectTabCounts({ hasDirectoryAnalysis: false }), busy);
@@ -118,9 +121,10 @@ test('Add Analysis lists aligned actions with plain New buttons for scoped resul
       assert.ok(choice.includes(`id="choice-description-${kind}"`));
       kinds.push(kind);
       assert.equal(/\bdisabled\b/.test(button), busy);
-      const direct = ['classes', 'endpoints', 'database', 'directories'].includes(kind);
+      const direct = ['endpoints', 'database', 'directories'].includes(kind);
       assert.equal(button.includes('aria-controls="new-analysis-dialog"'), !direct);
-      assert.equal(label, direct ? (kind === 'directories' ? 'Run' : 'Discover') : 'New');
+      const expectedLabel = direct ? (kind === 'directories' ? 'Run' : 'Discover') : 'New';
+      assert.equal(label, expectedLabel);
     }
     assert.deepEqual(kinds, expected);
     assert.match(html, /Run directory analysis/);
@@ -128,10 +132,10 @@ test('Add Analysis lists aligned actions with plain New buttons for scoped resul
   }
 
   const existing = renderNewAnalysisView({
-    nouns: 2, classes: 1, directories: 1, endpoints: 1,
+    nouns: 2, 'class-graph-ai': 1, directories: 1, endpoints: 1,
   }, false);
   assert.match(existing, /New noun analysis/);
-  assert.match(existing, /data-new-analysis="classes"[^>]*>\s*Discover\s*<\/button>/);
+  assert.match(existing, /data-new-analysis="class-graph-ai"[^>]*>\s*New\s*<\/button>/);
   for (const kind of ['endpoints', 'directories']) {
     const pattern = new RegExp(`data-new-analysis="${kind}"[^>]*>\\s*Rerun\\s*</button>`);
     const button = existing.match(pattern);
@@ -164,7 +168,8 @@ test('New always opens a dialog for analyses that can save another result', () =
 
     if (type.rerunTitle) continue;
     for (const count of [0, 1]) {
-      const expected = type.field ? 'prompt' : 'confirm';
+      const expected = type.field === 'directory' ? 'directory'
+        : type.field ? 'prompt' : 'confirm';
       assert.equal(getNewAnalysisAction(type, kind, count), expected, kind);
       if (!type.shortAction)
         assert.equal(getNewAnalysisAction(type, 'new-analysis', count), expected, kind);
@@ -179,24 +184,46 @@ test('analysis types default to confirmation when New has no prompt', () => {
   assert.equal(getNewAnalysisAction(type, 'database', 1), 'confirm');
 });
 
-// Discovery from New creates a separate result only after confirmation.
-test('Classes and Database confirm discovery without replacing saved results', () => {
-  for (const [kind, title, saved] of [
-    ['classes', 'Discover classes', 'saved catalogs and diagrams'],
-    ['database', 'Discover databases', 'saved database analyses'],
-  ] as const) {
-    for (const count of [0, 1])
-      assert.equal(getNewAnalysisAction(ANALYSIS_TYPES[kind], 'new-analysis', count), 'run');
-
+// Each graph opens the same scope picker with no free-text prompt.
+test('both class graph types default to the whole codebase and offer subdirectories', () => {
+  for (const kind of ['class-graph', 'class-graph-ai'] as const) {
     const form = renderNewAnalysisFormContent(kind, 'Demo <&>');
     assert.match(form, /Demo &lt;&amp;&gt;/);
-    assert.ok(form.includes(`id="new-analysis-title">${title}</h2>`));
-    assert.match(form, /whole project/);
-    assert.ok(form.includes(saved));
-    assert.doesNotMatch(form, /<textarea|replace|run again|undefined/);
-    assert.match(form, /type="button"[^>]*data-close-new-analysis autofocus>\s*Cancel\s*</);
-    assert.match(form, /type="submit"[^>]*>Start analysis</);
+    assert.match(form, /value="all" checked [^>]*>\s*Entire codebase/);
+    assert.match(form, /value="directory" [^>]*>\s*Specific directory/);
+    assert.match(form, /<select[^>]+name="directory"[^>]+required[^>]+disabled/);
+    assert.match(form, /Includes all subdirectories/);
+    assert.doesNotMatch(form, /textarea|Open Class Graph|Enrich/);
+    assert.ok(form.includes(`Create ${ANALYSIS_TYPES[kind].label}`));
   }
+  const options = renderClassDirectoryOptions(['src', 'src/a<&"']);
+  assert.match(options, /value="src\/a&lt;&amp;&quot;"/);
+  assert.doesNotMatch(options, /src\/a</);
+  assert.match(renderClassDirectoryOptions([]), /No subdirectories/);
+});
+
+// Existing bookmarks still resolve to the matching collection.
+test('class diagram bookmarks keep the right graph type', () => {
+  assert.equal(resolveProjectTab('classes', ''), 'class-graph');
+  assert.equal(resolveProjectTab('classes', 'code-scan'), 'class-graph');
+  assert.equal(resolveProjectTab('classes', 'saved'), 'class-graph-ai');
+  assert.equal(resolveProjectTab('class-graph', ''), 'class-graph');
+  assert.equal(resolveProjectTab('class-graph-ai', 'saved'), 'class-graph-ai');
+});
+
+// Explicit database discovery can run directly while sidebar creation requires confirmation.
+test('Database describes how the separate result will be saved', () => {
+  for (const count of [0, 1])
+    assert.equal(getNewAnalysisAction(ANALYSIS_TYPES.database, 'new-analysis', count), 'run');
+
+  const form = renderNewAnalysisFormContent('database', 'Demo <&>');
+  assert.match(form, /Demo &lt;&amp;&gt;/);
+  assert.match(form, /id="new-analysis-title">Discover databases<\/h2>/);
+  assert.match(form, /whole project/);
+  assert.match(form, /saved database analyses/);
+  assert.doesNotMatch(form, /<textarea|replace|run again|undefined/);
+  assert.match(form, /type="button"[^>]*data-close-new-analysis autofocus>\s*Cancel\s*</);
+  assert.match(form, /type="submit" class="button primary">Start analysis</);
 });
 
 // Keep Code Scan and every saved view in the dropdown, ordered by their visible labels.
@@ -208,7 +235,8 @@ test('Saved lists Code Scan and analysis destinations in alphabetical order', ()
     // Compare the routes in display order.
     ([, tab]) => tab);
   assert.deepEqual(links, [
-    'all', 'architecture', 'architecture-drill', 'areas', 'classes', 'flows', 'code-scan',
+    'all', 'architecture', 'architecture-drill', 'areas', 'class-graph', 'class-graph-ai',
+    'flows', 'code-scan',
     'database', 'directories', 'disk-layout', 'endpoints', 'json-schemas', 'nouns',
     'presentations', 'sequences',
   ]);
@@ -381,7 +409,8 @@ test('shared controls escape saved citations and gate actions', () => {
   assert.doesNotMatch(directoriesMenu, /data-analysis-action="(?:run|duplicate|modify|rename)"/);
   assert.match(directoriesMenu, /data-analysis-action="rerun"/);
   for (const kind of [
-    'architecture', 'architecture-drill', 'classes', 'sequences', 'areas', 'presentations',
+    'architecture', 'architecture-drill', 'class-graph', 'class-graph-ai', 'sequences',
+    'areas', 'presentations',
     'nouns', 'json-schemas', 'disk-layout', 'database', 'flows',
   ]) {
     const menu = renderAnalysisMenu(kind, 'saved', { busy: false });
@@ -389,7 +418,7 @@ test('shared controls escape saved citations and gate actions', () => {
     assert.match(menu, /data-analysis-action="rename"[^>]*aria-controls="rename-analysis-dialog"/);
     assert.match(busyMenu, /data-analysis-action="rename"[^>]*\bdisabled\b/);
   }
-  const classesMenu = renderAnalysisMenu('classes', 'saved', { busy: false });
+  const classesMenu = renderAnalysisMenu('class-graph-ai', 'saved', { busy: false });
   assert.doesNotMatch(classesMenu, /data-analysis-action="(?:rerun|modify)"/);
 });
 
@@ -405,6 +434,10 @@ test('analysis prompt history expands the original and collapses the newest-firs
   for (const kind of Object.keys(ANALYSIS_TYPES)) {
     const menu = renderAnalysisMenu(kind, 'selected', { busy: true });
     assert.match(menu, /<summary[^>]*class="overflow-trigger"[^>]*aria-label="Analysis actions"/);
+    if (kind === 'class-graph') {
+      assert.doesNotMatch(menu, /data-analysis-action="prompts"/);
+      continue;
+    }
     const button = requireValue(
       menu.match(/<button\s+[^>]*data-analysis-action="prompts"[^>]*>/),
     )[0];
@@ -773,7 +806,9 @@ test('class diagram arrows link to the connection modal with descriptions and re
   };
   project.classAnalyses = [analysis];
   const graph = getClassDiagram(analysis);
-  const viewHtml = renderClassesView(project, analysis, graph, false, createViewOptions());
+  const viewHtml = renderClassesView(project, analysis, graph, false, {
+    ...createViewOptions(), kind: 'class-graph-ai',
+  });
 
   assert.doesNotMatch(viewHtml, /class="graph-connections"/);
   assert.doesNotMatch(viewHtml, /<svg[^>]*class="graph-edges class-lines"[^>]*aria-hidden="true"/);
@@ -827,6 +862,33 @@ test('class diagram arrows link to the connection modal with descriptions and re
     /data-class-action="remove-relationship"[^>]*data-class-target="rel-1"[^>]*>Remove connection<\/button>/,
   );
   assert.match(renderClassConnectionActions(analysis.relationships[0], true), /\sdisabled\b/);
+});
+
+// Match literal substrings of names or directories, even for duplicate class names.
+test('class catalog search matches names and directories without using filenames', () => {
+  const entries = [
+    ['api', 'PaymentService', 'src/Checkout/API/service.ts'],
+    ['worker', 'PaymentService', 'src/jobs/worker.ts'],
+    ['model', 'Order', 'src/Checkout/Models/record.ts'],
+    ['root', 'Item', 'checkout.ts'],
+  ].map(
+    // Use different source paths so searches can isolate either copy of PaymentService.
+    ([id, name, path]) => ({
+      id, name, description: 'Description only', sources: [{ ...REFERENCE, path }],
+    }),
+  );
+  const search = createClassCatalogSearch(entries);
+  assert.deepEqual([...search('  yMeNtSeR  ')], ['api', 'worker']);
+  assert.deepEqual([...search('ECKou')], ['api', 'model']);
+  assert.deepEqual([...search('out/mOd')], ['model']);
+  assert.deepEqual([...search('jobs')], ['worker']);
+  assert.deepEqual([...search('tem')], ['root']);
+  for (const term of ['record', 'checkout.ts', '.ts', 'description', '.*'])
+    assert.equal(search(term).size, 0);
+  assert.deepEqual([...search('  ')], ['api', 'worker', 'model', 'root']);
+  assert.equal(formatClassCatalogCount(4, 2), '2 of 4 classes');
+  assert.equal(formatClassCatalogCount(4, 0), '0 of 4 classes');
+  assert.equal(formatClassCatalogCount(1), '1 class');
 });
 
 // Catalog highlights and detail badges count the same neighbors, regardless of diagram edits.
@@ -1164,6 +1226,22 @@ test('progress cards retain retry, close, cancellation, and message presentation
   assert.match(codex, /Using Codex/);
   assert.match(running, /data-action="cancel"/);
   assert.doesNotMatch(running, /data-action="retry"|data-action="dismiss-job"/);
+});
+
+// Distinguish the local scan from the assistant annotation job in progress and history.
+test('class graph job controls only offer prompts for AI runs', () => {
+  const options = {
+    busy: true, completed: false, messages: [], newMessage: false,
+    jobTypeLabels: { 'class-graph': 'Class Graph', classes: 'Class Graph AI' },
+  };
+  const local = createProgressJob({ kind: 'class-graph', status: 'running', feature: null });
+  const progress = renderJobProgress(local, options);
+  assert.doesNotMatch(progress, /view-prompt|actions-divider/);
+  assert.match(progress, /data-action="cancel"/);
+  assert.match(renderLastAnalysis(local, options.jobTypeLabels), /Entire codebase/);
+  const ai = createProgressJob({ kind: 'classes', status: 'running', feature: 'src/a & b' });
+  assert.match(renderJobProgress(ai, options), /view-prompt/);
+  assert.match(renderLastAnalysis(ai, options.jobTypeLabels), /Source scope[\s\S]+src\/a &amp; b/);
 });
 
 // Explain failures using their recorded messages and optional process evidence.

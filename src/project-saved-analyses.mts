@@ -16,7 +16,8 @@ export const ANALYSIS_TYPES = {
   'architecture-drill': {
     collection: 'architectureDrills', stage: 'architecture-drill', request: 'requestedQuestion',
   },
-  classes: { collection: 'classAnalyses', stage: 'classes', request: null },
+  'class-graph': { collection: 'classGraphs', stage: 'class-graph', request: null },
+  'class-graph-ai': { collection: 'classAnalyses', stage: 'classes', request: null },
   flows: { collection: 'flows', stage: 'flow', request: 'requestedFeature' },
   nouns: { collection: 'nounAnalyses', stage: 'nouns', request: 'requestedScope' },
   areas: { collection: 'areaAnalyses', stage: 'areas', request: 'requestedScope' },
@@ -106,8 +107,9 @@ export class ProjectSavedAnalyses {
     if (!isAnalysisKind(kind) || !validAction) throw fail('Unknown analysis action.');
     if (kind === 'endpoints' && validAction === 'duplicate')
       throw fail('The endpoint inventory cannot be duplicated.');
-    if (kind === 'classes' && (validAction === 'rerun' || validAction === 'modify'))
-      throw fail('Classes analyses cannot be regenerated.');
+    if ((kind === 'class-graph' || kind === 'class-graph-ai') &&
+      (validAction === 'rerun' || validAction === 'modify'))
+      throw fail('Create a new analysis to refresh the class graph.');
 
     const text = typeof input === 'string' ? input.trim() : '';
     if (validAction === 'modify') {
@@ -201,13 +203,16 @@ export class ProjectSavedAnalyses {
     return { deletedNodeId: nodeId, deletedConnections };
   }
 
-  // Edit the visible class diagram without altering the generated catalog or its citations.
+  // Edit the saved diagram by its unique ID, leaving the scanned catalog untouched.
   editClassDiagram(analysisId: string, action: unknown, targetId: unknown) {
-    const analysis = this.#understanding.classAnalyses?.find(
-      // Match the edited diagram to its own catalog.
+    const catalogs = [
+      ...this.#understanding.classGraphs ?? [], ...this.#understanding.classAnalyses ?? [],
+    ];
+    const analysis = catalogs.find(
+      // Pins and hidden links are private to a single saved result.
       (entry) => entry.id === analysisId,
     );
-    if (!analysis) throw fail('Classes analysis not found.', 404);
+    if (!analysis) throw fail('Class graph not found.', 404);
 
     if (action === 'reset') {
       delete analysis.diagram;
@@ -259,22 +264,24 @@ export class ProjectSavedAnalyses {
 
   // Merge a generated result with its own complete source baseline and coverage.
   mergeStageResult(
-    result: CapturedResult, job: AnalysisJob, index: ProjectIndex, snapshot: SourceSnapshot,
+    result: CapturedResult, job: AnalysisJob, index: ProjectIndex, snapshot?: SourceSnapshot,
   ) {
     const understanding = this.#understanding;
     const { stage, value } = result;
     const timestamp = new Date().toISOString();
     const metadata: AnalysisMetadata = {
       baseline: {
-        files: { ...index.files, ...snapshot.fingerprints },
+        files: { ...index.files, ...snapshot?.fingerprints },
         analyzedAt: timestamp,
+        ...(index.tree.path && { directory: index.tree.path }),
       },
-      coverage: snapshot.coverage,
+      coverage: snapshot?.coverage,
     };
     let key: string = stage;
 
     // Freeze the built-in wording at creation, even if a future release changes its instructions.
-    if (!job.feature && !job.analysisId) metadata.builtInPrompt = buildAnalysisTask(stage);
+    if (stage !== 'class-graph' && !job.analysisId && (!job.feature || stage === 'classes'))
+      metadata.builtInPrompt = buildAnalysisTask(stage, job.feature);
     if (stage === 'endpoints') {
       const previous = understanding.endpointAnalyses?.at(-1);
       if (previous) metadata.builtInPrompt = previous.builtInPrompt;
@@ -320,10 +327,23 @@ export class ProjectSavedAnalyses {
       (understanding.architectureDrills ||= []).push({
         ...value, ...metadata, id: key, requestedQuestion: job.feature, createdAt: timestamp,
       });
-    } else if (stage === 'classes') {
+    } else if (stage === 'classes' || stage === 'class-graph') {
       key = randomUUID();
-      (understanding.classAnalyses ||= []).push({
-        ...value, ...metadata, id: key, createdAt: timestamp,
+      const collection = stage === 'classes' ? 'classAnalyses' : 'classGraphs';
+      const entries = understanding[collection] ??= [];
+      const name = job.feature || 'Entire codebase';
+      const titles = new Set(entries.map(
+        // Repeated scans of the same scope need distinct labels in the sidebar.
+        (entry) => entry.customTitle ?? entry.title,
+      ));
+      let title = name;
+      let sequence = 1;
+      while (titles.has(title)) title = `${name} (${++sequence})`;
+
+      entries.push({
+        ...value, ...metadata, title, id: key, createdAt: timestamp,
+        scope: (job.feature ? `Directory ${job.feature} and its subdirectories. `
+          : 'Entire codebase. ') + value.scope,
       });
     } else if (stage === 'presentation') {
       key = randomUUID();

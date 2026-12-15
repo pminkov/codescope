@@ -1,17 +1,19 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import type { FileScan } from '../shared/code-scan.js';
+import type { ParsedFile } from './class-references.mjs';
 import { REPOSITORY_DIRECTORY } from './runtime-paths.mjs';
 import { readJson, writeJson } from './storage-format.mjs';
 
 // Invalidate persisted results when the extraction logic or locked grammars change.
 async function fingerprintParser() {
   try {
-    const [scanner, dependencies] = await Promise.all([
+    const [scanner, references, dependencies] = await Promise.all([
       readFile(new URL('./code-scan.mjs', import.meta.url)),
+      readFile(new URL('./class-references.mjs', import.meta.url)),
       readFile(new URL('package-lock.json', REPOSITORY_DIRECTORY)),
     ]);
-    return createHash('sha256').update(scanner).update(dependencies).digest('hex');
+    return createHash('sha256').update(scanner).update(references).update(dependencies)
+      .digest('hex');
   } catch {
     return null;
   }
@@ -28,11 +30,11 @@ function cacheSignature(version: string, entries: object) {
 export class CodeScanCache {
   #path: string;
   #version: string;
-  #previous: Map<string, FileScan>;
-  #current = new Map<string, FileScan>();
+  #previous: Map<string, ParsedFile>;
+  #current = new Map<string, ParsedFile>();
 
   // Bind the saved entries and their destination to one scan.
-  private constructor(path: string, version: string, previous: Map<string, FileScan>) {
+  private constructor(path: string, version: string, previous: Map<string, ParsedFile>) {
     this.#path = path;
     this.#version = version;
     this.#previous = previous;
@@ -44,14 +46,14 @@ export class CodeScanCache {
     const version = await PARSER_VERSION;
     if (!version) return;
 
-    let previous = new Map<string, FileScan>();
+    let previous = new Map<string, ParsedFile>();
     try {
       const saved = await readJson(path);
       if (saved && typeof saved === 'object' && 'entries' in saved && 'signature' in saved) {
         const { entries, signature } = saved;
         if (entries && typeof entries === 'object' && !Array.isArray(entries) &&
             signature === cacheSignature(version, entries)) {
-          previous = new Map(Object.entries(entries as Record<string, FileScan>));
+          previous = new Map(Object.entries(entries as Record<string, ParsedFile>));
         }
       }
     } catch {
@@ -67,7 +69,7 @@ export class CodeScanCache {
   }
 
   // Keep outlines used in this scan and allow unavailable results to be retried later.
-  record(key: string, result: FileScan) {
+  record(key: string, result: ParsedFile) {
     if (result.status !== 'unavailable') this.#current.set(key, result);
   }
 

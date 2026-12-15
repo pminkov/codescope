@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import type { AnalysisStage, SourceSnapshot } from '../shared/analysis.js';
+import type { AnalysisStage, NormalizedResult, SourceSnapshot } from '../shared/analysis.js';
 import type { AnalysisJob, JobDiagnostics, JobUpdate, ProjectRecord } from '../shared/project.js';
 import { prepareJobHistory, pruneJobHistory } from './job-history.mjs';
 import type { ProjectAnalysisStore } from './project-analysis-store.mjs';
@@ -7,6 +7,7 @@ import type { ProjectIndex } from './project-index.mjs';
 import type { ProjectScanner } from './project-scanner.mjs';
 import { analyzeStage, assistantName, createSnapshot, type AssistantRunner } from './runner.mjs';
 import { ProjectSavedAnalyses } from './project-saved-analyses.mjs';
+import { scannedClassGraph } from './class-enrichment.mjs';
 import { writeJson } from './storage-format.mjs';
 
 const ANALYSIS_MESSAGES: Record<AnalysisStage, string> = {
@@ -17,7 +18,8 @@ const ANALYSIS_MESSAGES: Record<AnalysisStage, string> = {
   directories: 'Analyzing directory responsibilities…',
   architecture: 'Diagramming the requested architecture…',
   'architecture-drill': 'Mapping components and connections at each level…',
-  classes: 'Finding classes and their relationships…',
+  'class-graph': 'Saving the classes and relationships found by Code Scan…',
+  classes: 'Explaining classes and connections with AI…',
   sequence: 'Tracing interactions for the sequence diagram…',
   areas: 'Mapping responsibilities into nested areas…',
   nouns: 'Identifying nouns and their relationships…',
@@ -51,34 +53,39 @@ export class AnalysisJobExecutor {
     const directory = projectPath(project.id, `last_jobs/${job.id}`);
 
     try {
+      const graphJob = job.kind === 'class-graph' || job.kind === 'classes';
       const historyDirectory = await prepareJobHistory(projectPath(project.id, '.'));
       await updateJob(job, {
         status: 'running',
         stage: 'indexing',
-        message: 'Indexing directories and hashing source files…',
+        message: graphJob ? 'Building the class graph with Code Scan…'
+          : 'Indexing directories and hashing source files…',
         startedAt: new Date().toISOString(),
       });
       await writeJson(resolve(directory, 'job.json'), job);
       await pruneJobHistory(historyDirectory, job.id);
-      // A missing assistant still leaves a dated job record that can be retried.
-      const run = await resolveAssistantRunner();
-      await updateJob(job, { assistant: assistantName(run) });
-      const index = await scanner.scanForJob(project, job.id, signal);
+
+      // Check availability before indexing, except for the entirely local graph.
+      const run = job.kind === 'class-graph' ? undefined : await resolveAssistantRunner();
+      if (run) await updateJob(job, { assistant: assistantName(run) });
+      const index = await scanner.scanForJob(
+        project, job.id, signal, graphJob ? job.feature ?? '' : undefined,
+      );
       signal.throwIfAborted();
       await writeJson(resolve(directory, 'index.json'), index);
-      const snapshot = await createSnapshot(
-        project,
-        index,
-        directory,
-        signal,
-        [
+
+      // Copy filtered source only for jobs that will invoke the assistant.
+      let assistant;
+      if (run) {
+        const focus = [
           'nouns', 'areas', 'architecture-drill', 'sequence', 'presentation', 'json-schemas',
           'disk-layout',
-        ].includes(job.kind) ? job.feature || '' : '',
-        job.kind,
-      );
-      await updateJob(job, { coverage: snapshot.coverage });
-      await this.#runAnalysisStage(project, job, index, snapshot, directory, signal, run);
+        ].includes(job.kind) ? job.feature || '' : '';
+        const snapshot = await createSnapshot(project, index, directory, signal, focus, job.kind);
+        await updateJob(job, { coverage: snapshot.coverage });
+        assistant = { run, snapshot };
+      }
+      await this.#runAnalysisStage(project, job, index, directory, signal, assistant);
 
       await updateJob(job, {
         status: 'completed',
@@ -112,8 +119,8 @@ export class AnalysisJobExecutor {
 
   // Run the requested analysis and persist its result and citations.
   async #runAnalysisStage(
-    project: ProjectRecord, job: AnalysisJob, index: ProjectIndex, snapshot: SourceSnapshot,
-    directory: string, signal: AbortSignal, run: AssistantRunner,
+    project: ProjectRecord, job: AnalysisJob, index: ProjectIndex, directory: string,
+    signal: AbortSignal, assistant?: { run: AssistantRunner; snapshot: SourceSnapshot },
   ) {
     const { updateJob, loadProjectAnalyses, analysisStore } = this.#options;
     const stage = job.kind;
@@ -129,28 +136,39 @@ export class AnalysisJobExecutor {
           : ANALYSIS_MESSAGES[stage],
     });
     let lastProgress = 0;
-    const validated = await analyzeStage({
-      stage,
-      project,
-      index,
-      snapshot,
-      jobDirectory: directory,
-      feature: job.feature,
-      understanding,
-      revision: analyses.revisionForJob(job, citations),
-      signal,
-      run,
+    let validated: NormalizedResult;
+    if (assistant) {
+      validated = await analyzeStage({
+        ...assistant, stage, project, index, signal, understanding,
+        jobDirectory: directory, feature: job.feature,
+        revision: analyses.revisionForJob(job, citations),
 
-      // Throttle progress writes and ignore messages after cancellation.
-      onProgress: (message) => {
-        if (Date.now() - lastProgress < 1500 || signal.aborted) return;
-        lastProgress = Date.now();
-        // Keep progress persistence failures from interrupting analysis.
-        updateJob(job, { message }).catch(() => {});
-      },
-    });
+        // Throttle progress writes and ignore messages after cancellation.
+        onProgress: (message) => {
+          if (Date.now() - lastProgress < 1500 || signal.aborted) return;
+          lastProgress = Date.now();
+          // Keep progress persistence failures from interrupting analysis.
+          updateJob(job, { message }).catch(() => {});
+        },
+      });
+    } else {
+      validated = { stage: 'class-graph', value: structuredClone(scannedClassGraph(index)) };
+    }
+
     signal.throwIfAborted();
-    const { added, result } = citations.captureAnalysisResult(validated, snapshot);
+    const snapshot = assistant?.snapshot;
+    let captured;
+    if (validated.stage === 'class-graph' || validated.stage === 'classes') {
+      captured = await citations.captureClassGraph(
+        validated, project.root, index, signal, snapshot,
+      );
+    } else {
+      if (!snapshot) throw new Error('No source snapshot for this analysis.');
+      captured = citations.captureAnalysisResult(validated, snapshot);
+    }
+
+    signal.throwIfAborted();
+    const { added, result } = captured;
     const resultId = analyses.mergeStageResult(result, job, index, snapshot);
     await analysisStore.saveResult(project.id, files, added);
     await updateJob(job, { resultId });
