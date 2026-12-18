@@ -203,57 +203,37 @@ main { padding-block: var(--project-layout-gap) 90px; }
   gap: 8px;
   font-size: .9rem;
 }
-#project-picker > summary, .picker-menu a {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 11px;
-  border-radius: 9px;
-  color: var(--tab-label);
-  font-weight: 550;
-  white-space: nowrap;
-}
 .tabs .icon, #project-picker .icon { width: 16px; height: 16px; stroke-width: 1.8; }
 .tabs [data-icon], #project-picker [data-icon] { display: inline-flex; }
 .tabs [data-icon='down'] .icon, #project-picker [data-icon='down'] .icon { width: 14px; }
 .tabs[hidden], .tabs [hidden], .picker-menu [hidden] { display: none; }
-.picker-menu a:hover, #project-picker > summary:hover {
-  color: var(--text);
-  background: var(--hover);
-}
-.picker-menu a[aria-current], #project-picker[open] > summary {
-  color: var(--accent);
-  background: var(--selected);
-}
-/* Raised controls stay visible when the other project view is selected. */
-.tabs .button {
+/* Keep the header controls raised until pressed or opened. */
+.topbar .button {
   display: flex;
   gap: 7px;
   padding: 6px 12px;
   min-height: 36px;
   white-space: nowrap;
-  font-size: inherit;
+  font-size: .9rem;
   font-weight: 600;
   color: var(--text);
-  background: linear-gradient(light-dark(#ffffff99, #ffffff0c), transparent), var(--panel);
+  border-color: color-mix(in srgb, var(--border) 60%, var(--selected-tab-border));
+  background-color: light-dark(var(--panel-raised), color-mix(in srgb, var(--panel) 80%, black));
+  background-image: linear-gradient(light-dark(#ffffff99, #ffffff0c), transparent);
   box-shadow:
     inset 0 1px 0 light-dark(white, #ffffff12),
     0 1px 0 light-dark(#1f31421f, #0006),
     var(--lift);
 }
-.tabs .button:hover, .tabs details[open] > summary {
-  border-color: var(--selected-tab-border);
-  background-color: var(--hover);
-}
-.tabs .button:is(.active, :active) {
+.topbar .button:hover { border-color: var(--selected-tab-border); }
+.topbar .button:active, .topbar details[open] > .button {
   border-color: var(--selected-tab-border);
   background: var(--selected-tab-bg);
   box-shadow: inset 0 1px 2px light-dark(#1f314214, #0003);
 }
 .tabs [data-icon='plus'] .icon { stroke-width: 2.3; }
-.tabs [data-icon='bookmark'] { color: var(--accent); }
-.tabs details[open] [data-icon='down'] { transform: rotate(180deg); }
+.topbar .button > [data-icon]:first-child { color: var(--accent); }
+.topbar details[open] > .button [data-icon='down'] { transform: rotate(180deg); }
 .tabs .count { margin-inline-start: auto; font-size: .75rem; }
 .tabs .active .count, #saved-analyses-count {
   color: inherit;
@@ -315,9 +295,24 @@ main { padding-block: var(--project-layout-gap) 90px; }
   overflow-y: auto;
 }
 .picker-menu a {
+  display: flex;
+  flex: none;
+  align-items: center;
   gap: 12px;
-  font-size: .91rem;
   padding: 8px 10px;
+  border-radius: 9px;
+  color: var(--tab-label);
+  font-size: .91rem;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.picker-menu a:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.picker-menu a[aria-current] {
+  color: var(--accent);
+  background: var(--selected);
 }
 .picker-menu a:not([aria-current]) .icon { color: var(--faint); }
 .picker-menu [data-picker-label] { white-space: normal; overflow-wrap: anywhere; }
@@ -1568,12 +1563,7 @@ button.analysis-changes:hover { border-color: currentColor; }
 }
 .project-bar:has(.project-actions[hidden]) { visibility: hidden; }
 #project-picker { min-width: 0; max-width: 230px; flex-shrink: 1; }
-#project-picker > summary {
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-}
-#project-picker-name { overflow: hidden; text-overflow: ellipsis; }
+#project-picker-name { font: inherit; overflow: hidden; text-overflow: ellipsis; }
 #project-picker-menu { inset-inline-start: 0; }
 #project-picker .project-check { margin-inline-start: auto; }
 #project-picker a:not([aria-current]) .project-check,

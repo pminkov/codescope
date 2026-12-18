@@ -1900,7 +1900,6 @@ function updateProjectTabs(counts: TabCounts) {
   }[tab];
   const countLabel = `${total} ${total === 1 ? 'analysis' : 'analyses'}`;
   const currentView = currentLabel ? `, current view: ${currentLabel}` : '';
-  savedPicker.trigger.classList.toggle('active', Boolean(currentLabel));
   savedPicker.trigger.setAttribute('aria-label', `Saved, ${countLabel}${currentView}`);
 
   projectTabBar.hidden = false;
