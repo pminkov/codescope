@@ -67,6 +67,7 @@ async function measureStorageBytes(directory: string, projectDirectory: string |
 export class ProjectStore {
   #analysisStore: ProjectAnalysisStore;
   #assistantSelection: AssistantSelection;
+  #initialization?: Promise<void>;
   #jobService: AnalysisJobService;
   #registry: ProjectRegistry;
   directory: string;
@@ -74,9 +75,8 @@ export class ProjectStore {
   closed: boolean;
   edits: Map<string, Promise<unknown>>;
   scanner: ProjectScanner;
-  initializing: Promise<void>;
 
-  // Initialize storage paths, background services, and asynchronous registry loading.
+  // Connect storage paths and background services without touching the registry yet.
   constructor({
     dataDirectory = process.env.CODESCOPE_DATA_DIR || DEFAULT_DATA_DIRECTORY,
     run,
@@ -103,7 +103,11 @@ export class ProjectStore {
       analysisStore: this.#analysisStore,
       saveRegistry: this.#registry.save.bind(this.#registry),
     });
-    this.initializing = this.#initialize();
+  }
+
+  // Share one recovery pass, starting only once the listener or a store caller needs it.
+  get initializing() {
+    return this.#initialization ??= this.#initialize();
   }
 
   // Expose the dispatcher for callers that track job execution and cleanup.

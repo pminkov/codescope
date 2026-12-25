@@ -22,6 +22,17 @@ export function renderEmptyProjectWorkspace() {
   `;
 }
 
+// Offer a fresh startup attempt even when there is no selected project yet.
+export function renderWorkspaceLoadError(message: string) {
+  return /* HTML */ `
+    <div class="error-state" role="alert">
+      <h2>Could not load CodeScope</h2>
+      <p>${escapeHtml(message)}</p>
+      <button class="button" type="button" data-action="retry-startup">Try again</button>
+    </div>
+  `;
+}
+
 // Explain a failed project load while leaving navigation available.
 export function renderProjectLoadError() {
   return /* HTML */ `

@@ -221,7 +221,15 @@
       <div id="notice" role="status" aria-live="polite"></div>
       <div id="scan-panel"></div>
       <section id="view">
-        <div class="loading"><span class="loading-dot"></span>Loading local projects…</div>
+        <div class="loading" role="status">
+          <span class="startup-progress">
+            <span class="loading-dot"></span>Loading local projects…
+          </span>
+          <div class="startup-recovery">
+            <p>CodeScope is taking longer than expected. Check your connection to the server.</p>
+            <a class="button" href="" target="_self">Reload page</a>
+          </div>
+        </div>
       </section>
     </main>
     <div id="ask-widget">

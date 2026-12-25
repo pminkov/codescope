@@ -1069,6 +1069,13 @@ button.scan-note:hover { color: var(--text); text-decoration: underline; }
 .scope-note { display: flex; align-items: flex-start; gap: 7px; font-size: 0.875rem; color: var(--faint); margin: 13px 0 0; }
 .scope-note .icon { width: 13px; height: 13px; margin-top: 2px; }
 .loading, .error-state { color: var(--muted); padding: 70px 24px; text-align: center; }
+/* Keep recovery available even when the browser cannot load the application modules. */
+.startup-progress { animation: hide-startup-message 0s 12s forwards; }
+.startup-recovery { animation: hide-startup-message 0s 12s reverse backwards; }
+@keyframes hide-startup-message {
+  from { visibility: visible; }
+  to { visibility: hidden; }
+}
 .loading-dot { width: 7px; height: 7px; background: var(--accent); border-radius: 50%; display: inline-block; margin-right: 8px; }
 .scan-progress {
   margin-top: 24px;

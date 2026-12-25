@@ -401,20 +401,35 @@ export function createApp(options?: AppOptions) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const PORT = Number(process.env.PORT || 4310);
   const server = createApp();
-  // Report startup failures without leaving a successful exit status.
-  server.on('error', (error) => {
-    console.error(`CodeScope could not start: ${error.message}`);
+
+  // Explain port conflicts without recovering jobs owned by the existing server.
+  server.on('error', (error: NodeJS.ErrnoException) => {
+    const message = error.code === 'EADDRINUSE'
+      ? `Port ${PORT} is in use. Check for an existing npm start or npm run dev process.`
+      : error.message;
+    console.error(`CodeScope could not start: ${message}`);
     process.exitCode = 1;
   });
-  // Print the local URL once the server starts listening.
-  server.listen(PORT, '127.0.0.1', () => {
+
+  // Claim the port before touching job history and announce the URL only when it is ready.
+  server.listen(PORT, '127.0.0.1', async () => {
+    try {
+      await server.projectStore.initializing;
+    } catch (error) {
+      console.error('CodeScope could not load local projects:', error);
+      process.exitCode = 1;
+      server.close();
+      return;
+    }
+
     const address = server.address();
     if (address && typeof address !== 'string')
       console.log(`CodeScope: http://127.0.0.1:${address.port}`);
   });
 
   // Close the listener and worker before exiting on a termination signal.
-  const shutdownServer = async () => {
+  const shutdownServer = async (signal: NodeJS.Signals) => {
+    console.log(`Stopping CodeScope (${signal}).`);
     server.questions.close();
     server.close();
     await server.projectStore.close();

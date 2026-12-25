@@ -11,9 +11,9 @@ const WORKSPACE_ROLES = [
   [/^\S*sh -c npm run build .*\bnode /, 'Launcher shell'],
   [/\bnode (?:.*\/)?scripts\/dev\.mjs(?:\s|$)/, 'Dev script'],
   [/\bnode .*typescript\/bin\/tsc --watch(?:\s|$)/, 'TypeScript watcher'],
-  [/\bnode --watch (?:.*\/)?dist\/src\/server\.mjs(?:\s|$)/, 'Node server watcher'],
-  [/\bnode (?:.*\/)?dist\/src\/server\.mjs(?:\s|$)/, 'CodeScope server'],
-  [/\bnode (?:.*\/)?dist\/src\/scan-worker\.mjs(?:\s|$)/, 'Project scan worker'],
+  [/\bnode --watch (?:.*\/)?(?:\.dev-)?dist\/src\/server\.mjs(?:\s|$)/, 'Node server watcher'],
+  [/\bnode (?:.*\/)?(?:\.dev-)?dist\/src\/server\.mjs(?:\s|$)/, 'CodeScope server'],
+  [/\bnode (?:.*\/)?(?:\.dev-)?dist\/src\/scan-worker\.mjs(?:\s|$)/, 'Project scan worker'],
 ];
 const CODEX_EXEC = /(?:^|\/)codex exec(?:\s|$)/;
 const DEMO_PREVIEW = /\s-m http\.server\b.*\/codescope-demo-preview-[^/]+\/site(?:\s|\/|$)/;

@@ -172,6 +172,8 @@ npm test       # Tests use a simulated Codex CLI
 
 `npm start`, `npm test`, and `npm run export-demo` build the JavaScript in `dist/`,
 including the TypeScript browser modules used by the local app and exported demos.
+`npm run dev` watches a separate build in `.dev-dist/` so those commands leave the
+development server running. Use one server at a time on port 4310.
 
 ## Typesense showcase
 

@@ -1,5 +1,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { mkdtemp, mkdir, writeFile, symlink, rm, readFile, readdir, utimes, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -3252,6 +3254,51 @@ test('HTTP enqueue rejects a missing project without creating a job', async (con
   assert.deepEqual(await store.list(), projects);
   assert.equal(await readFile(registryPath, 'utf8'), registry);
   assert.deepEqual(await readdir(join(setup.dataDirectory, 'projects')), savedProjects);
+});
+
+// Exercise the actual command-line listener against isolated, deliberately failing fixtures.
+function runFailingServer(dataDirectory: string, port: string) {
+  const script = fileURLToPath(new URL('../src/server.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [script], {
+    env: { ...process.env, CODESCOPE_DATA_DIR: dataDirectory, PORT: port },
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.doesNotMatch(result.stdout, /CodeScope: http/);
+  return result.stderr;
+}
+
+// Starting a second server must leave the first server's active jobs alone.
+test('a port conflict leaves the running project registry untouched', async (context) => {
+  const { root, dataDirectory } = await createProjectFixture(context);
+  const app = createApp({ store: new ProjectStore({ dataDirectory }) });
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  // Release the listener even when a child-process assertion fails.
+  context.after(async () => {
+    app.close();
+    await app.projectStore.close();
+  });
+
+  const project = await app.projectStore.add({ path: root });
+  const registry = join(dataDirectory, 'projects.json');
+  await writeJson(registry, [{ ...project, job: { id: 'active', status: 'running' } }]);
+  const before = await readFile(registry, 'utf8');
+  const origin = fixtureOrigin(app);
+  const error = runFailingServer(dataDirectory, new URL(origin).port);
+  assert.match(error, /Port \d+ is in use/);
+  assert.equal(await readFile(registry, 'utf8'), before);
+  assert.equal((await fetch(`${origin}/api/projects`)).status, 200);
+});
+
+// Report a startup failure before advertising a URL that cannot serve the project picker.
+test('an unreadable project list prevents the CLI from reporting readiness', async (context) => {
+  const { dataDirectory } = await createProjectFixture(context);
+  await mkdir(dataDirectory);
+  await writeFile(join(dataDirectory, 'projects.json'), '{');
+  assert.match(runFailingServer(dataDirectory, '0'), /could not load local projects/);
 });
 
 // Verify project HTTP APIs, direct routes, and local-origin boundaries.

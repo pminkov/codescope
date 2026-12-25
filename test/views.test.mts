@@ -44,6 +44,7 @@ import {
 } from '../public/views/classes.js';
 import { renderAllAnalysesView } from '../public/views/all-analyses.js';
 import { renderJobProgress, renderLastAnalysis } from '../public/views/job-progress.js';
+import { renderWorkspaceLoadError } from '../public/views/workspace.js';
 
 const REFERENCE = {
   citationId: 'cit_123', path: 'src/<entry>.js', line: 2, endLine: 4, symbol: 'main',
@@ -99,6 +100,15 @@ function createViewOptions() {
       (selection ? '/' + selection.split('/').map(encodeURIComponent).join('/') : ''),
   };
 }
+
+// Startup can fail before the browser knows which project to scan.
+test('workspace errors escape server messages and retry from the picker', () => {
+  const html = renderWorkspaceLoadError('Could not read <projects> & settings.');
+  assert.match(html, /role="alert"/);
+  assert.match(html, /Could not read &lt;projects&gt; &amp; settings\./);
+  assert.match(html, /data-action="retry-startup">Try again/);
+  assert.doesNotMatch(html, /Loading local projects|retry-load/);
+});
 
 // Keep actions in reading order, including direct inventory discovery.
 test('Add Analysis lists aligned actions with plain New buttons for scoped results', () => {

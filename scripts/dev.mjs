@@ -3,8 +3,11 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const WATCH_COMMANDS = [
-  ['node_modules/typescript/bin/tsc', '--watch', '--preserveWatchOutput'],
-  ['--watch', 'dist/src/server.mjs'],
+  [
+    'node_modules/typescript/bin/tsc', '--watch', '--preserveWatchOutput',
+    '--project', 'tsconfig.dev.json',
+  ],
+  ['--watch', '.dev-dist/src/server.mjs'],
 ];
 const children = WATCH_COMMANDS.map(
   // Run the compiler and server together after the initial build succeeds.

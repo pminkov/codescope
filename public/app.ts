@@ -22,7 +22,7 @@ import { renderPickerLabel, renderProjectLinks } from './ui/picker.js';
 import { renderSavedAnalysisLinks } from './ui/saved-analyses.js';
 import { renderSourcePreview } from './ui/source-preview.js';
 import {
-  renderEmptyProjectWorkspace, renderProjectLoadError, renderScanProgress,
+  renderEmptyProjectWorkspace, renderProjectLoadError, renderScanProgress, renderWorkspaceLoadError,
 } from './views/workspace.js';
 import { renderDirectoriesView } from './views/directories.js';
 import {
@@ -155,6 +155,8 @@ let jobInputKind: 'prompt' | 'schema' = 'prompt';
 const jobDismissals = createJobDismissals();
 let loadSequence = 0;
 let projectRequest: AbortController | undefined;
+const REGISTRY_TIMEOUT_MS = 5_000;
+const STARTUP_RETRY_DELAY_MS = 500;
 const SCAN_PROGRESS_DELAY_MS = 1000;
 const SCAN_PROGRESS_INTERVAL_MS = 500;
 let isAddingProject = false;
@@ -2043,15 +2045,36 @@ function blockDemoAction() {
   return true;
 }
 
+// Distinguish interrupted connections from errors returned by the local server.
+class LocalConnectionError extends Error {}
+
 // Fetch JSON and surface API errors as readable exceptions.
 async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
   if (IS_DEMO) {
     const asset = url === DEMO_SNAPSHOT_URL || /^\.\/sources\/[a-f0-9]{64}\.json$/.test(url);
     if (!asset || options) throw new Error('Available in the local app.');
   }
-  const response = await fetch(url, options);
-  if (IS_DEMO && !response.ok) throw new Error('Could not load the exported file.');
-  const body: unknown = await response.json();
+
+  // Only the small registry reads and writes have a deadline. Scans can take much longer.
+  const request = url === '/api/projects' && !options?.signal
+    ? { ...options, signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS) } : options;
+  let response;
+  let body: unknown;
+  try {
+    response = await fetch(url, request);
+    if (IS_DEMO && !response.ok) throw new Error('Could not load the exported file.');
+    body = await response.json();
+  } catch (error) {
+    if (IS_DEMO || options?.signal?.aborted) throw error;
+    if (request?.signal?.aborted || error instanceof TypeError)
+      throw new LocalConnectionError(
+        'The local CodeScope server is not responding. ' +
+        'Check that npm start is running in the CodeScope folder, then try again.',
+        { cause: error },
+      );
+    throw error;
+  }
+
   if (!response.ok) {
     const message = body && typeof body === 'object' && 'error' in body ? body.error : null;
     throw new Error(
@@ -2316,9 +2339,18 @@ function updateHeader() {
 }
 
 // Reload the registered projects and update the project picker.
-async function loadProjects() {
+async function loadProjects({ startup = false } = {}) {
   const sequence = loadSequence;
-  const result = await fetchJson<{ projects: ProjectSummary[] }>('/api/projects');
+  let result: { projects: ProjectSummary[] };
+  try {
+    result = await fetchJson('/api/projects');
+  } catch (error) {
+    if (!startup || !(error instanceof LocalConnectionError)) throw error;
+    // Allow a restarting listener to come back before repeating the initial read once.
+    await new Promise((resolve) => setTimeout(resolve, STARTUP_RETRY_DELAY_MS));
+    if (sequence !== loadSequence) return;
+    result = await fetchJson('/api/projects');
+  }
   if (sequence !== loadSequence) return;
 
   const sameOptions = projects.length > 0 && projects.length === result.projects.length &&
@@ -2683,7 +2715,7 @@ async function loadFileCheck(
 
 // Render the static snapshot or load the current local project and poll active jobs.
 async function loadCurrentProject({
-  quiet = false, initial = false, showCachedRoute = false,
+  quiet = false, initial = false, showCachedRoute = false, registryLoaded = false,
 } = {}) {
   if (deletingProject) return;
   if (!quiet) {
@@ -2727,7 +2759,7 @@ async function loadCurrentProject({
     renderJob();
   }
   // Refresh picker metadata independently so a slow scan cannot hold up the progress card.
-  const registryUpdate = loadProjects().catch(() => {
+  const registryUpdate = registryLoaded ? undefined : loadProjects().catch(() => {
     // The last registry remains usable and the project response also includes its job.
   });
 
@@ -3526,6 +3558,21 @@ async function loadAssistantPicker(dialog: HTMLDialogElement) {
   };
 }
 
+// A lost response can follow a successful write. Check the registry before asking for a retry.
+async function registerProject(path: string, name: string) {
+  try {
+    return await postJson<ProjectSummary>('/api/projects', { path, name });
+  } catch (error) {
+    if (!(error instanceof LocalConnectionError)) throw error;
+
+    const registry = await fetchJson<{ projects: ProjectSummary[] }>('/api/projects');
+    // Never replay the POST or open a different directory with a matching display name.
+    const saved = registry.projects.find((item) => item.root === path && item.name === name);
+    if (saved) return saved;
+    throw new Error('The connection was interrupted. Try adding the project again.');
+  }
+}
+
 // Enable registration when a name is present and the form is ready.
 function updateAddProjectButton() {
   const name = requireElement<HTMLInputElement>('#new-project-name').value.trim();
@@ -3548,6 +3595,7 @@ function syncProjectNameFromDirectory() {
 
 // Load projects and restore a saved project or legacy route on startup.
 async function initializeApp() {
+  const sequence = loadSequence;
   try {
     if (IS_DEMO) {
       await initializeDemo();
@@ -3559,7 +3607,8 @@ async function initializeApp() {
       // Keep notifications off until enabled in this tab.
     }
 
-    await loadProjects();
+    await loadProjects({ startup: true });
+    if (sequence !== loadSequence) return;
     if (!projects.length) {
       renderEmptyWorkspace();
 
@@ -3595,9 +3644,11 @@ async function initializeApp() {
       );
     }
 
-    await loadCurrentProject();
+    await loadCurrentProject({ registryLoaded: true });
   } catch (error) {
-    showError(errorMessage(error));
+    if (sequence !== loadSequence) return;
+    requireElement('#project-picker-name').textContent = 'Projects unavailable';
+    requireElement('#view').innerHTML = renderWorkspaceLoadError(errorMessage(error));
   }
 }
 
@@ -3880,7 +3931,11 @@ document.addEventListener('click', (event) => {
   if (action) {
     action.closest('.job-actions')?.removeAttribute('open');
     if (action.dataset.action === 'add') showAddProject();
-    else if (action.dataset.action === 'retry-load') loadCurrentProject();
+    else if (action.dataset.action === 'retry-startup' && action instanceof HTMLButtonElement) {
+      action.disabled = true;
+      action.textContent = 'Trying again…';
+      void initializeApp();
+    } else if (action.dataset.action === 'retry-load') loadCurrentProject();
     else if (action.dataset.action === 'view-prompt') openJobPrompts();
     else if (action.dataset.action === 'dismiss-job') dismissJobProgress();
     else if (action.dataset.action) runAction(action.dataset.action);
@@ -4310,13 +4365,12 @@ requireElement<HTMLFormElement>('#project-form').addEventListener('submit', asyn
   requireElement('#project-form-error').textContent = '';
 
   try {
-    const project = await postJson<ProjectSummary>('/api/projects', {
-      path: requireElement<HTMLInputElement>('#project-directory').value.trim(),
-      name,
-    });
+    const path = requireElement<HTMLInputElement>('#project-directory').value.trim();
+    const project = await registerProject(path, name);
     requireElement<HTMLDialogElement>('#project-dialog').close();
     requireElement<HTMLFormElement>('#project-form').reset();
-    projects.push(project);
+    // An in-flight picker refresh may already have picked up this registration.
+    if (!projects.some((entry) => entry.id === project.id)) projects.push(project);
     history.pushState(null, '', projectUrl(DEFAULT_PROJECT_TAB, '', project.id));
     renderProjectPicker();
     loadCurrentProject({ initial: true });
