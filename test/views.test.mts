@@ -365,8 +365,8 @@ test('analysis forms retain their own request fields and scope rules', () => {
   }
 });
 
-// Preserve the recent directory design changes and the searchable tree's navigation.
-test('directory views retain root labels, nested kinds, filtering, and expansion state', () => {
+// Keep the project name at the root and the directory title below its path.
+test('directory views retain titles, filtering, and expansion state', () => {
   const project = createViewProject();
   const options = createViewOptions();
   const root = renderDirectoriesView(project, project.tree, options);
@@ -376,14 +376,17 @@ test('directory views retain root labels, nested kinds, filtering, and expansion
   assert.doesNotMatch(root, /Repository structure|\bDIRS\b/);
   assert.match(root, /<h2>Directories<\/h2>/);
   assert.doesNotMatch(root, /data-new-analysis/);
-  assert.match(root, /<h2 class="directory-overview-title">Directory overview<\/h2>/);
+  assert.match(root, /<h2 class="directory-overview-title">Demo &lt;&amp;&gt;<\/h2>/);
+  assert.doesNotMatch(root, /Directory overview|directory-breadcrumb|directory-bar/i);
   assert.doesNotMatch(root, /data-analysis-action="run"/);
-  assert.match(requireValue(child.match(/class="eyebrow">([\s\S]*?)<\/div>/))[1], /server/);
-  assert.match(child, /<h2>Runtime source<\/h2>/);
-  assert.match(root, /Demo &lt;&amp;&gt;/);
+  assert.doesNotMatch(child, /Directory overview|server/i);
+  assert.match(child, /<\/nav>\s*<\/div>\s*<h2>Runtime source<\/h2>/);
   assert.match(root, /href="\/projects\/demo\/directories\/src"/);
   assert.match(root, /src<span class="slash">\/<\/span>/);
   const analyzedProject = { ...project, hasDirectoryAnalysis: true };
+  const savedRoot = renderDirectoriesView(analyzedProject, project.tree, options);
+  assert.doesNotMatch(savedRoot, /directory-bar/);
+  assert.match(savedRoot, /<\/h2>\s*<div class="analysis-header-controls">/);
   const saved = renderDirectoriesView(analyzedProject, childNode, options);
   assert.doesNotMatch(saved, /data-new-analysis/);
   assert.match(saved, /data-analysis-action="rerun"/);
@@ -399,6 +402,40 @@ test('directory views retain root labels, nested kinds, filtering, and expansion
   assert.deepEqual([...expanded], []);
   const noMatches = renderDirectoryTree(project.tree, '', { ...treeOptions, query: 'missing' });
   assert.match(renderDirectorySearchResults(noMatches), /No directories match/);
+});
+
+// Keep the path and analysis controls together above the selected folder's title.
+test('the directory bar links each ancestor and marks the selected folder', () => {
+  const project = createViewProject();
+  project.hasDirectoryAnalysis = true;
+  const src = project.tree.children[0];
+  assert.ok(src?.type === 'directory');
+  const folder: DirectoryNode = {
+    type: 'directory', path: 'src/UI & UX/tabs', name: 'tabs', title: 'Tab controls',
+    children: [], fileCount: 0,
+  };
+  src.children.push({
+    type: 'directory', path: 'src/UI & UX', name: 'UI & UX', children: [folder], fileCount: 0,
+  });
+
+  const html = renderDirectoriesView(project, folder, createViewOptions());
+  const bar = requireValue(
+    html.match(/<div class="directory-bar">([\s\S]*?)<\/div>\s*<h2>Tab controls<\/h2>/),
+  )[1];
+  const trail = requireValue(
+    bar.match(/<nav class="directory-breadcrumb"[^>]*>([\s\S]*?)<\/nav>/),
+  )[1];
+  assert.match(trail, /<a href="\/projects\/demo\/directories">\s*<svg/);
+  const labels = trail.replace(/\s*<svg[\s\S]*?<\/svg>\s*/g, '');
+  assert.deepEqual(labels.match(/<a [^>]+>[^<]*<\/a>/g), [
+    '<a href="/projects/demo/directories">Demo &lt;&amp;&gt;</a>',
+    '<a href="/projects/demo/directories/src">src</a>',
+    '<a href="/projects/demo/directories/src/UI%20%26%20UX">UI &amp; UX</a>',
+    '<a href="/projects/demo/directories/src/UI%20%26%20UX/tabs" aria-current="page">tabs</a>',
+  ]);
+  assert.doesNotMatch(bar, /<h2>/);
+  assert.match(bar, /<\/nav>\s*<div class="analysis-header-controls">/);
+  assert.match(bar, /aria-label="Analysis actions"/);
 });
 
 // Shared controls link directly to saved evidence and honor action availability.

@@ -24,11 +24,13 @@ export interface DirectoryNavigationOptions {
 // Link each path segment to its directory, starting at the project root.
 export function renderDirectoryBreadcrumb(
   path: string, projectName: string, directoryUrl: DirectoryUrl,
+  variant: 'heading' | 'bar' = 'heading',
 ) {
   if (!path) return `<h2>${escape(projectName)}</h2>`;
 
   const segments = path.split('/');
-  const links = [`<a href="${escape(directoryUrl(''))}">${escape(projectName)}</a>`];
+  const folder = variant === 'bar' ? renderIcon('folder') : '';
+  const links = [`<a href="${escape(directoryUrl(''))}">${folder}${escape(projectName)}</a>`];
   let target = '';
   for (const segment of segments) {
     target = target ? target + '/' + segment : segment;
@@ -41,9 +43,10 @@ export function renderDirectoryBreadcrumb(
     `);
   }
 
+  const trail = links.join(' ');
   return /* HTML */ `
     <nav class="directory-breadcrumb" aria-label="Directory path">
-      <h2>${links.join(' ')}</h2>
+      ${variant === 'heading' ? `<h2>${trail}</h2>` : trail}
     </nav>
   `;
 }

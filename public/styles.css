@@ -1,5 +1,7 @@
 :root {
-  --analysis-content-padding: clamp(24px, 2.3vw, 36px);
+  --analysis-content-inline: clamp(24px, 2.3vw, 36px);
+  --analysis-content-block: var(--analysis-content-inline);
+  --analysis-content-padding: var(--analysis-content-block) var(--analysis-content-inline);
   --page-gutter: clamp(24px, 4vw, 64px);
   --project-layout-gap: clamp(18px, 1.75vw, 28px);
   --corner: 16px;
@@ -648,12 +650,6 @@ button.scan-note:hover { color: var(--text); text-decoration: underline; }
   font-weight: 680;
   overflow-wrap: anywhere;
 }
-.scan-heading .directory-breadcrumb h2 {
-  margin: 0;
-  line-height: 1.35;
-  font-size: clamp(1.25rem, 2vw, 1.7rem);
-  letter-spacing: -.025em;
-}
 .scan-metrics {
   display: flex;
   align-items: center;
@@ -897,8 +893,46 @@ button.scan-note:hover { color: var(--text); text-decoration: underline; }
   font-size: .78rem;
 }
 .content-heading .eyebrow > span { color: var(--muted); }
-.directory-breadcrumb h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .2em; }
-.directory-breadcrumb h2 > span {
+.directory-heading { display: block; container-type: inline-size; }
+.directory-root, .directory-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.directory-heading .analysis-header-controls { margin-inline-start: auto; }
+.content-heading .directory-overview-title { margin: 0; font-size: clamp(1.5rem, 2.2vw, 1.95rem); }
+.content-heading.directory-heading > h2 {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 680;
+  line-height: 1.19;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.directory-heading .lead { margin-top: 10px; }
+/* Extend the bar to the card edges without clipping the analysis menu. */
+.directory-bar {
+  margin-block: calc(-1 * var(--analysis-content-block)) 21px;
+  margin-inline: calc(-1 * var(--analysis-content-inline));
+  padding: 13px var(--analysis-content-inline);
+  background: light-dark(#e9eef2, #272e36);
+  border-bottom: 1px solid light-dark(var(--soft-border), #39414a);
+  border-radius: calc(var(--corner) - 1px) calc(var(--corner) - 1px) 0 0;
+}
+.directory-bar .directory-breadcrumb, .directory-breadcrumb h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  line-height: 1.35;
+}
+.directory-breadcrumb h2 {
+  gap: .2em;
+  margin: 0;
+  font-size: clamp(1.25rem, 2vw, 1.7rem);
+  letter-spacing: -.025em;
+}
+.directory-breadcrumb span {
   display: inline-flex;
   align-items: center;
   gap: .2em;
@@ -908,7 +942,46 @@ button.scan-note:hover { color: var(--text); text-decoration: underline; }
 .directory-breadcrumb a { color: var(--accent); border-radius: 3px; overflow-wrap: anywhere; }
 .directory-breadcrumb [aria-current] { color: var(--text); }
 .directory-breadcrumb a:is(:hover, :focus-visible) { text-decoration: underline; }
-.content-heading .directory-overview-title { margin-top: 0; font-size: clamp(1.5rem, 2.2vw, 1.95rem); }
+.directory-bar .directory-breadcrumb {
+  flex: 1 1 14rem;
+  min-width: 0;
+  gap: 2px .36em;
+  font-size: 19px;
+  font-weight: 540;
+  letter-spacing: -.012em;
+}
+.directory-bar .directory-breadcrumb :is(span, a) {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: .36em;
+}
+.directory-bar .directory-breadcrumb a {
+  min-height: 30px;
+  color: light-dark(var(--accent), #70b2ff);
+  text-underline-offset: .17em;
+}
+.directory-bar .directory-breadcrumb [aria-current] { color: light-dark(#384655, #ced7e0); }
+.directory-bar .directory-breadcrumb .icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.7;
+  color: light-dark(#788794, #96a4b3);
+}
+.directory-bar .directory-breadcrumb a .icon { width: 1.14em; height: 1.14em; color: inherit; }
+@container (max-width: 500px) {
+  .directory-bar {
+    gap: 4px 8px;
+    margin-block-end: 16px;
+    padding-block: 9px;
+  }
+  .directory-bar .directory-breadcrumb { font-size: 17px; }
+  .directory-bar .analysis-changes { padding-inline: 8px; }
+  .content-heading.directory-heading > h2 { font-size: 26px; }
+}
+@media (pointer: coarse) {
+  .directory-bar .directory-breadcrumb a { min-height: 44px; }
+}
 .lead { font-size: 1rem; line-height: 1.7; color: var(--muted); margin: 0; max-width: 680px; }
 .directory-summary { margin-top: 24px; display: flex; align-items: center; justify-content: space-between; gap: 35px; padding: 20px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); }
 .directory-summary > p { font-size: 1rem; color: var(--muted); line-height: 1.7; margin: 0; max-width: 520px; }
@@ -1316,7 +1389,7 @@ dialog::backdrop { background: #010409be; backdrop-filter: blur(4px); }
   .sidebar-toggle[aria-expanded='true'] .icon { transform: rotate(90deg); }
   .analysis-sidebar-heading > .button { position: relative; }
   .sidebar:has(.sidebar-toggle[aria-expanded='false']) > :not(.sidebar-heading) { display: none; }
-  :root { --analysis-content-padding: 22px 18px; }
+  :root { --analysis-content-block: 22px; --analysis-content-inline: 18px; }
   .button { padding: 7px 9px; }
   .content-heading { flex-direction: column; gap: 10px; }
   .content-heading h2 { font-size: 1.5rem; }

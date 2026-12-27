@@ -1,7 +1,9 @@
 import type { DirectoryNode, FileNode } from '../../shared/code-scan.js';
 import type { DirectoryProject, ViewActions } from '../browser-types.js';
 import { escapeHtml as escape, formatText } from '../content.js';
-import { renderDirectoryNavigation, renderSubdirectories } from '../ui/directory-navigation.js';
+import {
+  renderDirectoryBreadcrumb, renderDirectoryNavigation, renderSubdirectories,
+} from '../ui/directory-navigation.js';
 import { renderIcon } from '../ui/icons.js';
 import { renderAnalysisSidebarHeading } from '../ui/new-analysis.js';
 import { renderSourceDisclosure } from '../ui/source-links.js';
@@ -55,6 +57,12 @@ function renderDirectoryContent(
   },
 ) {
   const isProjectRoot = node.path === project.tree.path;
+  const controls = project.hasDirectoryAnalysis
+    ? renderAnalysisControls('directories', 'directories', {
+        busy: actionsBusy,
+        sourceComparison: project.directorySourceComparison,
+      })
+    : '';
   const freshness = project.hasDirectoryAnalysis
     ? renderAnalysisFreshness(project.directorySourceComparison)
     : '';
@@ -68,24 +76,22 @@ function renderDirectoryContent(
   );
 
   return /* HTML */ `
-    <div class="content-heading">
-      <div>
-        ${
-          isProjectRoot
-            ? /* HTML */ `<h2 class="directory-overview-title">Directory overview</h2>`
-            : /* HTML */ `
-                <div class="eyebrow">DIRECTORY OVERVIEW <span>/</span> ${escape(node.kind)}</div>
-                <h2>${escape(node.title)}</h2>
-              `
-        }
-        <p class="lead">${project.hasDirectoryAnalysis ? formatText(node.description)
-          : 'Run a directory analysis to add AI explanations to the project’s folder tree.'}</p>
-      </div>
-      ${project.hasDirectoryAnalysis ? renderAnalysisControls('directories', 'directories', {
-        busy: actionsBusy,
-        sourceComparison: project.directorySourceComparison,
-      }) : ''}
-    </div>
+    <header class="content-heading directory-heading">
+      ${isProjectRoot ? /* HTML */ `
+        <div class="directory-root">
+          <h2 class="directory-overview-title">${escape(project.name)}</h2>
+          ${controls}
+        </div>
+      ` : /* HTML */ `
+        <div class="directory-bar">
+          ${renderDirectoryBreadcrumb(node.path, project.name, directoryUrl, 'bar')}
+          ${controls}
+        </div>
+        <h2>${escape(node.title)}</h2>
+      `}
+      <p class="lead">${project.hasDirectoryAnalysis ? formatText(node.description)
+        : 'Run a directory analysis to add AI explanations to the project’s folder tree.'}</p>
+    </header>
     ${freshness ? /* HTML */ `
       <div class="directory-analysis-controls">
         <div>${freshness}</div>
