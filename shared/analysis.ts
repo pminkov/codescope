@@ -60,6 +60,7 @@ export interface SnapshotCoverage {
   included: number;
   total: number;
   bytes: number;
+  excludedTestFiles?: number;
   limited: boolean;
 }
 

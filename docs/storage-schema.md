@@ -53,11 +53,29 @@ marks a previously queued or running job as `interrupted`. Fields marked with
 | `stage` | `queued`, `indexing`, the requested analysis kind, or `ready`. |
 | `message`, `messages` | Current progress text and up to four recent `{ "message": "…", "timestamp": "…" }` entries, oldest first. Consecutive identical messages share an entry. |
 | `createdAt`, `updatedAt`, `startedAt?`, `finishedAt?` | Timestamps as the job moves through its lifecycle |
-| `assistant?` | `"Codex"`, `"Claude Code"`, or `null` for a custom runner |
+| `assistant?` | `"Codex"`, `"Claude Code"`, `"Antigravity"`, or `null` for a custom runner |
+| `codexMetrics?` | Timing, command counts and available token counts for one Codex invocation |
 | `diagnostics?` | On a CLI failure, the stage deadline in milliseconds, process exit code or signal, last observed CLI event type and timestamp, and bounded assistant error and stderr text. Codex also records counts of command start and completion events. |
 | `coverage?` | Snapshot counts and byte size, as defined below |
 | `analysisId?`, `modificationPrompt?` | ID of the saved analysis targeted by a rerun or modification, and the instruction supplied for a modification |
 | `resultId?` | Saved result ID from a successful single-stage analysis, such as `directories`, `endpoints`, or a diagram UUID |
+
+### `job.codexMetrics`
+
+The registry and the job's `job.json` record the CLI launch time in `startedAt`,
+elapsed milliseconds in `durationMs`, and counts in `commandsStarted` and
+`commandsCompleted`. These fields cover the Codex process only. The job starts
+earlier, before indexing, and finishes after the result is processed.
+
+When observed, `turnStartedMs`, `firstCommandStartedMs`, `lastCommandCompletedMs`,
+`answerReceivedMs` and `turnCompletedMs` are offsets in milliseconds from launch.
+The time from the last command to the answer can include model and network time.
+
+`usage` contains only counts reported by
+[Codex CLI events](https://developers.openai.com/codex/noninteractive/).
+The possible fields are `inputTokens`, `cachedInputTokens`, `cacheWriteInputTokens`,
+`outputTokens` and `reasoningOutputTokens`. A cancelled or failed job can have
+timings without token counts. Missing counts are unknown.
 
 ## `understanding.json`
 
@@ -121,7 +139,8 @@ a directory analysis. Its summary cites the return statement in `main.js`.
 - For assistant jobs, `coverage` describes that snapshot. `included` counts files
   supplied to the assistant, `total` counts indexed readable text files, and
   `bytes` counts the bytes supplied. All three are integers. The boolean `limited`
-  equals `included < total`.
+  equals `included < total`. For a default Disk Layout snapshot, `excludedTestFiles`
+  counts readable files omitted by the test and fixture path filters when any match.
 - Each analysis in a top-level array has a stable string `id`. New entries have a `createdAt`
   timestamp except generated flows, which use `baseline.analyzedAt`. Duplicating
   an analysis assigns a new ID and `createdAt`, including for a flow. A modified
@@ -281,6 +300,8 @@ Each schema has a `name`, `location`, `provenance` (`declared` or `inferred`),
 `schemaJson`, `fieldExplanations[]`, and `sources[]`. The location names the parent
 JSON in `output` and the JSONPath into it in `path` (`$` for the whole output).
 Each explanation has a `pointer` into `schemaJson` and a short `description`.
+The `schemaJson` string preserves the schema document and its keywords. Sources
+point to the schema declaration or producer.
 Older analyses can omit the location and explanations.
 
 #### `diskLayoutAnalyses[]`
@@ -294,9 +315,9 @@ have zero groups.
   one or more `entries[]`.
 - An entry has a relative `path` (`null` for a write at the root),
   a `kind` (`directory`, `file`, `prefix`, or `object`), a `description`,
-  and at least one source reference in `sources[]`.
-The `schemaJson` string preserves the schema document and its keywords. Sources
-point to the schema declaration or producer.
+  and at least one source reference in `sources[]`. New entries have descriptions
+  of up to 200 characters and at most two citations, one for the writer and an
+  optional one for the path definition.
 
 #### `databaseAnalyses[]`
 

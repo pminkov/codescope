@@ -74,18 +74,7 @@ export class AnalysisJobExecutor {
       signal.throwIfAborted();
       await writeJson(resolve(directory, 'index.json'), index);
 
-      // Copy filtered source only for jobs that will invoke the assistant.
-      let assistant;
-      if (run) {
-        const focus = [
-          'nouns', 'areas', 'architecture-drill', 'sequence', 'presentation', 'json-schemas',
-          'disk-layout',
-        ].includes(job.kind) ? job.feature || '' : '';
-        const snapshot = await createSnapshot(project, index, directory, signal, focus, job.kind);
-        await updateJob(job, { coverage: snapshot.coverage });
-        assistant = { run, snapshot };
-      }
-      await this.#runAnalysisStage(project, job, index, directory, signal, assistant);
+      await this.#runAnalysisStage(project, job, index, directory, signal, run);
 
       await updateJob(job, {
         status: 'completed',
@@ -120,7 +109,7 @@ export class AnalysisJobExecutor {
   // Run the requested analysis and persist its result and citations.
   async #runAnalysisStage(
     project: ProjectRecord, job: AnalysisJob, index: ProjectIndex, directory: string,
-    signal: AbortSignal, assistant?: { run: AssistantRunner; snapshot: SourceSnapshot },
+    signal: AbortSignal, run?: AssistantRunner,
   ) {
     const { updateJob, loadProjectAnalyses, analysisStore } = this.#options;
     const stage = job.kind;
@@ -129,6 +118,20 @@ export class AnalysisJobExecutor {
     const analyses = new ProjectSavedAnalyses(understanding);
 
     signal.throwIfAborted();
+    const revision = run ? analyses.revisionForJob(job, citations) : undefined;
+    let snapshot: SourceSnapshot | undefined;
+    if (run) {
+      const requestedScope = [
+        'nouns', 'areas', 'architecture-drill', 'sequence', 'presentation', 'json-schemas',
+        'disk-layout',
+      ].includes(stage) ? job.feature || '' : '';
+      // A saved modification can request test writes even when the original query was blank.
+      const focus = stage === 'disk-layout' && revision
+        ? [requestedScope, ...revision.instructions, revision.prompt].join('\n') : requestedScope;
+      snapshot = await createSnapshot(project, index, directory, signal, focus, stage);
+      await updateJob(job, { coverage: snapshot.coverage });
+    }
+
     await updateJob(job, {
       stage,
       message: job.modificationPrompt ? 'Modifying the selected analysis…'
@@ -137,11 +140,13 @@ export class AnalysisJobExecutor {
     });
     let lastProgress = 0;
     let validated: NormalizedResult;
-    if (assistant) {
+    if (run && snapshot) {
       validated = await analyzeStage({
-        ...assistant, stage, project, index, signal, understanding,
+        run, snapshot, stage, project, index, signal, understanding, revision,
         jobDirectory: directory, feature: job.feature,
-        revision: analyses.revisionForJob(job, citations),
+
+        // The next job update saves these even if validation fails or the job was cancelled.
+        onCodexMetrics: (metrics) => { job.codexMetrics = metrics; },
 
         // Throttle progress writes and ignore messages after cancellation.
         onProgress: (message) => {
@@ -156,7 +161,6 @@ export class AnalysisJobExecutor {
     }
 
     signal.throwIfAborted();
-    const snapshot = assistant?.snapshot;
     let captured;
     if (validated.stage === 'class-graph' || validated.stage === 'classes') {
       captured = await citations.captureClassGraph(

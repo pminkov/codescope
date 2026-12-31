@@ -86,47 +86,82 @@ function renderDatabaseFields({ name, fields }: Table, idPrefix: string) {
   `;
 }
 
+// Identify each object by position because different databases can share table names.
+function renderDatabaseInfoButton(name: string, databaseIndex: number, tableIndex?: number) {
+  const label = `Description and sources for ${escape(name)}`;
+
+  return /* HTML */ `
+    <button
+      type="button"
+      class="icon-button database-info-button"
+      data-database-info="${databaseIndex}"
+      ${tableIndex === undefined ? '' : `data-table-index="${tableIndex}"`}
+      aria-haspopup="dialog"
+      aria-controls="database-info-dialog"
+      aria-label="${label}"
+      title="${label}"
+    >${renderIcon('file')}</button>
+  `;
+}
+
+// Show the selected database or table with its citations already expanded.
+export function renderDatabaseInfo(item: Database | Table) {
+  const sources = renderSourceList(item.sources);
+
+  return /* HTML */ `
+    <p class="node-description">${formatText(item.description)}</p>
+    ${sources ? /* HTML */ `
+      <section class="database-info-sources">
+        <h3>Sources</h3>
+        ${sources}
+      </section>
+    ` : ''}
+  `;
+}
+
 // Keep each table visible in the inventory and let readers expand its field definitions.
-function renderDatabaseTable(table: Table, open: boolean, idPrefix: string) {
+function renderDatabaseTable(
+  table: Table, open: boolean, databaseIndex: number, tableIndex: number,
+) {
   const count = table.fields.length;
 
   return /* HTML */ `
     <details class="database-table" ${open ? 'open' : ''}>
       <summary>
         ${renderIcon('chevron')}
-        <code>${escape(table.name)}</code>
+        <span class="database-table-name">
+          <code>${escape(table.name)}</code>
+          ${renderDatabaseInfoButton(table.name, databaseIndex, tableIndex)}
+        </span>
         <span class="database-field-count">
           ${table.kind === 'collection' ? 'Collection · ' : ''}${count}
           ${count === 1 ? 'field' : 'fields'}
         </span>
       </summary>
       <div class="database-table-body">
-        <p>${formatText(table.description)}</p>
-        ${renderSourceDisclosure(table.sources)}
-        ${renderDatabaseFields(table, idPrefix)}
+        ${renderDatabaseFields(table, `database-field-sources-${databaseIndex}-${tableIndex}`)}
       </div>
     </details>
   `;
 }
 
 // Group tables and collections by the database engine and configured destination.
-function renderDatabaseEntry(database: Database, openFirst: boolean, idPrefix: string) {
-  const { name, type, description, sources, tables } = database;
+function renderDatabaseEntry(database: Database, openFirst: boolean, databaseIndex: number) {
+  const { name, type, tables } = database;
 
   return /* HTML */ `
     <section class="database-entry">
       <header class="database-entry-heading">
         <h3>${renderIcon('database')}<span>${escape(name)}</span></h3>
+        ${renderDatabaseInfoButton(name, databaseIndex)}
         <span class="database-engine">${escape(type ?? 'Unknown engine')}</span>
       </header>
-      <p>${formatText(description)}</p>
-      ${renderSourceDisclosure(sources)}
       ${tables.length ? /* HTML */ `
         <div class="database-table-list">
           ${tables.map(
             // Open the first available table as an example while keeping the catalog scannable.
             (table, index) => renderDatabaseTable(
-              table, openFirst && index === 0, `${idPrefix}-${index}`,
+              table, openFirst && index === 0, databaseIndex, index,
             ),
           ).join('')}
         </div>
@@ -191,7 +226,7 @@ export function renderDatabaseView(
             ${databases.map(
               // Retain the inventory's grouping and show one table's fields immediately.
               (database, index) => renderDatabaseEntry(
-                database, database === firstWithTables, `database-field-sources-${index}`,
+                database, database === firstWithTables, index,
               ),
             ).join('')}
           </div>

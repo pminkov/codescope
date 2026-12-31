@@ -3628,27 +3628,27 @@ button.class-detail-connection-name:hover {
   .endpoint-details dl > div { grid-template-columns: 1fr; gap: 4px; }
 }
 
-#endpoint-info-dialog {
+:is(#endpoint-info-dialog, #database-info-dialog) {
   width: min(620px, calc(100vw - 32px));
   height: fit-content;
   max-height: calc(100dvh - 48px);
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-#endpoint-info-dialog .source-heading { align-items: flex-start; flex-shrink: 0; }
-#endpoint-info-dialog .source-heading .icon-button { flex: none; font-size: 1.4375rem; }
-#endpoint-info-title {
+:is(#endpoint-info-dialog, #database-info-dialog) .source-heading { align-items: flex-start; flex-shrink: 0; }
+:is(#endpoint-info-dialog, #database-info-dialog) .source-heading .icon-button { flex: none; font-size: 1.4375rem; }
+#endpoint-info-title, #database-info-title {
   margin: 0;
   font: 550 1.375rem/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 .endpoint-info-field { margin: 16px 0 0; }
-.endpoint-info-field dt, .endpoint-info-sources h3 {
+.endpoint-info-field dt, :is(.endpoint-info-sources, .database-info-sources) h3 {
   margin: 0 0 6px;
   font-size: .875rem;
   font-weight: 600;
 }
 .endpoint-info-field dd { margin: 0; color: var(--muted); }
-.endpoint-info-sources { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
+:is(.endpoint-info-sources, .database-info-sources) { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
 
 /* Keep database names and field definitions readable at narrow widths. */
 .database-workspace { min-height: 0; overflow-wrap: anywhere; }
@@ -3678,7 +3678,26 @@ button.class-detail-connection-name:hover {
   padding: 2px 7px;
   font-size: .8125rem;
 }
-.database-entry > p, .database-table-body > p { margin: 8px 0 0; color: var(--muted); }
+.database-entry > p { margin: 8px 0 0; color: var(--muted); }
+#database-info-dialog { width: min(480px, calc(100vw - 32px)); }
+#database-info-dialog .source-heading { align-items: center; gap: 10px; }
+#database-info-dialog .icon-button { margin-left: auto; }
+.database-table-name { display: flex; align-items: center; min-width: 0; }
+.database-table-name code { min-width: 0; overflow-wrap: anywhere; }
+.database-info-button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  color: var(--muted);
+}
+.database-info-button > .icon { width: 16px; height: 16px; }
+.pointer-focus .database-info-button:focus-visible { outline: none; }
+.database-entry-heading .database-info-button { margin-inline: -8px; }
+@media (pointer: coarse) {
+  .database-info-button { width: 44px; height: 44px; }
+}
 .database-table-list { display: grid; gap: 8px; margin-top: 12px; }
 .database-table {
   min-width: 0;
@@ -3748,6 +3767,8 @@ button.class-detail-connection-name:hover {
   vertical-align: top;
 }
 .database-field-source-button > .icon { width: 15px; height: 15px; }
+.database-info-button:hover,
+.database-inventory:not(.pointer-focus) .database-info-button:focus-visible,
 .database-field-source-button:is(:hover, :focus-visible),
 .database-field-source-button:has(+ :popover-open) {
   background: var(--accent-bg);

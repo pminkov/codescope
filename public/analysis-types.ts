@@ -119,7 +119,7 @@ export const ANALYSIS_TYPES: Record<AnalysisKind, AnalysisType> = {
     field: 'question',
     promptLabel: 'Query',
     placeholder: 'Describe the files or storage writes you want to map.',
-    optionalHint: 'Leave blank to include all storage writes.',
+    optionalHint: 'Leave blank to map project writes. Ask to include tests and fixtures.',
     submit: 'Analyze storage writes',
   },
   database: {

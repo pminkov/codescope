@@ -1,4 +1,5 @@
 import type { AnalysisCollections } from '../shared/analysis.js';
+import type { CodexMetrics } from '../shared/project.js';
 import type { ProjectTab } from './analysis-types.js';
 import type { BrowserJob, BrowserProject, ProjectSummary } from './browser-types.js';
 
@@ -123,6 +124,43 @@ export function formatJobElapsed(job?: BrowserJob | null, now = Date.now()) {
   const minutes = String(Math.floor(seconds / 60)).padStart(2, '0');
   const remainder = String(seconds % 60).padStart(2, '0');
   return `${minutes}:${remainder}`;
+}
+
+// Keep short CLI intervals visible alongside multi-minute runs.
+function formatInterval(ms: number) {
+  if (ms < 1000) return `${ms} ms`;
+  const minutes = Math.floor(ms / 60_000);
+  const seconds = (ms % 60_000) / 1000;
+  return minutes ? `${minutes} min ${seconds} s` : `${seconds} s`;
+}
+
+// Show observed CLI milestones and token counts for both analysis jobs and Ask.
+export function getCodexMetricFields(metrics: CodexMetrics) {
+  const { commandsStarted, commandsCompleted, lastCommandCompletedMs, answerReceivedMs } = metrics;
+  const fields: [string, string][] = [
+    ['Codex time', formatInterval(metrics.durationMs)],
+    ['Commands reported', `${commandsStarted} started, ${commandsCompleted} completed`],
+  ];
+
+  // This interval can include thinking and network delays as well as writing the answer.
+  if (lastCommandCompletedMs != null && answerReceivedMs != null &&
+      answerReceivedMs >= lastCommandCompletedMs)
+    fields.push([
+      'Last command to answer', formatInterval(answerReceivedMs - lastCommandCompletedMs),
+    ]);
+
+  const usage = metrics.usage;
+  if (usage?.inputTokens != null) fields.push(['Input tokens', usage.inputTokens.toLocaleString()]);
+  if (usage?.cachedInputTokens != null)
+    fields.push(['Cached input tokens', usage.cachedInputTokens.toLocaleString()]);
+  if (usage?.cacheWriteInputTokens != null)
+    fields.push(['Cache write tokens', usage.cacheWriteInputTokens.toLocaleString()]);
+  if (usage?.outputTokens != null)
+    fields.push(['Output tokens', usage.outputTokens.toLocaleString()]);
+  if (usage?.reasoningOutputTokens != null)
+    fields.push(['Reasoning tokens', usage.reasoningOutputTokens.toLocaleString()]);
+
+  return fields;
 }
 
 // Present the latest four structured progress messages without changing saved history.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -18,6 +18,7 @@ import type { ViewActions } from '../public/browser-types.js';
 import type { GeneratedAnalysis } from '../shared/analysis.js';
 import type { ProjectView } from '../shared/project.js';
 import type { AssistantRunOptions } from '../src/runner.mjs';
+import { SCHEMAS, validateSchema } from '../src/schemas.mjs';
 import { ProjectStore } from '../src/storage.mjs';
 
 const QUERY = 'Show report writes, grouped by pipeline stage';
@@ -145,7 +146,13 @@ test('Disk Layout saves scoped and whole-project layouts with source evidence', 
     await waitForDiskLayoutJob(store);
   }
   const [broadCall, scopedCall] = run.mock.calls;
-  assert.match(broadCall.arguments[0].prompt, /Map all storage writes/);
+  for (const call of [broadCall, scopedCall]) {
+    const { prompt } = call.arguments[0];
+    assert.match(prompt, /Exclude test-only writes, fixtures/);
+    assert.match(prompt, /unless the query or a modification request explicitly asks/);
+    assert.match(prompt, /20 words or fewer per entry/);
+    assert.match(prompt, /Cite the writer once per entry/);
+  }
   assert.ok(scopedCall.arguments[0].prompt.includes(JSON.stringify(QUERY)));
   assert.match(scopedCall.arguments[0].prompt, /requested grouping/);
 
@@ -154,7 +161,7 @@ test('Disk Layout saves scoped and whole-project layouts with source evidence', 
   const [broad, scoped] = view.diskLayoutAnalyses;
   assert.equal(broad.requestedQuestion, null);
   assert.ok(broad.builtInPrompt);
-  assert.match(broad.builtInPrompt, /Map all storage writes/);
+  assert.match(broad.builtInPrompt, /Exclude test-only writes/);
   assert.equal(scoped.requestedQuestion, QUERY);
   assert.equal(broad.groups.length, 2);
   assert.equal(scoped.groups.length, 1);
@@ -247,7 +254,74 @@ test('Disk Layout saves scoped and whole-project layouts with source evidence', 
   ), [broad.id, scoped.id]);
   const lastCall = run.mock.calls.at(-1);
   assert.ok(lastCall);
-  assert.match(lastCall.arguments[0].prompt, /Task: Map all storage writes/);
+  assert.match(lastCall.arguments[0].prompt, /Task: Map storage writes across the project/);
+});
+
+// Verify the actual staged files for new analyses, revisions and later reruns.
+test('Disk Layout skips test files by default and honors requests to include them', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'codescope-layout-tests-'));
+  const root = join(directory, 'source');
+  await mkdir(join(root, 'test'), { recursive: true });
+  await mkdir(join(root, '__fixtures__'));
+  await writeFile(join(root, 'writer.js'), WRITER);
+  await writeFile(join(root, 'latest.js'), WRITER);
+  await writeFile(join(root, 'api.spec.json'), '{}');
+  const testPaths = ['test/cli.test.mjs', '__fixtures__/data.json', 'writer.spec.ts', 'test_io.py'];
+  for (const path of testPaths) await writeFile(join(root, path), '1');
+
+  const snapshots: string[][] = [];
+  const store = new ProjectStore({
+    dataDirectory: join(directory, 'data'),
+    // Read the staged files before the next job can prune this snapshot.
+    run: async (options) => {
+      snapshots.push(await readdir(options.root, { recursive: true }));
+      return diskLayoutResult(false);
+    },
+  });
+  // Stop the worker before removing its temporary data.
+  t.after(async () => {
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const { id } = await store.add({ path: root });
+  await store.enqueue(id, 'disk-layout');
+  await waitForDiskLayoutJob(store);
+  const job = (await store.get(id)).job;
+  assert.ok(job?.resultId);
+  assert.equal(job.coverage?.excludedTestFiles, testPaths.length);
+  assert.equal(job.coverage?.total, 7);
+  assert.deepEqual(snapshots[0].sort(), ['api.spec.json', 'latest.js', 'writer.js']);
+
+  const query = 'Include all test fixtures and temporary writes.';
+  await store.changeAnalysis(id, 'disk-layout', job.resultId, 'modify', query);
+  await waitForDiskLayoutJob(store);
+  await store.changeAnalysis(id, 'disk-layout', job.resultId, 'rerun', undefined);
+  await waitForDiskLayoutJob(store);
+  await store.enqueue(id, 'disk-layout', query);
+  await waitForDiskLayoutJob(store);
+  assert.equal(snapshots.length, 4);
+  for (const snapshot of snapshots.slice(1))
+    for (const path of testPaths) assert.ok(snapshot.includes(path), path);
+});
+
+// Bound the generated answer while retaining evidence for the writer and its configuration.
+test('Disk Layout entries require concise descriptions and one or two sources', () => {
+  const result = diskLayoutResult(false);
+  const entry = result.groups[0].destinations[0].entries[0];
+  const writer = entry.sources[0];
+  entry.sources.push({ ...writer, line: 2 });
+  entry.description = 'a'.repeat(200);
+  validateSchema(result, SCHEMAS['disk-layout']);
+
+  entry.description += 'a';
+  // Long descriptions fail the same schema passed to the CLI.
+  assert.throws(() => validateSchema(result, SCHEMAS['disk-layout']), /description: invalid text/);
+  entry.description = 'Writes the report.';
+  for (const sources of [[], [...entry.sources, { ...writer, line: 1 }]]) {
+    entry.sources = sources;
+    // Reject both unsupported entries and excessive citations.
+    assert.throws(() => validateSchema(result, SCHEMAS['disk-layout']), /sources: invalid array/);
+  }
 });
 
 // Keep the query optional in the actual creation form.
@@ -258,5 +332,5 @@ test('Disk Layout offers an optional query with a whole-project default', () => 
   assert.match(textarea, /name="question"/);
   assert.match(textarea, /aria-describedby="new-analysis-hint"/);
   assert.doesNotMatch(textarea, /\brequired\b/);
-  assert.match(markup, /Leave blank to include all storage writes/);
+  assert.match(markup, /Leave blank to map project writes. Ask to include tests and fixtures/);
 });

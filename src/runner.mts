@@ -7,7 +7,9 @@ import type {
   SourceSnapshot,
 } from '../shared/analysis.js';
 import type { FileNode } from '../shared/code-scan.js';
-import type { AssistantId, AssistantName, JobDiagnostics, ProjectRecord } from '../shared/project.js';
+import type {
+  AssistantId, AssistantName, CodexMetrics, CodexUsage, JobDiagnostics, ProjectRecord,
+} from '../shared/project.js';
 import { flattenTree, readSource, fingerprint, type ProjectIndex } from './project-index.mjs';
 import { SCHEMAS, validateSchema } from './schemas.mjs';
 import {
@@ -24,6 +26,7 @@ export interface AssistantRunOptions {
   prompt: string;
   signal?: AbortSignal;
   onProgress?: (message: string) => void;
+  onCodexMetrics?: (metrics: CodexMetrics) => void;
   timeoutMs?: number;
 }
 
@@ -47,6 +50,7 @@ interface StageOptions {
   revision?: AnalysisRevision;
   signal: AbortSignal;
   onProgress: NonNullable<AssistantRunOptions['onProgress']>;
+  onCodexMetrics?: AssistantRunOptions['onCodexMetrics'];
   run?: AssistantRunner;
 }
 
@@ -60,6 +64,8 @@ const SNAPSHOT_MANIFEST_PATH = new RegExp(
   '.*config\\.[^/]+)$',
   'i',
 );
+const TEST_DIRECTORY = /(^|\/)(?:tests?|__tests__|__fixtures__|fixtures|testdata)\//i;
+const TEST_FILE = /(^|\/)(test_[^/]+\.py|[^/]+[._](test|spec)\.([cm]?[jt]sx?|py|rb|go|rs))$/i;
 const DATABASE_SCHEMA_EXTENSION = /\.(?:sql|cql|prisma)$/i;
 const DATABASE_DEFINITION_PATH = /(^|\/)(db|database|migrations?|schemas?|models?|entities)[./_-]/i;
 const DATABASE_LITERAL_FIELDS = new Set(['name', 'type']);
@@ -220,13 +226,20 @@ export async function createSnapshot(
     return /(^|\/)(index|main|app|server)\.[^/]+$/.test(path) ? 1 : 2;
   };
 
+  // Keep test sources available for free-form queries and revisions in any language.
+  const omitTests = stage === 'disk-layout' && !focus.trim();
+  let excludedTestFiles = 0;
   const files = flattenTree(index.tree)
     .filter(
-      // Exclude unreadable files and agent instructions from the snapshot.
-      (file): file is FileNode =>
-        file.type === 'file' &&
-        file.readable &&
-        !['AGENTS.md', 'CLAUDE.md'].includes(basename(file.path)),
+      // Apply exclusions before the file and byte budgets are spent.
+      (file): file is FileNode => {
+        if (file.type !== 'file' || !file.readable) return false;
+        if (omitTests && (TEST_DIRECTORY.test(file.path) || TEST_FILE.test(file.path))) {
+          excludedTestFiles++;
+          return false;
+        }
+        return !['AGENTS.md', 'CLAUDE.md'].includes(basename(file.path));
+      },
     )
     .sort(
       // Order eligible files by priority and then by path for reproducibility.
@@ -268,6 +281,7 @@ export async function createSnapshot(
       included: Object.keys(sources).length,
       total,
       bytes,
+      ...(excludedTestFiles && { excludedTestFiles }),
       limited: Object.keys(sources).length < total,
     },
   };
@@ -367,7 +381,10 @@ export function buildAnalysisTask(stage: AnalysisStage, feature?: string | null)
       feature
         ? `Map storage writes for this query: ${JSON.stringify(feature)}. Follow its scope and ` +
           'any requested grouping.'
-        : 'Map all storage writes implemented or configured across the project.',
+        : 'Map storage writes across the project.',
+      'Exclude test-only writes, fixtures, test setup and teardown, and sandbox files created',
+      'by tests unless the query or a modification request explicitly asks for them.',
+      'Keep production writes also exercised by tests and cite their implementation.',
       'Search source and configuration for local filesystem writes, object uploads, and writes',
       'to distributed filesystems and other storage. Trace wrappers, SDK calls, paths passed to',
       'libraries or shell commands, and configuration that selects or changes a destination.',
@@ -384,11 +401,13 @@ export function buildAnalysisTask(stage: AnalysisStage, feature?: string | null)
       'directory and prefix paths, and keep literal characters in file names and object keys.',
       'Include any created directories that have behavior worth describing. Parent paths shared',
       'by multiple entries will be shown in the tree automatically.',
-      'Combine repeated writes to the same path and kind. For each entry, explain what is',
-      'written, when it is written or updated, and how any dynamic path values are chosen.',
-      'Cite the writer and any configuration that determines the path. Report unknown backends',
-      'and paths explicitly. Describe material scope or coverage limits in notes. If no',
-      'matching writes are found, return an empty groups array and describe what you checked.',
+      'Combine repeated writes to the same path and kind. Use one short sentence per group',
+      'and entry. Aim for 20 words or fewer per entry covering what is written, when, and',
+      'any non-obvious path variables. Cite the writer once per entry. Add a second citation',
+      'only if needed to explain a separate path definition or configuration.',
+      'Keep the overview brief. Leave its sources empty unless it makes a distinct claim.',
+      'Report unknown backends and paths explicitly. Reserve notes for material limitations.',
+      'If no writes match, return an empty groups array and briefly say what you checked.',
     ].join(' '),
     database: [
       'Inventory every database, table, and persisted collection defined or used by this project.',
@@ -585,6 +604,9 @@ export function analysisPrompt(
     '',
   ].join('\n') : '';
 
+  const { excludedTestFiles } = snapshot.coverage;
+  const exclusions = excludedTestFiles
+    ? 'Test and fixture files were intentionally omitted from the default scope. ' : '';
   const coverageGuidance = stage === 'directories'
     ? [
       'Keep snapshot file counts, byte totals, exclusion details, and generic coverage',
@@ -600,8 +622,9 @@ export function analysisPrompt(
   const sourceInventory = stage === 'json-schemas' ? '' : `\nIndexed directories: ${JSON.stringify(
     flattenTree(index.tree)
       .filter(
-        // Select indexed directories for the analysis prompt.
-        (node) => node.type === 'directory',
+        // Avoid directing the assistant to test directories absent from this snapshot.
+        (node) => node.type === 'directory' &&
+          !(excludedTestFiles && TEST_DIRECTORY.test(`${node.path}/`)),
       )
       .map(
         // List directory paths without their index metadata.
@@ -632,7 +655,7 @@ distinguish planned features, and state uncertainty. Never include secret values
 
 Coverage: ${snapshot.coverage.included} of ${snapshot.coverage.total} indexed text files
 are included (${snapshot.coverage.bytes} bytes). Some files may be absent due to size
-limits or excluded instruction files. ${coverageGuidance}
+limits or excluded instruction files. ${exclusions}${coverageGuidance}
 ${sourceInventory}${graphContext}`;
 }
 
@@ -900,6 +923,27 @@ export function runCodex(options: AssistantRunOptions) {
   return new AssistantProcess(options).run();
 }
 
+const CODEX_USAGE_FIELDS = {
+  input_tokens: 'inputTokens',
+  cached_input_tokens: 'cachedInputTokens',
+  cache_write_input_tokens: 'cacheWriteInputTokens',
+  output_tokens: 'outputTokens',
+  reasoning_output_tokens: 'reasoningOutputTokens',
+} as const;
+
+// Accumulate reported turn counts without storing raw CLI events or inventing missing values.
+function recordCodexUsage(metrics: CodexMetrics, usage: unknown) {
+  if (!isRecord(usage)) return;
+
+  for (const [field, key] of Object.entries(CODEX_USAGE_FIELDS)) {
+    const count = usage[field];
+    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) continue;
+    const totals: CodexUsage = metrics.usage ??= {};
+    const total = (totals[key] ?? 0) + count;
+    if (Number.isSafeInteger(total)) totals[key] = total;
+  }
+}
+
 // Supervise one assistant CLI invocation from launch through its final result.
 class AssistantProcess {
   #options: AssistantProcessOptions & Required<
@@ -913,8 +957,10 @@ class AssistantProcess {
   #stderr = '';
   #eventFailure: unknown = '';
   #lastEvent?: JobDiagnostics['lastEvent'];
-  #commandsStarted = 0;
-  #commandsCompleted = 0;
+  #launchTime = performance.now();
+  #metrics: CodexMetrics = {
+    startedAt: new Date().toISOString(), durationMs: 0, commandsStarted: 0, commandsCompleted: 0,
+  };
   #stopReason?: string;
 
   // Capture the CLI configuration and callbacks for this invocation.
@@ -925,6 +971,7 @@ class AssistantProcess {
     signal,
     // Allow callers to omit progress reporting.
     onProgress = () => {},
+    onCodexMetrics,
     args,
     input,
     name = 'Codex',
@@ -932,7 +979,8 @@ class AssistantProcess {
     timeoutMs = DEFAULT_STAGE_TIMEOUT_MS,
   }: AssistantProcessOptions) {
     this.#options = {
-      root, schemaPath, prompt, signal, onProgress, args, input, name, command, timeoutMs,
+      root, schemaPath, prompt, signal, onProgress, onCodexMetrics, args, input, name, command,
+      timeoutMs,
     };
   }
 
@@ -1074,21 +1122,36 @@ class AssistantProcess {
       if (event.is_error) this.#eventFailure = event.result || 'Claude Code failed.';
       else this.#finalMessage = JSON.stringify(event.structured_output);
     }
-    if (event.type === 'item.completed' && item.type === 'agent_message')
+
+    const elapsedMs = Math.round(performance.now() - this.#launchTime);
+    if (event.type === 'item.completed' && item.type === 'agent_message') {
       this.#finalMessage = typeof item.text === 'string' ? item.text : undefined;
+      if (this.#finalMessage && item.phase !== 'commentary')
+        this.#metrics.answerReceivedMs = elapsedMs;
+    }
+    if (event.type === 'turn.completed') {
+      this.#metrics.turnCompletedMs = elapsedMs;
+      recordCodexUsage(this.#metrics, event.usage);
+    }
     if (event.type === 'turn.failed')
       this.#eventFailure = error.message || 'Codex could not complete this analysis.';
     if (event.type === 'error')
       this.#eventFailure = event.message || error.message || 'Codex reported an error.';
+
     if (event.type === 'item.completed' && item.type === 'command_execution') {
-      this.#commandsCompleted++;
+      this.#metrics.commandsCompleted++;
+      this.#metrics.lastCommandCompletedMs = elapsedMs;
       onProgress('Reading and tracing source files…');
     }
     if (event.type === 'item.started' && item.type === 'command_execution') {
-      this.#commandsStarted++;
+      this.#metrics.commandsStarted++;
+      this.#metrics.firstCommandStartedMs ??= elapsedMs;
       onProgress('Inspecting relevant source files…');
     }
-    if (event.type === 'turn.started') onProgress('Codex is inspecting the source snapshot…');
+    if (event.type === 'turn.started') {
+      this.#metrics.turnStartedMs ??= elapsedMs;
+      onProgress('Codex is inspecting the source snapshot…');
+    }
   }
 
   // Read one Antigravity stream-json event and record progress, errors, or final output.
@@ -1111,11 +1174,11 @@ class AssistantProcess {
     if (eventName === 'init') onProgress('Antigravity is inspecting the source snapshot…');
     if (eventName === 'step_update' && step && step.step_type === 'tool') {
       if (step.state === 'ACTIVE') {
-        this.#commandsStarted++;
+        this.#metrics.commandsStarted++;
         onProgress('Inspecting relevant source files…');
       }
       if (step.state === 'DONE') {
-        this.#commandsCompleted++;
+        this.#metrics.commandsCompleted++;
         onProgress('Reading and tracing source files…');
       }
     }
@@ -1153,8 +1216,8 @@ class AssistantProcess {
       exitSignal,
       lastEvent: this.#lastEvent,
       ...((name === 'Codex' || name === 'Antigravity') && {
-        commandsStarted: this.#commandsStarted,
-        commandsCompleted: this.#commandsCompleted,
+        commandsStarted: this.#metrics.commandsStarted,
+        commandsCompleted: this.#metrics.commandsCompleted,
       }),
       assistantError: String(this.#eventFailure).slice(-MAX_DIAGNOSTIC_LENGTH),
       stderr,
@@ -1171,6 +1234,16 @@ class AssistantProcess {
 
     clearTimeout(this.#deadlineTimer);
     this.#options.signal?.removeEventListener('abort', this.#cancelProcess);
+    if (this.#options.name === 'Codex' && this.#options.onCodexMetrics) {
+      this.#metrics.durationMs = Math.round(performance.now() - this.#launchTime);
+      try {
+        this.#options.onCodexMetrics(this.#metrics);
+      } catch (metricsError) {
+        // A reporting failure must never leave the runner promise pending.
+        console.error('Could not report Codex metrics.', metricsError);
+      }
+    }
+
     if (error) reject(error);
     else resolveResult(value);
   }
@@ -1188,6 +1261,7 @@ export async function analyzeStage({
   revision,
   signal,
   onProgress,
+  onCodexMetrics,
   run = runCodex,
 }: StageOptions) {
   const schemaPath = resolve(jobDirectory, `${stage}.schema.json`);
@@ -1204,6 +1278,7 @@ export async function analyzeStage({
     prompt,
     signal,
     onProgress,
+    onCodexMetrics,
   });
   // Preserve the returned value even if validation rejects it.
   await writeFile(resolve(jobDirectory, `${stage}.result.json`), JSON.stringify(value, null, 2), {

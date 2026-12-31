@@ -1,4 +1,4 @@
-import type { AssistantName } from './project.js';
+import type { AssistantName, CodexMetrics } from './project.js';
 
 export interface AskContext {
   view: string;
@@ -22,5 +22,6 @@ export interface AskReference {
 
 export type AskEvent =
   { type: 'answer'; answer: string; references: AskReference[] } |
+  { type: 'codexMetrics'; metrics: CodexMetrics } |
   { type: 'progress'; message: string; assistant?: AssistantName | null } |
   { type: 'error'; message: string };

@@ -30,7 +30,7 @@ import type {
 } from '../shared/analysis.js';
 import { isRecord } from '../src/json-record.mjs';
 import { UNDERSTANDING_SCHEMA_VERSION } from '../src/storage-format.mjs';
-import type { ProjectView } from '../shared/project.js';
+import type { CodexMetrics, ProjectView } from '../shared/project.js';
 import { requireValue } from './test-assertions.mjs';
 
 type FixtureStage = 'endpoints' | 'sequence' | 'directories' | 'architecture' | 'nouns' | 'flow';
@@ -2878,6 +2878,79 @@ test('job history uses recorded start times and preserves interrupted files', as
   assert.equal((await readdir(history)).length, 4);
 });
 
+// Exercise metrics with the real event parser, job registry and retained debug files.
+test('Codex jobs keep usage and event timings separate from the analysis', async (context) => {
+  const setup = await createProjectFixture(context);
+  const executable = join(setup.directory, 'codex-metrics');
+  const output = JSON.stringify(OUTPUTS.architecture());
+  const answer = { type: 'item.completed', item: { type: 'agent_message', text: output } };
+  const usage = {
+    input_tokens: 1200, cached_input_tokens: 300, cache_write_input_tokens: 4,
+    output_tokens: 150, reasoning_output_tokens: 0, extra: 'private metadata',
+  };
+  // The final event has no newline, and all commands can finish within the UI throttle.
+  await writeFile(executable, `#!/bin/sh
+cat >/dev/null
+echo '{"type":"turn.started"}'
+echo '{"type":"item.started","item":{"type":"command_execution","command":"private command"}}'
+echo '{"type":"item.completed","item":{"type":"command_execution"}}'
+printf '%s\\n' '${JSON.stringify(answer)}'
+printf '%s' '${JSON.stringify({ type: 'turn.completed', usage })}'
+`, { mode: 0o700 });
+  const store = new ProjectStore({
+    ...setup,
+    // Send only fixture prompts to the local CLI stand-in.
+    run: (options) => runFixtureCodex({ ...options, command: executable }),
+  });
+  // Drain registry writes before the fixture is removed.
+  context.after(() => store.close());
+  const { id } = await store.add({ path: setup.root });
+  const job = await runFixtureAnalysis(store, id, 'architecture');
+  const metrics = requireValue(job.codexMetrics);
+  assert.equal(job.diagnostics, undefined);
+  assert.ok(Date.parse(metrics.startedAt) >= Date.parse(requireValue(job.startedAt)));
+  assert.equal(metrics.commandsStarted, 1);
+  assert.equal(metrics.commandsCompleted, 1);
+  const times = [
+    0, requireValue(metrics.turnStartedMs), requireValue(metrics.firstCommandStartedMs),
+    requireValue(metrics.lastCommandCompletedMs), requireValue(metrics.answerReceivedMs),
+    requireValue(metrics.turnCompletedMs), metrics.durationMs,
+  ];
+  assert.ok(metrics.durationMs >= 0);
+  assert.deepEqual(times, times.toSorted(
+    // Multiple events can arrive together, but their offsets cannot move backwards.
+    (a, b) => a - b,
+  ));
+  assert.deepEqual(metrics.usage, {
+    inputTokens: 1200, cachedInputTokens: 300, cacheWriteInputTokens: 4,
+    outputTokens: 150, reasoningOutputTokens: 0,
+  });
+  assert.doesNotMatch(JSON.stringify(metrics), /private|CLI design/);
+  const history = store.path(id, `last_jobs/${job.id}`);
+  const saved = JSON.parse(await readFile(join(history, 'job.json'), 'utf8'));
+  assert.deepEqual(saved.codexMetrics, metrics);
+  const registry = JSON.parse(await readFile(join(setup.dataDirectory, 'projects.json'), 'utf8'));
+  assert.deepEqual(registry.projects[0].job.codexMetrics, metrics);
+  const result = JSON.parse(await readFile(join(history, 'architecture.result.json'), 'utf8'));
+  assert.deepEqual(result, JSON.parse(output));
+
+  // Preserve valid counts even if the final answer fails schema validation.
+  await writeFile(executable, `#!/bin/sh
+cat >/dev/null
+echo '{"type":"item.completed","item":{"type":"agent_message","text":"{}"}}'
+echo '{"type":"turn.completed","usage":{"input_tokens":8,"output_tokens":-1}}'
+echo '{"type":"turn.completed","usage":{"input_tokens":2,"cached_input_tokens":"bogus"}}'
+`);
+  await store.enqueue(id, 'architecture');
+  // Include persistence and cleanup after the validation failure.
+  await waitFor(() => !store.analysisJobs.isRunning);
+  const failed = await readFixtureJob(store, id);
+  assert.equal(failed.status, 'failed');
+  assert.match(failed.message, /missing field/);
+  assert.deepEqual(failed.codexMetrics?.usage, { inputTokens: 10 });
+  assert.equal(failed.codexMetrics?.firstCommandStartedMs, undefined);
+});
+
 // Verify CLI arguments, streamed results, citation checks, and termination behavior.
 test('runner launches codex with argument arrays, reads JSONL, and validates source evidence', async (context) => {
   const setup = await createProjectFixture(context);
@@ -2997,12 +3070,18 @@ echo 'Waiting for upstream' >&2
 exec sleep 30
 `, { mode: 0o700 });
   const controller = new AbortController();
+  const stopped: CodexMetrics[] = [];
+
+  // Count reports on both cancellation and timeout, even without a completed turn.
+  const collectMetrics = (metrics: CodexMetrics) => { stopped.push(metrics); };
+
   const cancelled = runFixtureCodex({
     root: snapshot.root,
     schemaPath: 'x',
     prompt: 'x',
     command: hanging,
     signal: controller.signal,
+    onCodexMetrics: collectMetrics,
   });
   // Abort the hanging CLI after it has started.
   setTimeout(() => controller.abort(), 30);
@@ -3014,6 +3093,7 @@ exec sleep 30
       prompt: 'x',
       command: hanging,
       timeoutMs: 500,
+      onCodexMetrics: collectMetrics,
     }),
     // The deadline must preserve the CLI evidence available before the worker was stopped.
     (error) => {
@@ -3034,6 +3114,12 @@ exec sleep 30
       return true;
     },
   );
+  assert.equal(stopped.length, 2);
+  assert.equal(stopped[0].usage, undefined);
+  assert.equal(stopped[1].usage, undefined);
+  assert.equal(stopped[1].commandsStarted, 1);
+  assert.equal(stopped[1].lastCommandCompletedMs, undefined);
+  assert.ok(stopped[1].durationMs > 0);
 });
 
 // Adding and browsing a project must work before an assistant is configured.

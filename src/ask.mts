@@ -246,8 +246,13 @@ export class AskService {
         root: snapshot.root, schemaPath,
         prompt: questionPrompt(view, request, selected, snapshot),
         signal: controller.signal,
+
+        // Keep Ask metrics in the temporary chat, separate from saved analyses.
+        onCodexMetrics: (metrics) => sendEvent({ type: 'codexMetrics', metrics }),
+
         // Forward public activity summaries without exposing raw tool output.
-        onProgress: (message) => sendEvent({ type: 'progress', message: String(message).slice(0, 500) }),
+        onProgress: (message) =>
+          sendEvent({ type: 'progress', message: String(message).slice(0, 500) }),
       });
       controller.signal.throwIfAborted();
       const answer = validateAnswer(result, snapshot);

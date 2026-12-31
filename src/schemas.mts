@@ -126,23 +126,23 @@ export const RESULT_SCHEMAS = {
   }),
   'disk-layout': objectSchema({
     title: { ...TEXT, maxLength: 120 },
-    description: { ...TEXT, maxLength: 1200 },
-    sources: arraySchema(SOURCE, 16),
+    description: { ...TEXT, maxLength: 360 },
+    sources: arraySchema(SOURCE, 2),
     groups: arraySchema(objectSchema({
       name: { ...TEXT, maxLength: 160 },
-      description: { ...TEXT, maxLength: 800 },
+      description: { ...TEXT, maxLength: 200 },
       destinations: { ...arraySchema(objectSchema({
         backend: { ...TEXT, maxLength: 120 },
         rootPath: nullableSchema({ ...TEXT, maxLength: 1000 }),
         entries: { ...arraySchema(objectSchema({
           path: nullableSchema({ ...TEXT, maxLength: 1000 }),
           kind: { type: 'string', enum: ['directory', 'file', 'prefix', 'object'] },
-          description: { ...TEXT, maxLength: 800 },
-          sources: { ...arraySchema(SOURCE, 12), minItems: 1 },
+          description: { ...TEXT, maxLength: 200 },
+          sources: { ...arraySchema(SOURCE, 2), minItems: 1 },
         })), minItems: 1 },
       }), 100), minItems: 1 },
     }), 100),
-    notes: arraySchema({ ...TEXT, maxLength: 600 }, 12),
+    notes: arraySchema({ ...TEXT, maxLength: 240 }, 4),
   }),
   database: objectSchema({
     title: { ...TEXT, maxLength: 120 },

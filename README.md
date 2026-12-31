@@ -56,7 +56,7 @@ See how CodeScope analyzes the open-source [Typesense search engine][typesense-r
 | [Sequences][sequences] | Follow the order of calls, replies, and asynchronous handoffs between participants in an interaction. |
 | [Endpoints][endpoints] | Look up REST routes by server, HTTP method, and path, then inspect each route's handler, request, and response. |
 | [JSON Schemas][json-schemas] | Ask for one or more JSON outputs, inspect schemas derived from their producers, and copy the raw JSON. |
-| [Disk Layout][disk-layout] | Explore where the code writes files and objects, grouped by the query and labeled by storage backend. Leave the query blank to look for all writes. |
+| [Disk Layout][disk-layout] | Explore where the code writes files and objects, grouped by purpose or storage backend. Test-only writes and fixtures are excluded unless you ask for them. |
 | [Database][database] | Discover databases, tables, and collections from source and look up field types, explanations, and citations. |
 | [Presentation][presentations] | Turn a topic into a slide deck with diagrams, speaker notes, and references to the code. |
 
@@ -64,6 +64,10 @@ Choose **Add Analysis → Architecture Drill** and leave the question blank for 
 project, or name a subsystem. Boxes with a component count open another diagram.
 **View details** opens a component's description and sources. Each level has its own
 URL, so you can bookmark it or use your browser's Back and Forward buttons.
+
+Leave the **Disk Layout** query blank to cover the project and skip common test
+and fixture files. To include those writes, enter a query such as “Include the
+temporary files created by tests” or add that request with **Modify**.
 
 Choose **Add Analysis → Class Graph** for a local scan or **Class Graph AI** for
 the same scan with explanations. Both default to **Entire codebase**. Choose
@@ -129,6 +133,13 @@ and check **Notify me when an analysis finishes**. Allow notifications in your b
 and leave a CodeScope tab open while the analysis runs. Use **Send test notification** to check
 whether a banner appears. Open **Notification help** for browser and desktop settings.
 Click an analysis completion alert to open the result.
+
+To investigate a slow Codex run, open **Project actions → Last analysis**.
+Compare elapsed time with Codex time, the interval from the last command to the
+answer, and any token counts the CLI reported. Each project's three most recent
+jobs keep these details in [job history](docs/directory-layout.md#inside-each-job-folder).
+For **Ask**, expand the activity under a question. Those details stay in the chat
+until you start a new one or reload the page.
 
 ## Configuration
 

@@ -1,6 +1,6 @@
 import { escapeHtml as escape } from '../content.js';
 import { renderIcon } from '../ui/icons.js';
-import { formatJobElapsed, formatJobMessageTime } from '../job-progress.js';
+import { formatJobElapsed, formatJobMessageTime, getCodexMetricFields } from '../job-progress.js';
 import { formatAnalysisDate } from '../ui/analysis-controls.js';
 
 type JobTypeLabels = Partial<Record<BrowserJob['stage'], string>>;
@@ -52,15 +52,18 @@ export function renderLastAnalysis(
     ['Finished', formatAnalysisDate(job.finishedAt)],
     ['Elapsed', job.startedAt && job.finishedAt ? formatJobElapsed(job) : null],
   ];
+  if (job.codexMetrics) fields.push(...getCodexMetricFields(job.codexMetrics));
   if (job.coverage)
     fields.push(['Snapshot', `${job.coverage.included} of ${job.coverage.total} text files`]);
+  if (job.coverage?.excludedTestFiles)
+    fields.push(['Test files skipped', job.coverage.excludedTestFiles]);
   if (!messages.length && !failed) fields.push(['Last update', job.message]);
   if (lastEvent) fields.push([
     'Last CLI event',
     [formatJobMessageTime(lastEvent.timestamp), lastEvent.type, lastEvent.itemType]
       .filter(Boolean).join(' · '),
   ]);
-  if (Number.isInteger(diagnostics.commandsStarted)) fields.push([
+  if (!job.codexMetrics && Number.isInteger(diagnostics.commandsStarted)) fields.push([
     'Commands reported',
     `${diagnostics.commandsStarted} started, ${diagnostics.commandsCompleted} completed`,
   ]);
@@ -176,6 +179,21 @@ function renderJobStatus(job: BrowserJob, completed: boolean, resultLink?: Resul
   return /* HTML */ `<span class="job-status">${status}</span>`;
 }
 
+// Distinguish intentional Disk Layout exclusions from general snapshot limits.
+function renderJobCoverage(coverage: BrowserJob['coverage']) {
+  if (!coverage?.limited) return '';
+  const { included, total, excludedTestFiles = 0 } = coverage;
+  const notes = [`The snapshot includes ${included} of ${total} text files.`];
+  if (excludedTestFiles) {
+    const noun = excludedTestFiles === 1 ? 'file' : 'files';
+    notes.push(`Skipped ${excludedTestFiles} test or fixture ${noun}.`);
+  }
+  if (included + excludedTestFiles < total)
+    notes.push('Large files and instruction files may be omitted.');
+
+  return /* HTML */ `<small class="job-coverage">${escape(notes.join(' '))}</small>`;
+}
+
 // Render progress without changing timers, dismissal state, or message history.
 export function renderJobProgress(job: BrowserJob, {
   busy, completed, messages, newMessage, jobTypeLabels, resultLinks = [], actionsOpen = false,
@@ -212,16 +230,7 @@ export function renderJobProgress(job: BrowserJob, {
             )
             .join('')}
         </ol>
-        ${
-          job.coverage?.limited
-            ? /* HTML */ `
-                <small class="job-coverage">
-                  Analysis snapshot: ${job.coverage.included} of ${job.coverage.total} text files.
-                  Large files and instruction files may be omitted.
-                </small>
-              `
-            : ''
-        }
+        ${renderJobCoverage(job.coverage)}
       </div>
       <div class="job-controls">
         ${renderJobActions({

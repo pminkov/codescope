@@ -1,7 +1,8 @@
 import type { AskContext, AskEvent, AskReference, ConversationMessage } from '../shared/ask.js';
-import type { AssistantName } from '../shared/project.js';
+import type { AssistantName, CodexMetrics } from '../shared/project.js';
 import { escapeHtml, formatText } from './content.js';
 import type { createDialogStack } from './dialog-stack.js';
+import { getCodexMetricFields } from './job-progress.js';
 import { errorMessage, requireElement } from './ui/dom.js';
 
 interface AskTurn {
@@ -14,6 +15,7 @@ interface AskTurn {
   startedAt: number;
   finishedAt?: number;
   assistant?: AssistantName;
+  codexMetrics?: CodexMetrics;
   error?: string;
 }
 
@@ -148,11 +150,18 @@ function renderAskActivity(message: AskTurn) {
   ).join('');
   if (message.finishedAt) {
     const seconds = Math.max(1, Math.round((message.finishedAt - message.startedAt) / 1000));
+    const metrics = message.codexMetrics ? getCodexMetricFields(message.codexMetrics) : [];
 
     return /* HTML */ `
       <details class="ask-activity">
         <summary>${message.error ? 'Stopped' : 'Worked'} for ${seconds}s</summary>
-        <ul>${items}</ul>
+        <ul>
+          ${items}
+          ${metrics.map(
+            // Keep technical details in the existing collapsed activity list.
+            ([name, value]) => `<li>${escapeHtml(name)} · ${escapeHtml(value)}</li>`,
+          ).join('')}
+        </ul>
       </details>
     `;
   }
@@ -421,6 +430,7 @@ export function setupAsk(
       }
       // Apply complete stream events while retaining the original project as owner.
       await readAnswerStream(response, (update) => {
+        if (update.type === 'codexMetrics') message.codexMetrics = update.metrics;
         if (update.type === 'progress' && update.assistant) message.assistant = update.assistant;
         if (update.type === 'progress' && message.progress.at(-1) !== update.message)
           message.progress = [...message.progress, update.message].slice(-4);

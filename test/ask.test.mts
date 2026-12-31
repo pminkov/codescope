@@ -77,6 +77,10 @@ async function waitUntil(check: () => boolean) {
 
 // Verify actual progress arrives before completion and context uses a filtered snapshot.
 test('Ask streams source activity before its answer and removes the temporary snapshot', async (context) => {
+  const metrics = {
+    startedAt: '2026-12-26T16:15:51.857Z', durationMs: 1571, commandsStarted: 1,
+    commandsCompleted: 1, usage: { inputTokens: 37, outputTokens: 22 },
+  };
   const { promise: invocation, resolve: recordOptions } =
     Promise.withResolvers<AssistantRunOptions>();
   const { promise: released, resolve: release } = Promise.withResolvers<void>();
@@ -88,6 +92,7 @@ test('Ask streams source activity before its answer and removes the temporary sn
       // Unblock the test runner if the client disconnects early.
       () => release(), { once: true });
     await released;
+    requireValue(input.onCodexMetrics)(metrics);
 
     return { answer: 'The constant [greeting](source:greeting) is set to hello.',
       references: [{ id: 'greeting', path: 'main.js', line: 1, endLine: null, symbol: 'greeting' }] };
@@ -115,6 +120,7 @@ test('Ask streams source activity before its answer and removes the temporary sn
   await assert.rejects(access(join(options.root, 'AGENTS.md')));
   release();
   await reading;
+  assert.deepEqual(events.at(-2), { type: 'codexMetrics', metrics });
   const answer = events.at(-1);
   assert.ok(answer?.type === 'answer');
   assert.equal(answer.answer, 'The constant [greeting](source:greeting) is set to hello.');

@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { getAnalysisEntries } from '../public/analysis-list.js';
 import { getProjectTabCounts } from '../public/analysis-types.js';
 import { getJobAnalysisTargets } from '../public/job-progress.js';
-import { renderDatabaseView } from '../public/views/database.js';
+import { renderDatabaseInfo, renderDatabaseView } from '../public/views/database.js';
 import { selectedAskContext } from '../src/ask.mjs';
 import { createApp } from '../src/server.mjs';
 import type { ProjectUrl } from '../public/browser-types.js';
@@ -172,6 +172,21 @@ test('Database discovery saves and displays field types, explanations, and citat
     assert.match(markup, /<code>discount&lt;rate&gt;<\/code>/);
     assert.match(markup, /<code>numeric\(10,  2\)<\/code>/);
     assert.match(markup, /<strong>discounted amount<\/strong>/);
+    assert.match(markup, /Billing and authentication each have a database/);
+    assert.equal(markup.match(/data-database-info=/g)?.length, 4);
+    assert.equal(markup.match(/data-table-index="0"/g)?.length, 2);
+    for (const [index, database] of analysis.databases.entries()) {
+      assert.ok(markup.includes(`data-database-info="${index}"`));
+      for (const item of [database, database.tables[0]]) {
+        const details = renderDatabaseInfo(item);
+        const source = `data-citation-id="${item.sources[0].citationId}"`;
+        assert.ok(!markup.includes(item.description));
+        assert.ok(details.includes(item.description));
+        assert.ok(details.includes(source));
+        assert.doesNotMatch(details, /source-disclosure/);
+      }
+    }
+
     const sourceTargets = Array.from(markup.matchAll(/\bpopovertarget="([^"]+)"/g),
       // Verify that fields in both accounts tables control their own popovers.
       ([, id]) => id);

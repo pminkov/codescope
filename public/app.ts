@@ -36,7 +36,7 @@ import { renderJsonSchemasView } from './views/json-schemas.js';
 import {
   getDiskLayoutPath, renderDiskLayoutPathDetails, renderDiskLayoutView,
 } from './views/disk-layout.js';
-import { renderDatabaseView } from './views/database.js';
+import { renderDatabaseInfo, renderDatabaseView } from './views/database.js';
 import { renderSequencesView, renderSequenceDetails } from './views/sequences.js';
 import {
   renderPresentationsView,
@@ -182,6 +182,7 @@ const scanLanguagesDialog = requireElement<HTMLDialogElement>('#scan-languages-d
 const scanLanguageRows = requireElement('#scan-language-rows', scanLanguagesDialog);
 const analysisPromptsDialog = requireElement<HTMLDialogElement>('#analysis-prompts-dialog');
 const renameAnalysisDialog = requireElement<HTMLDialogElement>('#rename-analysis-dialog');
+const databaseInfoDialog = requireElement<HTMLDialogElement>('#database-info-dialog');
 const endpointInfoDialog = requireElement<HTMLDialogElement>('#endpoint-info-dialog');
 const diskLayoutPathDialog = requireElement<HTMLDialogElement>('#disk-layout-path-dialog');
 let analysisPromptsMarkup: string | undefined;
@@ -850,14 +851,44 @@ function renderDiskLayout(project: BrowserProject) {
   );
 }
 
-// Show the database inventory that owns the selected saved result.
-function renderDatabase(project: BrowserProject) {
+// Resolve the same saved inventory for the view and its info buttons.
+function getSelectedDatabaseAnalysis(project: BrowserProject) {
   const analyses = project.databaseAnalyses || [];
   const { selection } = currentRoute();
-  const selected = analyses.find(
+  return analyses.find(
     // Keep explicit result links independent from the default inventory.
     (analysis) => analysis.id === selection,
   ) || analyses[0];
+}
+
+// Open details without toggling the surrounding table disclosure.
+function openDatabaseInfo(button: HTMLButtonElement, pointerOpened: boolean) {
+  if (!data || currentRoute().tab !== 'database' || databaseInfoDialog.open) return;
+  const analysis = getSelectedDatabaseAnalysis(data);
+  const { databaseInfo, tableIndex } = button.dataset;
+  const database = analysis?.databases[Number(databaseInfo)];
+  const item = tableIndex === undefined ? database : database?.tables[Number(tableIndex)];
+  if (!item) return;
+
+  databaseInfoDialog.dataset.route = currentRouteLocation();
+  databaseInfoDialog.dataset.analysis = analysis.id;
+  databaseInfoDialog.dataset.analyzedAt = analysis.sourceComparison?.analyzedAt ?? '';
+  requireElement('#database-info-title').textContent = item.name;
+  requireElement('#database-info-kind').textContent = 'kind' in item
+    ? item.kind === 'collection' ? 'Collection' : 'Table'
+    : 'Database';
+  const body = requireElement('#database-info-body');
+  body.innerHTML = renderDatabaseInfo(item);
+  if (IS_DEMO) updateDemoSourceControls(databaseInfoDialog);
+  if (pointerOpened) hideDatabaseFocusRing();
+  databaseInfoDialog.showModal();
+  body.scrollTop = 0;
+}
+
+// Show the database inventory that owns the selected saved result.
+function renderDatabase(project: BrowserProject) {
+  const analyses = project.databaseAnalyses || [];
+  const selected = getSelectedDatabaseAnalysis(project);
   if (!selected) return;
 
   requireElement('#view').innerHTML = renderDatabaseView(analyses, selected, {
@@ -1948,6 +1979,15 @@ function render() {
     requireElement<HTMLDialogElement>('#source-dialog').close();
     nounDialog.close();
   }
+  if (databaseInfoDialog.open) {
+    const inventory = getSelectedDatabaseAnalysis(data);
+    const { route, analysis, analyzedAt } = databaseInfoDialog.dataset;
+    if (route !== currentRouteLocation() || analysis !== inventory?.id ||
+      analyzedAt !== (inventory?.sourceComparison?.analyzedAt ?? '')) {
+      requireElement<HTMLDialogElement>('#source-dialog').close();
+      databaseInfoDialog.close();
+    }
+  }
   if (endpointInfoDialog.open) {
     const endpoints = getSelectedEndpointsAnalysis();
     const { route, analysis, analyzedAt } = endpointInfoDialog.dataset;
@@ -2604,7 +2644,7 @@ function clearPreviousProject(id: string) {
   for (const dialog of [
     'source', 'action', 'modify-analysis', 'rename-project', 'project-info', 'delete-node',
     'node', 'architecture-connection', 'noun-details', 'endpoint-info', 'disk-layout-path',
-    'sequence-details', 'class-connection',
+    'sequence-details', 'class-connection', 'database-info',
     'analysis-changes', 'analysis-prompts', 'rename-analysis',
   ]) requireElement<HTMLDialogElement>(`#${dialog}-dialog`).close('cancel');
 
@@ -3850,6 +3890,13 @@ document.addEventListener('click', (event) => {
     return;
   }
 
+  const databaseInfo = target.closest<HTMLButtonElement>('[data-database-info]');
+  if (databaseInfo) {
+    event.preventDefault();
+    openDatabaseInfo(databaseInfo, event.detail > 0);
+    return;
+  }
+
   const endpointInfo = target.closest<HTMLButtonElement>('[data-endpoint-info]');
   if (endpointInfo) {
     openEndpointInfo(endpointInfo.dataset.endpointInfo ?? '');
@@ -4100,6 +4147,27 @@ requireElement<HTMLDialogElement>('#noun-details-dialog').addEventListener('clos
 // Dismiss concept details only when the pointer is outside the dialog's bounds.
 requireElement<HTMLDialogElement>('#noun-details-dialog')
   .addEventListener('click', closeOnBackdrop);
+
+// Keep the trigger's native focus without a ring for pointer interactions.
+function hideDatabaseFocusRing() {
+  findElement('.database-inventory')?.classList.add('pointer-focus');
+  window.addEventListener('keydown', restoreDatabaseFocusRing, true);
+}
+
+// Capture before the dialog stack handles Escape so it still belongs to the modal.
+function restoreDatabaseFocusRing() {
+  if (databaseInfoDialog.open) return;
+  findElement('.database-inventory')?.classList.remove('pointer-focus');
+  window.removeEventListener('keydown', restoreDatabaseFocusRing, true);
+}
+
+// A pointer dismissal should also hide the ring for a keyboard-opened dialog.
+databaseInfoDialog.addEventListener('click', (event) => {
+  closeOnBackdrop(event);
+  if (!event.detail || !(event.target instanceof Element)) return;
+  if (!databaseInfoDialog.open || event.target.closest('button[type="submit"]'))
+    hideDatabaseFocusRing();
+});
 
 // Dismiss endpoint information when the user clicks outside the dialog.
 endpointInfoDialog.addEventListener('click', closeOnBackdrop);

@@ -46,6 +46,28 @@ export interface JobMessage {
   timestamp: string;
 }
 
+export interface CodexUsage {
+  inputTokens?: number;
+  cachedInputTokens?: number;
+  cacheWriteInputTokens?: number;
+  outputTokens?: number;
+  reasoningOutputTokens?: number;
+}
+
+// Event times are millisecond offsets from CLI launch, independent of UI progress throttling.
+export interface CodexMetrics {
+  startedAt: string;
+  durationMs: number;
+  turnStartedMs?: number;
+  firstCommandStartedMs?: number;
+  lastCommandCompletedMs?: number;
+  answerReceivedMs?: number;
+  turnCompletedMs?: number;
+  commandsStarted: number;
+  commandsCompleted: number;
+  usage?: CodexUsage;
+}
+
 export interface JobDiagnostics {
   timeoutMs: number;
   exitCode: number | null;
@@ -70,6 +92,7 @@ export interface AnalysisJob {
   startedAt?: string;
   finishedAt?: string;
   assistant?: AssistantName | null;
+  codexMetrics?: CodexMetrics;
   diagnostics?: JobDiagnostics;
   coverage?: SnapshotCoverage;
   analysisId?: string;

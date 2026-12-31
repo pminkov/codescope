@@ -1350,6 +1350,46 @@ test('last analysis displays saved stage history and escapes optional CLI diagno
   assert.doesNotMatch(retired, /data-action="retry"/);
 });
 
+// Preserve exact CLI intervals and distinguish omitted counts from a reported zero.
+test('last analysis shows Codex metrics without duplicating failure diagnostics', () => {
+  const metrics = {
+    startedAt: '2026-12-26T16:15:51.857Z', durationMs: 197043,
+    lastCommandCompletedMs: 30000, answerReceivedMs: 196500,
+    commandsStarted: 3, commandsCompleted: 3,
+    usage: { inputTokens: 885, cachedInputTokens: 0, outputTokens: 200, reasoningOutputTokens: 8 },
+  };
+  const job = createProgressJob({
+    kind: 'disk-layout', assistant: 'Codex', codexMetrics: metrics,
+    coverage: { included: 38, total: 43, bytes: 130148, excludedTestFiles: 3, limited: true },
+  });
+  const html = renderLastAnalysis(job, {});
+  assert.match(html, /Codex time<\/dt>\s*<dd>3 min 17\.043 s/);
+  assert.match(html, /Last command to answer<\/dt>\s*<dd>2 min 46\.5 s/);
+  assert.match(html, /Input tokens<\/dt>\s*<dd>885/);
+  assert.match(html, /Cached input tokens<\/dt>\s*<dd>0/);
+  assert.match(html, /Output tokens<\/dt>\s*<dd>200/);
+  assert.match(html, /Reasoning tokens<\/dt>\s*<dd>8/);
+  assert.match(html, /Test files skipped<\/dt>\s*<dd>3/);
+  assert.doesNotMatch(html, /Cache write tokens/);
+  const card = renderJobProgress(job, {
+    completed: true, busy: false, messages: [], newMessage: false, jobTypeLabels: {},
+  });
+  assert.match(card, /Skipped 3 test or fixture files/);
+  assert.match(card, /Large files and instruction files/);
+  assert.doesNotMatch(card, /Codex time|Input tokens/);
+
+  const failed = renderLastAnalysis({
+    ...job, status: 'failed', message: 'CLI failed',
+    codexMetrics: { ...metrics, answerReceivedMs: undefined, usage: undefined },
+    diagnostics: {
+      timeoutMs: 600000, exitCode: 1, exitSignal: null, assistantError: '', stderr: '',
+      commandsStarted: 3, commandsCompleted: 3,
+    },
+  }, {});
+  assert.equal(failed.match(/Commands reported/g)?.length, 1);
+  assert.doesNotMatch(failed, /tokens|Last command to answer|undefined/);
+});
+
 // Keep the project action meaningful before, during, and after an analysis.
 test('last analysis reports each job status and handles projects without an analysis', () => {
   const labels = { flow: 'Code flow' };
